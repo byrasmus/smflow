@@ -75,7 +75,7 @@ old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE,
 ss <- state_space(c("alive", "dead"), "alive -> dead")
 mortality <- function(t, age) 0.001 * exp(0.08 * (age + t - 40))
 m <- build_model(ss, transitions = list("alive -> dead" = mortality))
-res <- solve_model(m, "alive", 5, 4, data = data.frame(age = c(40, 50)))
+res <- solve_model(m, "alive", 5, 4, data = data.frame(age = c(40, 50)), threads = 1)
 sm_report(res)
 options(old)
 }

@@ -2,7 +2,7 @@ Package: smflow
 Type: Package
 Title: Fast Semi-Markov Multi-State Probabilities and Cashflows
 Version: 0.2.0
-Authors@R: person("Rasmus", "Andersen", email = "byrasmus1995@gmail.com", role = c("aut", "cre"))
+Authors@R: person("Rasmus", "Andersen", email = "byrasmus1995@gmail.com", role = c("aut", "cre", "cph"))
 Description: Fits transition rates from event counts and exposure using
     generalized linear models and projects state occupancy, duration
     distributions and expected cashflows in semi-Markov multi-state models.

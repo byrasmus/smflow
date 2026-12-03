@@ -38,7 +38,8 @@
 #'   ss <- state_space(c("healthy", "dead"), "healthy -> dead")
 #'   model <- build_model(ss, transitions = list("healthy -> dead" = hazard))
 #'   result <- solve_model(model, "healthy", horizon = 2, steps_per_unit = 12,
-#'                         data = data.frame(age = c(45, 65)), record_interval = 1)
+#'                         data = data.frame(age = c(45, 65)), record_interval = 1,
+#'                         threads = 1)
 #'   result$probability[, , "healthy"]
 #'   options(old)
 #' }
