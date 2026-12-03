@@ -988,6 +988,14 @@ inline void sweep_predict_terms_base(const DesignMatrix& dm, const std::vector<T
 }
 #endif
 
+// A fit without residual degrees of freedom has no dispersion estimate. The
+// sweeps clamp their variances at zero, which would report NaN as zero error.
+inline void mark_unknown_dispersion(double dispersion, double* se_out, std::size_t count) {
+  if (std::isnan(dispersion)) {
+    std::fill(se_out, se_out + count, dispersion);
+  }
+}
+
 }  // namespace detail
 
 // Low-memory, zero-copy streaming prediction on arbitrary newdata design views.
@@ -1050,6 +1058,7 @@ inline void predict_glm(const DesignMatrix& dm, const double* beta, const double
       detail::sweep_predict_se_base(dm, ep, sp, inv_r, spec, beta_clean.data(), offset,
                                     response_scale, disp, beg, end, fit_out, se_out);
     });
+    detail::mark_unknown_dispersion(dispersion, se_out, dm.n_rows);
     return;
   }
 
@@ -1077,6 +1086,7 @@ inline void predict_glm(const DesignMatrix& dm, const double* beta, const double
       }
     }
   });
+  detail::mark_unknown_dispersion(dispersion, se_out, dm.n_rows);
 }
 
 // Stream centred contributions for term indices in [0, n_terms] to column-major
@@ -1139,6 +1149,9 @@ inline void predict_terms_glm(const DesignMatrix& dm, const double* beta, const 
     detail::sweep_predict_terms_base(dm, plans, beta_clean.data(), col_means, inv_r, r_mat, pivot,
                                      rank, disp, want_se, beg, end, fit_out, se_out);
   });
+  if (want_se) {
+    detail::mark_unknown_dispersion(dispersion, se_out, n * static_cast<std::size_t>(n_sel_terms));
+  }
 }
 
 }  // namespace glm

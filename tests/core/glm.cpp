@@ -988,6 +988,56 @@ void test_full_indicator_factor_prediction() {
   }
 }
 
+// The centring constants of type = "terms" are plain column means of the training
+// rows, and a saturated fit reports unknown standard errors.
+void test_prediction_of_weighted_and_saturated_fits() {
+  using namespace smflow::glm;
+  const std::vector<double> x = {0.0, 1.0, 2.0, 7.0};
+  const std::vector<double> y = {1.0, 3.0, 2.0, 5.0};
+  const std::vector<double> weights = {0.0, 1.0, 5.0, 2.0};
+  DesignMatrix dm;
+  dm.n_rows = 4;
+  dm.n_cols = 2;
+  dm.n_terms = 1;
+  dm.has_intercept = true;
+  dm.intercept_col = 0;
+  DesignBlock intercept;
+  intercept.kind = BlockKind::kIntercept;
+  intercept.n_cols = 1;
+  dm.blocks.push_back(intercept);
+  DesignBlock slope;
+  slope.kind = BlockKind::kDense;
+  slope.col_offset = 1;
+  slope.n_cols = 1;
+  slope.term_index = 1;
+  slope.num_cols = {x.data()};
+  dm.blocks.push_back(slope);
+  FamilySpec fam;
+  fam.family = FamilyKind::kGaussian;
+  fam.link = LinkKind::kIdentity;
+  FitOptions opt;
+  opt.threads = 1;
+  const FitResult weighted = fit_glm(dm, y.data(), weights.data(), nullptr, fam, opt);
+  check(near(weighted.col_means[0], 1.0, 1e-15) && near(weighted.col_means[1], 2.5, 1e-15),
+        "column means ignore prior weights");
+
+  dm.n_rows = 2;
+  const FitResult exact = fit_glm(dm, y.data(), nullptr, nullptr, fam, opt);
+  check(std::isnan(exact.dispersion), "saturated gaussian fit has no dispersion");
+  double fit[2];
+  double se[2];
+  predict_glm(dm, exact.coefficients.data(), nullptr, fam, false, exact.r_mat.data(),
+              exact.pivot.data(), exact.rank, exact.dispersion, 1, fit, se);
+  check(near(fit[1], 3.0, 1e-12) && std::isnan(se[0]) && std::isnan(se[1]),
+        "unknown dispersion gives unknown standard errors");
+  const int term = 1;
+  predict_terms_glm(dm, exact.coefficients.data(), exact.col_means.data(), &term, 1,
+                    exact.r_mat.data(), exact.pivot.data(), exact.rank, exact.dispersion, 1, fit,
+                    se);
+  check(near(fit[1], 1.0, 1e-12) && std::isnan(se[0]) && std::isnan(se[1]),
+        "unknown dispersion gives unknown term errors");
+}
+
 void test_tsqr_reconstructs_gram_in_original_column_order() {
   using namespace smflow::glm::detail;
   PivotedCholResult chol;
@@ -1145,6 +1195,7 @@ int main() {
   test_borderline_rank_svd_fallback();
   test_tweedie_and_negbin();
   test_prep_and_structured_predict();
+  test_prediction_of_weighted_and_saturated_fits();
   test_tsqr_reconstructs_gram_in_original_column_order();
   test_tsqr_ill_conditioned_designs();
   std::printf("core/glm checks passed.\n");

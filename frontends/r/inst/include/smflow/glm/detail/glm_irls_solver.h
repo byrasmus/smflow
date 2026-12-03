@@ -257,46 +257,31 @@ inline double compute_null_deviance(const FamilySpec& spec, bool has_intercept, 
   return cur_dev;
 }
 
-// Compute weighted training column means (length p) in parallel for centred type = "terms".
-inline std::vector<double> compute_col_means(const DesignMatrix& dm, const double* pw, int team) {
+// Training column means (length p) for centred type = "terms". Prior weights do
+// not enter, as in stats::predict.lm(), and rows with zero weight count.
+inline std::vector<double> compute_col_means(const DesignMatrix& dm, int team) {
   const int p = dm.n_cols;
   std::vector<double> means(static_cast<std::size_t>(p), 0.0);
   const std::size_t n = dm.n_rows;
 
-  std::vector<double> t_sum_w(static_cast<std::size_t>(team), 0.0);
   std::vector<std::vector<double>> t_acc(static_cast<std::size_t>(team),
                                          std::vector<double>(static_cast<std::size_t>(p), 0.0));
 
   smflow::threading::for_static(team, n, [&](int tid, std::size_t beg, std::size_t end) {
-    double sw = 0.0;
     double* acc = t_acc[static_cast<std::size_t>(tid)].data();
-    if (pw == nullptr) {
-      sw = static_cast<double>(end - beg);
-    } else {
-      for (std::size_t i = beg; i < end; ++i) {
-        sw += pw[i];
-      }
-    }
-    t_sum_w[static_cast<std::size_t>(tid)] = sw;
     std::vector<double> lbuf;
 
     for (const DesignBlock& blk : dm.blocks) {
       switch (blk.kind) {
         case BlockKind::kIntercept:
-          acc[blk.col_offset] += sw;
+          acc[blk.col_offset] += static_cast<double>(end - beg);
           break;
         case BlockKind::kDense:
           for (int j = 0; j < blk.n_cols; ++j) {
             const double* __restrict__ col = blk.num_cols[static_cast<std::size_t>(j)];
             double s = 0.0;
-            if (pw == nullptr) {
-              for (std::size_t i = beg; i < end; ++i) {
-                s += col[i];
-              }
-            } else {
-              for (std::size_t i = beg; i < end; ++i) {
-                s += pw[i] * col[i];
-              }
+            for (std::size_t i = beg; i < end; ++i) {
+              s += col[i];
             }
             acc[blk.col_offset + j] += s;
           }
@@ -304,14 +289,8 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
         case BlockKind::kCategorical: {
           const std::int32_t* __restrict__ codes = blk.cat_codes;
           lbuf.assign(static_cast<std::size_t>(blk.n_levels), 0.0);
-          if (pw == nullptr) {
-            for (std::size_t i = beg; i < end; ++i) {
-              lbuf[static_cast<std::size_t>(codes[i] - 1)] += 1.0;
-            }
-          } else {
-            for (std::size_t i = beg; i < end; ++i) {
-              lbuf[static_cast<std::size_t>(codes[i] - 1)] += pw[i];
-            }
+          for (std::size_t i = beg; i < end; ++i) {
+            lbuf[static_cast<std::size_t>(codes[i] - 1)] += 1.0;
           }
           if (blk.is_fast_onehot()) {
             for (int lv = 0; lv < blk.n_levels; ++lv) {
@@ -339,14 +318,8 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
           for (int nj = 0; nj < n_num; ++nj) {
             const double* __restrict__ col = blk.num_cols[static_cast<std::size_t>(nj)];
             lbuf.assign(static_cast<std::size_t>(blk.n_levels), 0.0);
-            if (pw == nullptr) {
-              for (std::size_t i = beg; i < end; ++i) {
-                lbuf[static_cast<std::size_t>(codes[i] - 1)] += col[i];
-              }
-            } else {
-              for (std::size_t i = beg; i < end; ++i) {
-                lbuf[static_cast<std::size_t>(codes[i] - 1)] += pw[i] * col[i];
-              }
+            for (std::size_t i = beg; i < end; ++i) {
+              lbuf[static_cast<std::size_t>(codes[i] - 1)] += col[i];
             }
             if (blk.is_fast_onehot()) {
               for (int lv = 0; lv < blk.n_levels; ++lv) {
@@ -378,14 +351,8 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
           if (cells <= 4096) {
             lbuf.assign(cells, 0.0);
             const int na = blk.n_levels;
-            if (pw == nullptr) {
-              for (std::size_t i = beg; i < end; ++i) {
-                lbuf[static_cast<std::size_t>((cb[i] - 1) * na + (ca[i] - 1))] += 1.0;
-              }
-            } else {
-              for (std::size_t i = beg; i < end; ++i) {
-                lbuf[static_cast<std::size_t>((cb[i] - 1) * na + (ca[i] - 1))] += pw[i];
-              }
+            for (std::size_t i = beg; i < end; ++i) {
+              lbuf[static_cast<std::size_t>((cb[i] - 1) * na + (ca[i] - 1))] += 1.0;
             }
             for (int lb = 0; lb < blk.n_levels_b; ++lb) {
               for (int la = 0; la < blk.n_levels; ++la) {
@@ -419,12 +386,11 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
             }
           } else {
             for (std::size_t i = beg; i < end; ++i) {
-              const double wi = pw != nullptr ? pw[i] : 1.0;
               if (blk.is_fast_onehot() && blk.is_fast_onehot_b()) {
                 const int ia = blk.code_to_col(ca[i]);
                 const int ib = blk.code_to_col_b(cb[i]);
                 if (ia >= 0 && ib >= 0) {
-                  acc[blk.col_offset + ib * wa + ia] += wi;
+                  acc[blk.col_offset + ib * wa + ia] += 1.0;
                 }
               } else {
                 for (int kb = 0; kb < wb; ++kb) {
@@ -440,7 +406,7 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
                         blk.is_fast_onehot()
                             ? (blk.code_to_col(ca[i]) == ka ? 1.0 : 0.0)
                             : blk.contrasts[static_cast<std::size_t>(ca[i] - 1) * wa + ka];
-                    acc[blk.col_offset + kb * wa + ka] += wi * va * vb;
+                    acc[blk.col_offset + kb * wa + ka] += va * vb;
                   }
                 }
               }
@@ -453,14 +419,8 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
             const double* __restrict__ ca = blk.num_cols[static_cast<std::size_t>(j)];
             const double* __restrict__ cb = blk.num_cols_b[static_cast<std::size_t>(j)];
             double s = 0.0;
-            if (pw == nullptr) {
-              for (std::size_t i = beg; i < end; ++i) {
-                s += ca[i] * cb[i];
-              }
-            } else {
-              for (std::size_t i = beg; i < end; ++i) {
-                s += pw[i] * ca[i] * cb[i];
-              }
+            for (std::size_t i = beg; i < end; ++i) {
+              s += ca[i] * cb[i];
             }
             acc[blk.col_offset + j] += s;
           }
@@ -469,20 +429,13 @@ inline std::vector<double> compute_col_means(const DesignMatrix& dm, const doubl
     }
   });
 
-  double sum_w = 0.0;
-  for (int t = 0; t < team; ++t) {
-    sum_w += t_sum_w[static_cast<std::size_t>(t)];
-  }
-  if (sum_w <= 0.0) {
-    return means;
-  }
-  const double inv_w = 1.0 / sum_w;
+  const double inv_n = 1.0 / static_cast<double>(n);
   for (int j = 0; j < p; ++j) {
     double tot = 0.0;
     for (int t = 0; t < team; ++t) {
       tot += t_acc[static_cast<std::size_t>(t)][static_cast<std::size_t>(j)];
     }
-    means[static_cast<std::size_t>(j)] = tot * inv_w;
+    means[static_cast<std::size_t>(j)] = tot * inv_n;
   }
   return means;
 }
@@ -1413,7 +1366,7 @@ inline FitResult finish_fit(IrlsDriverState&& state, const PreparedFitRows& rows
 
   compute_post_fit_stats(design, original.response, original.weights, original.offset, spec, opt,
                          rows.weight_sum, post_team, res);
-  res.col_means = compute_col_means(design, original.weights, post_team);
+  res.col_means = compute_col_means(design, post_team);
   return res;
 }
 
