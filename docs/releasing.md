@@ -21,8 +21,9 @@ benchmark parity.
 GitHub requires a pull request, passing checks on the current base, and
 resolved conversations. The rules also apply to administrators. The
 maintainer can merge their own pull request once these conditions are met.
-Agents may merge under the same conditions, as described in
-[AGENTS.md](../AGENTS.md).
+Agents may merge the maintainer's pull requests under the same conditions.
+The maintainer approves the merge of every pull request from another
+contributor. See [AGENTS.md](../AGENTS.md).
 Use a merge commit to land the pull request. This preserves the reviewed commits
 and lets the benchmark check trace evidence to the exact measured revision.
 
