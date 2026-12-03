@@ -413,3 +413,22 @@ test_that("a missing or infinite data value is reported by column and row of `da
     )
   }
 })
+
+test_that("Makeconf comments do not reach the compiler command", {
+  etc <- withr::local_tempdir()
+  writeLines(
+    c(
+      "OPENMP = -fopenmp",
+      "SHLIB_CXX17LDFLAGS = -shared# $(UNUSED)",
+      "CXX17 = g++ # the default compiler",
+      "CXX17FLAGS = -O2 $(OPENMP) # $(shell date)",
+      "CXX17PICFLAGS = -DMARK=\\#1 # escaped"
+    ),
+    file.path(etc, "Makeconf")
+  )
+  get <- smflow:::cpp_read_makeconf(etc)
+  expect_identical(get("SHLIB_CXX17LDFLAGS"), "-shared")
+  expect_identical(get("CXX17"), "g++")
+  expect_identical(get("CXX17FLAGS"), "-O2 -fopenmp")
+  expect_identical(get("CXX17PICFLAGS"), "-DMARK=\\#1")
+})
