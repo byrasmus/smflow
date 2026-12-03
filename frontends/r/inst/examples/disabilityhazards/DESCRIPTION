@@ -2,7 +2,7 @@ Package: disabilityhazards
 Type: Package
 Title: Compiled Disability Model Intensities for 'smflow'
 Version: 0.1.0
-Authors@R: person("Rasmus", "Andersen", email = "byrasmus1995@gmail.com", role = c("aut", "cre"))
+Authors@R: person("Example", "Author", email = "author@example.com", role = c("aut", "cre"))
 Description: Example of a package that ships compiled intensities and payments
     for 'smflow'. The C++ code is compiled once, when this package is
     installed, and is called directly from the parallel 'smflow' solver.
