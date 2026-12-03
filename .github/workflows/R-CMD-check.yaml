@@ -153,13 +153,17 @@ jobs:
   # UndefinedBehaviorSanitizer, on the generic kernel and on kernels compiled
   # for each model. R in this container is built with both, and R CMD SHLIB
   # uses its flags, so the modules the package compiles at run time are
-  # checked too. Only by hand: under the sanitizers the suite runs about ten
-  # times slower.
+  # checked too. Only by hand, and one job for each file: under the sanitizers a
+  # kernel takes minutes to compile.
   sanitize:
     if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'sanitize')
-    name: tests under ASan and UBSan (gcc)
+    name: ${{ matrix.file }} under ASan and UBSan (gcc)
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        file: [fused, fused-groups, fused-rows, fused-simd, native-safety]
     container: ghcr.io/r-hub/containers/gcc-asan:latest
     env:
       # R itself leaks by design; every other finding stops the run
@@ -178,15 +182,22 @@ jobs:
           if command -v dnf > /dev/null; then dnf install -y libuv-devel; else apt-get update && apt-get install -y libuv1-dev; fi
           Rscript -e 'install.packages(c("Rcpp", "testthat", "withr", "jsonlite"), repos = "https://cloud.r-project.org", Ncpus = 4)'
           Rscript -e 'for (p in c("Rcpp", "testthat", "withr", "jsonlite")) if (!requireNamespace(p, quietly = TRUE)) stop("not installed: ", p)'
+      # This R also builds with link-time optimisation and full debug information,
+      # which take most of the time. The sanitizer flags are part of CXX and stay.
+      - name: compiler flags
+        run: |
+          mkdir -p ~/.R
+          echo 'CXX17FLAGS = -O1 -g1 -fno-omit-frame-pointer' > ~/.R/Makevars
+          echo 'LTO_OPT =' >> ~/.R/Makevars
+          R CMD config CXX17 | grep -- -fsanitize=address,undefined
+          echo "CXX17FLAGS: $(R CMD config CXX17FLAGS)"
       - name: install
         run: R CMD INSTALL --preclean frontends/r
       - name: tests of the compiled code
         env:
           SM_TEST_KERNEL: fused
         run: |
-          for file in frontends/r/tests/testthat/test-fused*.R frontends/r/tests/testthat/test-native-safety.R; do
-            Rscript -e 'testthat::test_file(
-              commandArgs(TRUE)[1], package = "smflow", load_package = "installed",
-              reporter = "summary", stop_on_failure = TRUE
-            )' "$file"
-          done
+          Rscript -e 'testthat::test_file(
+            commandArgs(TRUE)[1], package = "smflow", load_package = "installed",
+            reporter = "summary", stop_on_failure = TRUE
+          )' "frontends/r/tests/testthat/test-${{ matrix.file }}.R"

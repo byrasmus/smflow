@@ -281,14 +281,17 @@ test_that("shared group cashflows are computed once and match the generic kernel
           data[b, , drop = FALSE],
           duration_limits = duration_limits(probability = limit)
         )
-        expect_identical(one(alone$cashflows, 1), one(group$cashflows, b))
+        # A lone member's payments are summed in the pass that advances the
+        # states, a group's after it. On some CPUs the two round the last bit
+        # differently, and the thread count decides who is solved alone.
+        expect_lt(worst_diff(one(alone$cashflows, 1), one(group$cashflows, b)), 1e-14)
       }
     }
     ref <- run(data)
-    expect_identical(run(data, threads = 1L)$cashflows, ref$cashflows)
+    expect_lt(worst_diff(run(data, threads = 1L)$cashflows, ref$cashflows), 1e-14)
     withr::with_options(
       list(smflow.reuse = FALSE),
-      expect_identical(run(data)$cashflows, ref$cashflows)
+      expect_lt(worst_diff(run(data)$cashflows, ref$cashflows), 1e-14)
     )
   }
   # Cashflows in which nothing reads a column: the group is alike in every
