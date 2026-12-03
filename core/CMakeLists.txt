@@ -14,3 +14,9 @@ else()
   find_package(Threads REQUIRED)
   target_link_libraries(smflow_numerics INTERFACE Threads::Threads)
 endif()
+
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # Unoptimized builds of the solver templates exceed the default COFF limits.
+  target_compile_options(smflow_numerics INTERFACE
+    $<$<COMPILE_LANGUAGE:CXX>:-Wa,-mbig-obj>)
+endif()
