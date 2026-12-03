@@ -2,6 +2,7 @@
 on:
   pull_request:
     branches: [main]
+    types: [opened, reopened, synchronize, ready_for_review]
     paths: ["frontends/r/_pkgdown.yml", "frontends/r/pkgdown/**", "tests/docs/check-site.R", ".github/workflows/pkgdown.yaml"]
   workflow_dispatch:
 
@@ -17,6 +18,7 @@ concurrency:
 jobs:
   build:
     name: Build pkgdown
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -30,6 +32,8 @@ jobs:
           working-directory: frontends/r
           extra-packages: any::pkgdown
           needs: website
+      - name: Compile on every core
+        run: echo "MAKEFLAGS=-j$(nproc)" >> "$GITHUB_ENV"
       - name: Install smflow
         run: R CMD INSTALL --no-multiarch frontends/r
       - name: Build pkgdown site
