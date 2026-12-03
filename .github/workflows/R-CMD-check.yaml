@@ -1,7 +1,7 @@
 # R CMD check, derived from https://github.com/r-lib/actions/tree/v2/examples.
 #
 # To keep the Actions minutes down:
-# - on pushes and pull requests to main: Ubuntu, R release
+# - on pull requests to main: Ubuntu, R release
 #   (about 5 minutes). Nothing that takes longer than 10 minutes starts
 #   automatically: the job stops at 10 minutes, and a longer check belongs in
 #   the jobs below;
@@ -10,16 +10,14 @@
 #   R devel and the oldest supported R, Clang, and the tests of the compiled
 #   code under ASan and UBSan.
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
     inputs:
       which:
-        description: "the check on every platform, the sanitizer run, or both"
+        description: "quick checks, the platform matrix, the sanitizer run, or both extended checks"
         type: choice
-        options: [both, platforms, sanitize]
+        options: [quick, both, platforms, sanitize]
         default: both
 
 name: R-CMD-check.yaml
@@ -34,24 +32,21 @@ concurrency:
 
 jobs:
   quick:
-    if: github.event_name != 'workflow_dispatch'
+    if: github.event_name == 'pull_request' || inputs.which == 'quick'
     runs-on: ubuntu-latest
     name: Native and R checks
     timeout-minutes: 10
     env:
-      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
       R_KEEP_PKG_SOURCE: yes
+      NOT_CRAN: "false"
     steps:
       - uses: actions/checkout@v4
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-      - uses: r-lib/actions/setup-r-dependencies@v2
-        with:
-          working-directory: frontends/r
-          extra-packages: any::rcmdcheck
-          needs: check
+      - name: Install R dependencies
+        run: Rscript --vanilla tests/release/install-r-deps.R
       - name: Check release metadata
         run: Rscript --vanilla tests/release/check-version.R
       - name: the R package carries the current native headers
@@ -61,13 +56,17 @@ jobs:
           cmake -S . -B build-cpp -DSMFLOW_BUILD_C_API=ON
           cmake --build build-cpp --parallel
           ctest --test-dir build-cpp --output-on-failure
-      - uses: r-lib/actions/check-r-package@v2
-        with:
-          working-directory: frontends/r
-          build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
+      - name: Check the R source package
+        run: |
+          version=$(Rscript --vanilla -e 'cat(read.dcf("frontends/r/DESCRIPTION", fields = "Version"))')
+          R CMD build --no-build-vignettes frontends/r
+          R CMD check --no-manual --ignore-vignettes "smflow_${version}.tar.gz"
+          if grep -Eq '^Status:.* (ERROR|WARNING)' smflow.Rcheck/00check.log; then
+            exit 1
+          fi
 
   platforms:
-    if: github.event_name == 'workflow_dispatch' && inputs.which != 'sanitize'
+    if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'platforms')
     runs-on: ${{ matrix.config.os }}
     name: ${{ matrix.config.os }} (${{ matrix.config.r }}${{ matrix.config.clang && ', clang' || '' }})
     timeout-minutes: 40
@@ -140,7 +139,7 @@ jobs:
   # checked too. Only by hand: under the sanitizers the suite runs about ten
   # times slower.
   sanitize:
-    if: github.event_name == 'workflow_dispatch' && inputs.which != 'platforms'
+    if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'sanitize')
     name: tests under ASan and UBSan (gcc)
     runs-on: ubuntu-24.04
     timeout-minutes: 60

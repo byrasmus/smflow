@@ -9,7 +9,9 @@ Use a draft when feedback would help before then.
 
 Run the relevant checks locally before asking for review. The required
 GitHub checks cover native and R tests, executable documentation and examples,
-and release review evidence. They run on every pull request to `main`. See [the contributor
+and release review evidence. They run on every pull request to `main`.
+Merges reuse the checks from the current base. Request a manual run when
+you need a new verification of a released commit. See the [contributor
 guide](../CONTRIBUTING.md) for commands, portability, and benchmark parity.
 
 GitHub requires a pull request, passing checks on the current base, and
