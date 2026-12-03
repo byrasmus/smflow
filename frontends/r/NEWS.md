@@ -3,6 +3,8 @@
 - Model kernels compile on Linux installations of R whose `Makeconf` has a
   comment after the linker flags. The comment marker was passed to the compiler,
   and the projection used the slower generic kernel.
+- `floor()` and `ceiling()` of zero keep the sign that R gives in vectorised
+  functions. `1 / ceiling(0)` was `-Inf` there.
 
 # smflow 0.2.0
 

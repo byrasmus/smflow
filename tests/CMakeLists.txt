@@ -10,12 +10,21 @@ smflow_add_test(portfolio_plan core/portfolio_plan.cpp smflow::numerics)
 smflow_add_test(table core/table.cpp smflow::numerics)
 smflow_add_test(cohort_topology compiler/cohort_topology.cpp smflow::compiler)
 smflow_add_test(ir compiler/ir.cpp smflow::compiler)
+smflow_add_test(random_programs compiler/random_programs.cpp smflow::compiler)
 smflow_add_test(model runtime/model.cpp smflow::runtime)
 smflow_add_test(planning integration/planning.cpp smflow::runtime)
 
 if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   # Debug builds of this verification program exceed the default COFF section limit.
   target_compile_options(smflow_planning PRIVATE -Wa,-mbig-obj)
+  # These two compare the machine code, which Windows builds leave out unless
+  # the assembler emits unaligned 256-bit moves.
+  if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64")
+    foreach(test ir random_programs)
+      target_compile_options(smflow_${test} PRIVATE
+        -DSMFLOW_WIN_AVX2 -Wa,-muse-unaligned-vector-move -Wa,-mbig-obj)
+    endforeach()
+  endif()
 endif()
 
 if(TARGET smflow_c)
