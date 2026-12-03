@@ -46,7 +46,7 @@ jobs:
         with:
           use-public-rspm: true
       - name: Install R dependencies
-        run: Rscript --vanilla tests/release/install-r-deps.R
+        run: Rscript tests/release/install-r-deps.R
       - name: Check release metadata
         run: Rscript --vanilla tests/release/check-version.R
       - name: the R package carries the current native headers

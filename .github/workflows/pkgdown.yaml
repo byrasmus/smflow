@@ -26,7 +26,7 @@ jobs:
         with:
           use-public-rspm: true
       - name: Install site dependencies
-        run: Rscript --vanilla tests/release/install-r-deps.R pkgdown
+        run: Rscript tests/release/install-r-deps.R pkgdown
       - name: Install smflow
         run: R CMD INSTALL --no-multiarch frontends/r
       - name: Build pkgdown site
