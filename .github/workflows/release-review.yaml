@@ -4,14 +4,12 @@ on:
   pull_request:
     branches: [main]
     types: [opened, reopened, synchronize, edited, ready_for_review]
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-review-${{ github.event.pull_request.number || github.ref }}
+  group: release-review-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:

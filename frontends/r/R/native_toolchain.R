@@ -32,7 +32,7 @@
 # Version of the toolchain file below. Raise it when
 # resolve_compile_flags() can choose other flags: an older file would keep
 # serving the previous ones.
-.cpp_toolchain_version <- 2L
+.cpp_toolchain_version <- 3L
 
 # Disk-cached toolchain configuration + probed optimization flags. Avoids
 # spawning R CMD config / compiler probes on every new R session (~0.8 s saved
@@ -133,10 +133,10 @@ cpp_resolve_bin <- function(cmd) {
 # Parse R's Makeconf directly in R (0.4 ms, zero subprocesses) and expand simple
 # $(VAR) references. Falls back to `R CMD config` only when a variable is absent
 # or contains non-trivial make syntax (e.g. $(shell ...)).
-cpp_read_makeconf <- function() {
-  mc <- file.path(R.home("etc"), .Platform$r_arch, "Makeconf")
+cpp_read_makeconf <- function(etc = R.home("etc")) {
+  mc <- file.path(etc, .Platform$r_arch, "Makeconf")
   if (!file.exists(mc)) {
-    mc <- file.path(R.home("etc"), "Makeconf")
+    mc <- file.path(etc, "Makeconf")
   }
   if (!file.exists(mc)) {
     return(NULL)
@@ -152,7 +152,9 @@ cpp_read_makeconf <- function() {
     }
     pos <- regexpr("=", ln, fixed = TRUE)[1L]
     nm <- trimws(substr(ln, 1L, pos - 1L))
-    val <- trimws(substr(ln, pos + 1L, nchar(ln)))
+    # Make starts a comment at an unescaped `#`, also without a space before it.
+    val <- sub("(?<!\\\\)#.*$", "", substr(ln, pos + 1L, nchar(ln)), perl = TRUE)
+    val <- trimws(val)
     vars[[nm]] <- val
   }
   expand_var <- function(nm) {

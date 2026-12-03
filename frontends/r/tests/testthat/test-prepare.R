@@ -188,5 +188,22 @@ test_that("sm_prepare() resolves the fused kernel for a scheduled payment", {
     views = list(pv = view_pv(0.02))
   )
   # The one-individual probe must bind the scheduled task's `when` input.
+  if (is.null(prep$kernel)) {
+    reasons <- vapply(
+      sm_env()$fused$values,
+      function(kernel) {
+        if (is.list(kernel) && !is.null(kernel$reason)) {
+          kernel$reason$advice
+        } else {
+          ""
+        }
+      },
+      ""
+    )
+    fail(paste(
+      c("The scheduled probe did not resolve a kernel.", reasons[nzchar(reasons)]),
+      collapse = "\n"
+    ))
+  }
   expect_false(is.null(prep$kernel))
 })

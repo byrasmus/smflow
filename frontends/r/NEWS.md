@@ -1,3 +1,9 @@
+# smflow (development version)
+
+- Model kernels compile on Linux installations of R whose `Makeconf` has a
+  comment after the linker flags. The comment marker was passed to the compiler,
+  and the projection used the slower generic kernel.
+
 # smflow 0.2.0
 
 First public release.
