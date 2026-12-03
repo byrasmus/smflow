@@ -25,8 +25,11 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-      - name: Install site dependencies
-        run: Rscript tests/release/install-r-deps.R pkgdown
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: frontends/r
+          extra-packages: any::pkgdown
+          needs: website
       - name: Install smflow
         run: R CMD INSTALL --no-multiarch frontends/r
       - name: Build pkgdown site
