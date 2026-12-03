@@ -432,3 +432,17 @@ test_that("Makeconf comments do not reach the compiler command", {
   expect_identical(get("CXX17FLAGS"), "-O2 -fopenmp")
   expect_identical(get("CXX17PICFLAGS"), "-DMARK=\\#1")
 })
+
+test_that("the parsed Makeconf gives what R CMD config answers", {
+  skip_if_not(has_compiler() && nzchar(Sys.which("make")), "no C++ toolchain")
+  get <- smflow:::cpp_read_makeconf()
+  tokens <- function(x) strsplit(trimws(x), "[[:space:]]+")[[1L]]
+  for (name in c("CXX17", "CXX17STD", "CXX17FLAGS", "CXX17PICFLAGS", "SHLIB_CXX17LDFLAGS")) {
+    parsed <- get(name)
+    # NULL sends the question to R CMD config
+    if (!is.null(parsed)) {
+      config <- system2(file.path(R.home("bin"), "R"), c("CMD", "config", name), stdout = TRUE)
+      expect_identical(tokens(parsed), tokens(paste(config, collapse = " ")), label = name)
+    }
+  }
+})

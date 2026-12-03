@@ -1432,6 +1432,14 @@ void check_extracted_core_services() {
   check(smflow::runtime::is_compiler_oom({"cc1plus: out of memory allocating 65536 bytes"}),
         "is_compiler_oom");
   check(!smflow::runtime::is_compiler_oom({"warning: unused variable"}), "not oom");
+  check(smflow::runtime::classify_direct_build(
+            false, {"g++: error: unrecognized command-line option '-shared#'"}) ==
+            smflow::runtime::DirectBuildAction::kFallback,
+        "a rejected flag falls back to the standard build driver");
+  check(smflow::runtime::classify_direct_build(
+            false, {"model.cpp:3:1: error: expected ';' before '}' token"}) ==
+            smflow::runtime::DirectBuildAction::kError,
+        "a source error is final");
   check(smflow::runtime::is_reserved_cpp_name("sm_user") &&
             !smflow::runtime::is_reserved_cpp_name("age"),
         "is_reserved_cpp_name");
