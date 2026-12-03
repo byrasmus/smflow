@@ -298,7 +298,9 @@ it exists — if it cannot defend its value, delete or merge it.**
 - **Cover real boundaries and error contracts:** Single individual, single step,
   empty/absorbing states, duration cutoff on a grid point, partial trailing SIMD
   lane, `NA`/`NaN`/`Inf` rejection, wrong function return type/length.
-- **Write a failing regression test before fixing a bug.**
+- **Write a failing regression test before fixing a bug.** [Checks against silent
+  errors](AGENTS.md#checks-against-silent-errors) lists where wrong numbers have
+  come from and the checks that find them.
 - **Fast, deterministic, machine-independent:** Fixed seeds, small fixtures,
   no assumptions about CPU cores/ISA/OS, max 2 threads on CRAN, skip compiler
   tests when no toolchain is present, and write only inside temporary
