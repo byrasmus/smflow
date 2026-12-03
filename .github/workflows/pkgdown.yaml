@@ -23,6 +23,9 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-cache
+        with:
+          job: pkgdown
       - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r@v2
         with:
@@ -32,9 +35,6 @@ jobs:
           working-directory: frontends/r
           extra-packages: any::pkgdown
           needs: website
-      - uses: ./.github/actions/compiler-cache
-        with:
-          job: pkgdown
       - name: Install smflow
         run: R CMD INSTALL --no-multiarch frontends/r
       - name: Build pkgdown site

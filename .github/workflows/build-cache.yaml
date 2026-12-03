@@ -1,7 +1,7 @@
-# Fill the compiler cache that new pull requests start from. A pull request can
+# Fill the build cache that new pull requests start from. A pull request can
 # read the caches of main, but not those of another pull request. Runs only
 # when a merge changes compiled code; the checks themselves run on the PR.
-name: Compiler cache
+name: Build cache
 
 on:
   push:
@@ -16,30 +16,30 @@ on:
       - "CMakeLists.txt"
       - "frontends/r/src/**"
       - "frontends/r/inst/include/**"
-      - ".github/actions/compiler-cache/**"
-      - ".github/workflows/compiler-cache.yaml"
+      - ".github/actions/build-cache/**"
+      - ".github/workflows/build-cache.yaml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: compiler-cache-${{ github.ref }}
+  group: build-cache-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   fill:
-    name: Fill the compiler cache
+    name: Fill the build cache
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-cache
+        with:
+          job: main
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-      - uses: ./.github/actions/compiler-cache
-        with:
-          job: main
       - name: Install R dependencies
         run: Rscript tests/release/install-r-deps.R
       - name: Compile the native tests and examples
