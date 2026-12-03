@@ -7,6 +7,9 @@ defines the Git workflow for people and agents.
 - Work from the public repository's `main` on a named branch. Sync with
   `origin/main` before opening a pull request. Never push directly to
   `main` or change protection rules to get a pull request merged.
+- Agents may merge a pull request themselves when they judge that it adds
+  value and breaks nothing. Every check must be green on the commit that is
+  merged. Use a merge commit.
 - Add a regression test for bug fixes. Use the smallest relevant native or
   R contract test while developing. Run the required checks before requesting
   review. Attach exact commands, results, and any unverified platforms.
