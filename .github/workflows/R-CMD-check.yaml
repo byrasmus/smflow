@@ -64,6 +64,12 @@ jobs:
           if grep -Eq '^Status:.* (ERROR|WARNING)' smflow.Rcheck/00check.log; then
             exit 1
           fi
+      - name: Show R test diagnostics on failure
+        if: failure()
+        run: |
+          if test -f smflow.Rcheck/tests/testthat.Rout.fail; then
+            tail -n 100 smflow.Rcheck/tests/testthat.Rout.fail
+          fi
 
   platforms:
     if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'platforms')

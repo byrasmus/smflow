@@ -52,7 +52,7 @@ it copies the file into exactly that folder.
 path <- sm_agent_skill()
 head(readLines(path), 4)
 folder <- file.path(tempdir(), ".agents")
-sm_setup_skill(folder)
+suppressMessages(sm_setup_skill(folder))
 file.exists(file.path(folder, "skills", "smflow", "SKILL.md"))
 unlink(folder, recursive = TRUE)
 }
