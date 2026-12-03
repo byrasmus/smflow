@@ -82,10 +82,7 @@ predict.sm_glm <- function(
       list(expr = object$call$offset, env = parent.frame())
     }
   )
-  disp <- dispersion %||% object$dispersion
-  if (is.null(disp) || !is.finite(disp)) {
-    disp <- 1.0
-  }
+  disp <- glm_dispersion(object, dispersion)
   rn <- rownames(newdata)
 
   na_fn <- na.action
@@ -218,10 +215,12 @@ glm_predict_training <- function(object, type, se_fit, dispersion) {
       "(or refit with `model = TRUE`)."
     )
   }
-  if (identical(type, "response")) {
-    return(object$fitted.values)
+  values <- if (identical(type, "response")) {
+    object$fitted.values
+  } else {
+    object$linear.predictors
   }
-  object$linear.predictors
+  stats::napredict(object$na.action, values)
 }
 
 glm_prediction_term_indices <- function(terms_arg, all_labels) {

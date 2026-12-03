@@ -123,12 +123,14 @@ print.sm_glm <- function(x, digits = max(3L, getOption("digits") - 3L), ...) {
   invisible(x)
 }
 
+# A fit without residual degrees of freedom has no dispersion estimate (NaN).
+glm_dispersion <- function(object, dispersion = NULL) {
+  dispersion %||% object$dispersion %||% 1.0
+}
+
 #' @export
 vcov.sm_glm <- function(object, dispersion = NULL, ...) {
-  disp <- dispersion %||% object$dispersion
-  if (is.null(disp) || !is.finite(disp)) {
-    disp <- 1.0
-  }
+  disp <- glm_dispersion(object, dispersion)
   p <- object$rank
   if (p < 1L) {
     return(matrix(numeric(0), 0L, 0L))
@@ -145,10 +147,7 @@ vcov.sm_glm <- function(object, dispersion = NULL, ...) {
 
 #' @export
 summary.sm_glm <- function(object, dispersion = NULL, correlation = FALSE, ...) {
-  disp <- dispersion %||% object$dispersion
-  if (is.null(disp) || !is.finite(disp)) {
-    disp <- 1.0
-  }
+  disp <- glm_dispersion(object, dispersion)
   est_disp <- !(object$family$family %in% c("poisson", "binomial")) &&
     !startsWith(tolower(object$family$family), "negative binomial") &&
     is.null(dispersion)
@@ -168,7 +167,7 @@ summary.sm_glm <- function(object, dispersion = NULL, correlation = FALSE, ...) 
     cov_scaled <- disp * cov_unscaled
     se <- sqrt(diag(cov_scaled))
     tval <- coef_p / se
-    if (est_disp && object$df.residual > 0) {
+    if (est_disp) {
       pval <- 2 * stats::pt(-abs(tval), df = object$df.residual)
       coef_table <- cbind(coef_p, se, tval, pval)
       colnames(coef_table) <- c("Estimate", "Std. Error", "t value", "Pr(>|t|)")
