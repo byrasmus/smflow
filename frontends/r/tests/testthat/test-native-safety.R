@@ -441,7 +441,9 @@ test_that("the parsed Makeconf gives what R CMD config answers", {
     parsed <- get(name)
     # NULL sends the question to R CMD config
     if (!is.null(parsed)) {
-      config <- system2(file.path(R.home("bin"), "R"), c("CMD", "config", name), stdout = TRUE)
+      # Makeconf alone: a personal Makevars may name another compiler
+      args <- c("CMD", "config", "--no-user-files", "--no-site-files", name)
+      config <- system2(file.path(R.home("bin"), "R"), args, stdout = TRUE)
       expect_identical(tokens(parsed), tokens(paste(config, collapse = " ")), label = name)
     }
   }
