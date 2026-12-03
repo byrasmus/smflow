@@ -1499,7 +1499,8 @@ struct kernel {
   }
 
   // Dot product of two duration rows in the same pack-of-four order as
-  // co_step_row_pass(), so fused and unfused paths agree bit for bit.
+  // co_step_row_pass(), so fused and unfused paths sum in the same order. The
+  // compiler generates code for each, which can round the last bit differently.
   static SM_INLINE double simd_dot(const double* a, const double* b, int A_, int tl, double zero,
                                    bool use_tail = kHasTail) {
     double acc = 0.0;
@@ -4366,7 +4367,7 @@ struct kernel {
   // recorded. Any other group (contiguous members, one per thread) adds
   // straight into its members' places in the outputs (set to zero by the
   // host), into the recording interval of step n. Either way each member gets
-  // the arithmetic it would get alone, so the numbers are the same to the bit.
+  // the sums it would get alone, in the same order and up to the last bit.
   template <bool G, bool ScaleFast = false>
   static SM_INLINE void member_cashflows(ctx& c, int A_all) {
     if constexpr (!G) {
@@ -4415,7 +4416,7 @@ struct kernel {
       // When no exit hazard reads along individuals, members alike in their
       // initial masses share the states, which are then solved once for all of
       // them, and a lone member is solved as by a kernel without lanes, so a
-      // group gives the same numbers whatever its size (the thread count).
+      // group gives the same sums whatever its size (the thread count).
       // Members with different initial masses keep the lanes. The lanes have
       // one call site: the solver is inlined, and a second copy costs time.
       if (exits_member_free(io)) {

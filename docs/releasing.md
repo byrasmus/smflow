@@ -45,10 +45,10 @@ When a coherent set of user-facing changes is ready for distribution, use a
    `Rscript --vanilla tests/release/check-version.R vX.Y.Z`. Run the native
    tests and C/C++ examples, build a clean R tarball, and run
    `R CMD check --as-cran` on it. Run the documentation workflow and the
-   platform matrix. Record the results in `frontends/r/cran-comments.md`. Build the pkgdown site locally with
-   `pkgdown::build_site("frontends/r", install = FALSE)` and run
-   `Rscript --vanilla tests/docs/check-site.R frontends/r/docs`. Include
-   the sanitizer job for changes to native code.
+   platform matrix. Include the sanitizer jobs for changes to native code.
+   Record the results in `frontends/r/cran-comments.md`. Build the pkgdown
+   site locally with `pkgdown::build_site("frontends/r", install = FALSE)` and
+   run `Rscript --vanilla tests/docs/check-site.R frontends/r/docs`.
    For performance changes, record paired measurements and numerical parity
    as described in the [benchmark protocol](benchmark.md).
 4. Have a separate agent review the exact release diff and test evidence.

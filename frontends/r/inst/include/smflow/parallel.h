@@ -27,6 +27,14 @@
 #include <system_error>
 #include <thread>
 #include <vector>
+#if defined(__APPLE__) && !defined(SMFLOW_PTHREAD_WORKERS)
+#define SMFLOW_PTHREAD_WORKERS 1
+#endif
+#if defined(SMFLOW_PTHREAD_WORKERS)
+#include <pthread.h>
+
+#include <memory>
+#endif
 #endif
 
 namespace smflow {
@@ -76,6 +84,55 @@ inline void cpu_relax() noexcept {
 }
 
 #if !defined(_WIN32) || defined(SMFLOW_USE_THREAD_POOL)
+#if defined(SMFLOW_PTHREAD_WORKERS)
+// std::thread gives a macOS worker 512 KiB of stack. A fused kernel needs a few
+// KiB when it is optimised, but its inlined frames overflow that in a debug
+// build. These workers have the 8 MiB of the main thread.
+class WorkerThread {
+ public:
+  explicit WorkerThread(std::function<void()> body) {
+    auto task = std::make_unique<std::function<void()>>(std::move(body));
+    pthread_attr_t attributes;
+    int status = pthread_attr_init(&attributes);
+    if (status == 0) {
+      status = pthread_attr_setstacksize(&attributes, std::size_t{8} << 20);
+      if (status == 0)
+        status = pthread_create(&thread_, &attributes, &WorkerThread::start, task.get());
+      pthread_attr_destroy(&attributes);
+    }
+    if (status != 0)
+      throw std::system_error(status, std::generic_category());
+    task.release();  // owned by the started thread
+    joinable_ = true;
+  }
+  WorkerThread(WorkerThread&& other) noexcept
+      : thread_(other.thread_), joinable_(std::exchange(other.joinable_, false)) {}
+  WorkerThread(const WorkerThread&) = delete;
+  WorkerThread& operator=(const WorkerThread&) = delete;
+
+  bool joinable() const {
+    return joinable_;
+  }
+  void join() {
+    pthread_join(thread_, nullptr);
+    joinable_ = false;
+  }
+
+ private:
+  static void* start(void* argument) {
+    const std::unique_ptr<std::function<void()>> task(
+        static_cast<std::function<void()>*>(argument));
+    (*task)();
+    return nullptr;
+  }
+
+  pthread_t thread_{};
+  bool joinable_ = false;
+};
+#else
+using WorkerThread = std::thread;
+#endif
+
 class ThreadPool {
  public:
   ThreadPool() = default;
@@ -89,7 +146,7 @@ class ThreadPool {
       gen_atomic_.store(++gen_, std::memory_order_release);
     }
     cv_.notify_all();
-    for (std::thread& t : workers_) {
+    for (WorkerThread& t : workers_) {
       if (t.joinable())
         t.join();
     }
@@ -210,7 +267,7 @@ class ThreadPool {
   std::mutex mu_;
   std::condition_variable cv_;
   std::condition_variable done_cv_;
-  std::vector<std::thread> workers_;
+  std::vector<WorkerThread> workers_;
   std::function<void(int, int)>* task_ = nullptr;
   std::exception_ptr* err_ = nullptr;
   std::mutex* err_mu_ = nullptr;
