@@ -12,13 +12,18 @@ GitHub checks cover native and R tests, executable documentation and examples,
 and release review evidence. They run when a pull request to `main` is ready
 for review, and on every push to it after that. Drafts run only the release
 review check.
-Merges reuse the checks from the current base. Request a manual run when
-you need a new verification of a released commit. See the [contributor
-guide](../CONTRIBUTING.md) for commands, portability, and benchmark parity.
+Merges reuse the checks from the current base. A merge that changes compiled
+code only refreshes the build cache that new pull requests start from.
+Request a manual run when you need a new verification of a released commit. See
+the [contributor guide](../CONTRIBUTING.md) for commands, portability, and
+benchmark parity.
 
 GitHub requires a pull request, passing checks on the current base, and
 resolved conversations. The rules also apply to administrators. The
 maintainer can merge their own pull request once these conditions are met.
+Agents may merge the maintainer's pull requests under the same conditions.
+The maintainer approves the merge of every pull request from another
+contributor. See [AGENTS.md](../AGENTS.md).
 Use a merge commit to land the pull request. This preserves the reviewed commits
 and lets the benchmark check trace evidence to the exact measured revision.
 

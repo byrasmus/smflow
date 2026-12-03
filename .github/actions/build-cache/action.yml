@@ -1,0 +1,54 @@
+# Reuse system packages and object files between runs. apt verifies a package
+# against the current package lists before it uses the stored file. ccache
+# compares the source, every included header, the flags and the compiler, so a
+# changed input is always compiled.
+# Call it before setup-r, which installs about 200 system packages. The Ubuntu
+# mirror of the runners has needed 30 seconds to 6 minutes for them.
+name: Build cache
+description: Cache system packages and compile through ccache on every core
+inputs:
+  job:
+    description: Name of the calling job, which keeps a cache of its own
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Restore system packages and compiled files
+      uses: actions/cache@v4
+      with:
+        path: |
+          ${{ runner.temp }}/ccache
+          ${{ runner.temp }}/apt/*.deb
+        key: build-${{ runner.os }}-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        # a pull request reads its own earlier runs and the caches of main
+        restore-keys: |
+          build-${{ runner.os }}-${{ inputs.job }}-
+          build-${{ runner.os }}-main-
+    - name: Use the stored system packages
+      shell: bash
+      run: |
+        mkdir -p "$RUNNER_TEMP/apt/partial"
+        printf 'Dir::Cache::Archives "%s/";\nAPT::Keep-Downloaded-Packages "true";\n' \
+          "$RUNNER_TEMP/apt" | sudo tee /etc/apt/apt.conf.d/99-build-cache
+        sudo apt-get update -qq
+        # drop stored packages that a newer version has replaced
+        sudo apt-get autoclean -y -qq
+    - name: Compile through ccache
+      shell: bash
+      run: |
+        sudo apt-get install -y --no-install-recommends ccache
+        {
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+          echo "CCACHE_MAXSIZE=300M"
+          echo "CCACHE_COMPILERCHECK=content"
+          # R CMD check and R CMD INSTALL compile in different folders
+          echo "CCACHE_NOHASHDIR=true"
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          echo "MAKEFLAGS=-j$(nproc)"
+        } >> "$GITHUB_ENV"
+        # Not ccache's compiler links on PATH: smflow resolves the compiler to
+        # its real path, which would be ccache itself. No -g: nothing reads the
+        # debug information.
+        mkdir -p ~/.R
+        printf 'CXX17 = ccache g++\nCXX17FLAGS = -O2\n' > ~/.R/Makevars
