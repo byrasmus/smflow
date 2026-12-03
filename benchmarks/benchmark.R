@@ -515,6 +515,8 @@ benchmark_public_results <- function(baseline, candidate, host, threads) {
   stopifnot(identical(suite, suite_id()))
   section <- readme_section()
   write.csv(results, results_path, row.names = FALSE)
+  # From the log as written: its decimals can round a median to another digit.
+  results <- read.csv(results_path, stringsAsFactors = FALSE)
   writeLines(
     c(
       head(section$lines, min(section$rows) - 1L),

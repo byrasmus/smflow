@@ -702,12 +702,12 @@ int main() {
             "branch-local CSE keeps single log1p inside then-branch");
     }
 
-    // (g) Signed zero preservation for expm1, log1p, sin across fastmath, JIT,
-    // and portable bytecode.
+    // (g) Signed zero preservation across fastmath, JIT, and portable bytecode.
+    // A wrong sign turns 1 / ceiling(0) into -Inf.
     {
       const double vals[4] = {-0.0, 0.0, -0.0, 0.25};
       const double dummy = 0.0;
-      for (const char* op : {"expm1", "log1p", "sin"}) {
+      for (const char* op : {"expm1", "log1p", "sin", "floor", "ceiling", "trunc"}) {
         ir::Graph zg;
         const int zd = zg.add("leaf", {}, none, "d");
         const int zout = zg.add(op, {zd});
@@ -726,9 +726,12 @@ int main() {
               "signed zero +0.0 preserved");
         check(rj[2] == 0.0 && std::signbit(rj[2]) && ri[2] == 0.0 && std::signbit(ri[2]),
               "signed zero -0.0 preserved in lane 2");
-        const double ref3 = std::string(op) == "expm1"   ? std::expm1(0.25)
-                            : std::string(op) == "log1p" ? std::log1p(0.25)
-                                                         : std::sin(0.25);
+        const std::string name = op;
+        const double ref3 = name == "expm1"     ? std::expm1(0.25)
+                            : name == "log1p"   ? std::log1p(0.25)
+                            : name == "sin"     ? std::sin(0.25)
+                            : name == "ceiling" ? 1.0
+                                                : 0.0;
         check(nearly_equal(rj[3], ref3) && nearly_equal(ri[3], ref3),
               "non-zero lane accurate alongside -0.0");
       }

@@ -325,6 +325,11 @@ inline DirectBuildAction classify_direct_build(bool ok, const std::vector<std::s
   if (ok) {
     return DirectBuildAction::kOk;
   }
+  // A rejected flag says nothing about the source: the standard driver reads
+  // the toolchain's configuration itself.
+  if (is_unknown_flag_warning(log)) {
+    return DirectBuildAction::kFallback;
+  }
   for (const auto& line : log) {
     const std::string lower = detail::to_lower_ascii(line);
     if (lower.find("no such file or directory") != std::string::npos ||

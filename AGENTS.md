@@ -28,3 +28,66 @@ defines the Git workflow for people and agents.
 - Bump the common project and shipping frontend versions together in a
   release pull request, finalize NEWS, and verify the tag. Publish only
   from the merged, verified commit.
+
+## Checks against silent errors
+
+The costly errors in this repository return a plausible number. No test fails,
+no message appears, and the generic path hides a broken fast one. They sit where
+the same quantity can be computed in two ways: machine code and bytecode, SIMD
+and scalar, compiled and generic kernels, batches and single people, CPU and GPU.
+
+### Where they come from
+
+| Cause | What it looked like | What exposes it |
+|---|---|---|
+| A value removed while something still reads it | The compiler folded a product into one sum, and the duration loop read an empty register | Random programs with shared values, compared with a reference that evaluates one node at a time |
+| Code that only runs under pressure | `&` and `\|` were wrong once their operands were spilled to the stack | More live values than registers, not only small examples |
+| Two versions of one operation | SIMD `ceiling(0)` gave `-0`, so `x / ceiling(0)` gave `-Inf` | The same inputs in every lane width, with signed zeros, NaN and infinities |
+| Silent fallback | Every kernel build failed on Ubuntu, and models used the slower kernel | A test that requires the fast path, and the recorded reason when it is missing |
+| A copied rule that drifted | Grouped solves lost a sign, and an option was ignored for portfolios | Every fast path against the general one, for every option |
+| Input checked by a comparison | NaN passes `x < 0`, and a missing integer became a large index | Missing, NaN, infinite, negative and overflowing input at each public function |
+| Shared mutable state | Two fits at once mixed each other's GPU arguments | Two callers at the same time, and one against several threads |
+| A number rounded twice | A table built from memory differed from one built from the file | Computing published values from the stored file |
+
+### How to look for them
+
+1. **Find the independent answer first.** Use a closed form, R's own function, or
+   a naive loop that shares no code with the path under test. Two fast paths that
+   share a planner or a lowering can agree on a wrong number.
+2. **Prove that the intended path ran.** Assert the kernel, the device or
+   `is_jit()`. A test that falls back checks the fallback.
+3. **Compare element by element** and treat NaN, infinity and the sign of zero as
+   part of the answer. Never compare sums or hashes alone.
+4. **Generate inputs.** Use fixed seeds and print the seed and a failing case.
+   Vary sharing, live values, lengths on both sides of the lane width (1, 3, 5,
+   19), tile and batch boundaries, and empty or single rows.
+5. **Separate rounding from errors.** When a comparison of nearly equal numbers
+   decides the result, perturb the reference. Skip the point only if the
+   reference moves too. Do not raise the tolerance to make a case pass.
+6. **See the test fail.** Put the bug back, or run the test on the old source. A
+   test that passes both ways is missing the path, the build flag or the size.
+7. **Read the cause before the fix.** Reduce the case to its first wrong node or
+   element, then search for the same mistake in sibling code: the scalar and wide
+   emitters, the grouped and single solvers, and the OpenCL source.
+
+### Before you open a pull request
+
+- [ ] Each fixed bug has a regression test that fails without the fix.
+- [ ] A refactor gives byte-identical generated code or bit-identical results.
+- [ ] Changes to IR passes, lowering, emitters, the evaluator or `fastmath` pass
+      `smflow_random_programs 20000` from the CMake build, besides `ctest`.
+- [ ] The same numbers come from AVX2 dispatch and `-DSMFLOW_NO_DISPATCH`, from
+      the generic and the compiled kernel, from one and several threads, and from
+      CPU and OpenCL. List the combinations you could not run.
+- [ ] A new fast path has a test against the general path that also asserts that
+      the fast path was used.
+- [ ] A fallback records its reason, and at least one test in CI fails if the
+      fallback is taken where the fast path should work.
+- [ ] New public input is tested with missing, NaN, infinite, wrong-length and
+      overflowing values.
+- [ ] New constants, formulas and option checks have one definition. Search for a
+      second one before adding yours.
+- [ ] Hot-path changes have paired timings with a second copy of the base build,
+      which shows the noise.
+- [ ] Checks that run on one platform only are named in the pull request, with
+      the platforms still unverified.

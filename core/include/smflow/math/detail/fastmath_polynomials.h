@@ -56,13 +56,16 @@ SM_INLINE T copysign_impl(const T& a, const T& s) {
   return bits_to<T>((to_bits(a) & kAbsMask) | (to_bits(s) & kSignMask));
 }
 
-// floor(x): rint() rounds to nearest; step down where that went above x.
-// Values beyond 2^51 are integers already; NaN passes through.
+// floor(x): rint() rounds to nearest; step down where that went above x. rint()
+// drops the sign of a zero, which 1 / floor(x) shows, so take it from x. Values
+// from 2^51 are returned as they are, at most half a unit too high; NaN passes
+// through.
 template <class T>
 SM_INLINE T floor_impl(const T& x) {
   const T r = rint(x);
   const T f = r - select(r > x, T(1.0), T(0.0));
-  return select(abs_impl(x) < kTwo51, f, x);
+  const T signed_f = bits_to<T>(to_bits(f) | (to_bits(x) & kSignMask));
+  return select(abs_impl(x) < kTwo51, signed_f, x);
 }
 template <class T>
 SM_INLINE T ceil_impl(const T& x) {
