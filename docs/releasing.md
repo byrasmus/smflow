@@ -45,7 +45,7 @@ When a coherent set of user-facing changes is ready for distribution, use a
    `Rscript --vanilla tests/release/check-version.R vX.Y.Z`. Run the native
    tests and C/C++ examples, build a clean R tarball, and run
    `R CMD check --as-cran` on it. Run the documentation workflow and the
-   platform matrix. Build the pkgdown site locally with
+   platform matrix. Record the results in `frontends/r/cran-comments.md`. Build the pkgdown site locally with
    `pkgdown::build_site("frontends/r", install = FALSE)` and run
    `Rscript --vanilla tests/docs/check-site.R frontends/r/docs`. Include
    the sanitizer job for changes to native code.
@@ -57,8 +57,16 @@ When a coherent set of user-facing changes is ready for distribution, use a
    the review passes. CI checks the review record against the current
    commit. The maintainer verifies the review came from a separate agent,
    resolves findings, and requests a fresh review after changes.
-5. Verify the resulting commit on `main` and deploy pkgdown from that branch.
-   Create the annotated `vX.Y.Z` tag on that commit and publish a GitHub
-   release using the matching NEWS section. Verify the tag, release notes,
-   source download, and documentation in the public repository. Keep
-   published tags fixed.
+5. Deploy pkgdown from the resulting commit on `main`. Run the
+   [release workflow](../.github/workflows/release.yaml) on `main` with the new
+   version. It builds the source package and checks it with
+   `R CMD check --as-cran`. Run it again with `publish` to create the annotated
+   `vX.Y.Z` tag on that commit and a GitHub release with the checked package
+   and the matching NEWS section. Verify the tag, release notes, source
+   download, and documentation in the public repository. Keep published tags
+   fixed.
+6. For CRAN, the maintainer uploads the package file from the GitHub release
+   at <https://cran.r-project.org/submit.html> with the text of
+   `frontends/r/cran-comments.md`, and confirms the email from CRAN. CRAN
+   accepts submissions from the maintainer only, so the workflow stops before
+   this step.

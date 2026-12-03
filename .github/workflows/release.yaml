@@ -1,0 +1,126 @@
+# Build and check the source package that a release distributes, and publish it
+# as a GitHub release when asked. Start it on main after the release pull
+# request is merged: first without `publish`, then with it. The CRAN upload
+# uses the same file; see docs/releasing.md.
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version in DESCRIPTION, for example 0.2.0"
+        type: string
+        required: true
+      publish:
+        description: "Create the tag and the GitHub release after the check"
+        type: boolean
+        default: false
+
+name: Release
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  package:
+    name: Check the source package
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Check the version and that it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          Rscript --vanilla tests/release/check-version.R "v$VERSION"
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/v$VERSION" --jq '.[].ref')
+          if grep -Fxq "refs/tags/v$VERSION" <<< "$tags"; then
+            echo "::error::v$VERSION is already published."
+            exit 1
+          fi
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: frontends/r
+      - uses: r-lib/actions/setup-tinytex@v2
+      - name: LaTeX packages for the manual
+        run: tlmgr install inconsolata
+      - name: Build the source package
+        run: |
+          mkdir release
+          cd release
+          R CMD build --compact-vignettes=gs+qpdf ../frontends/r
+          test -f "smflow_$VERSION.tar.gz"
+          sha256sum "smflow_$VERSION.tar.gz"
+      - name: Check it as CRAN does
+        env:
+          NOT_CRAN: "false"
+        run: |
+          R CMD check --as-cran "release/smflow_$VERSION.tar.gz"
+          if grep -Eq '^Status:.* (ERROR|WARNING)' smflow.Rcheck/00check.log; then
+            exit 1
+          fi
+      - name: Take the release notes from NEWS
+        run: |
+          awk -v title="# smflow $VERSION" '
+            /^# smflow / { inside = ($0 == title); next }
+            inside { print }
+          ' frontends/r/NEWS.md > release/notes.md
+          grep -q '[^[:space:]]' release/notes.md
+      - name: Summarize the check
+        if: always()
+        run: |
+          {
+            echo "### R CMD check --as-cran"
+            echo '```'
+            grep -E '(NOTE|WARNING|ERROR)$|^Status:' smflow.Rcheck/00check.log || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: check-log
+          path: smflow.Rcheck/00check.log
+
+  publish:
+    name: Publish the GitHub release
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: release
+      - name: Tag the checked commit and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "v$VERSION" -m "smflow $VERSION" "$GITHUB_SHA"
+          git push origin "refs/tags/v$VERSION"
+          gh release create "v$VERSION" "release/smflow_$VERSION.tar.gz" \
+            --verify-tag --title "smflow $VERSION" --notes-file release/notes.md
+          {
+            echo "### Submit to CRAN"
+            echo "Upload smflow_$VERSION.tar.gz from the release at https://cran.r-project.org/submit.html"
+            echo "with the text of frontends/r/cran-comments.md, and confirm the email from CRAN."
+          } >> "$GITHUB_STEP_SUMMARY"
