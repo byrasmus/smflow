@@ -5,6 +5,12 @@
   and the projection used the slower generic kernel.
 - `floor()` and `ceiling()` of zero keep the sign that R gives in vectorised
   functions. `1 / ceiling(0)` was `-Inf` there.
+- `predict()` for `sm_glm()` fits agrees with `stats::predict.glm()` in three more
+  cases. `type = "terms"` is centred at plain column means when the fit has
+  weights or a two-column binomial response. Standard errors are `NaN` when no
+  residual degrees of freedom are left to estimate the dispersion. They were
+  computed with a dispersion of 1, also in `summary()` and `vcov()`. Predictions
+  without `newdata` include the rows that `na.exclude` left out.
 
 # smflow 0.2.0
 

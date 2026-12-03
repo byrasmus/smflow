@@ -197,3 +197,74 @@ test_that("three-variable interactions match stats::glm() in fits and prediction
     expect_equal(got, want, tolerance = 1e-8)
   }
 })
+
+test_that("GLM term predictions are centred at unweighted column means", {
+  # stats::predict.lm() uses plain column means, also when the fit has weights
+  # or rows with zero weight. Weighted means shifted every centred term.
+  set.seed(8)
+  n <- 90L
+  data <- data.frame(
+    x = stats::rnorm(n),
+    z = stats::runif(n),
+    f = factor(sample(c("a", "b", "c"), n, TRUE)),
+    g = factor(sample(c("u", "v"), n, TRUE)),
+    w = c(0, stats::runif(n - 1L, 0, 4))
+  )
+  data$y <- data$x + (data$f == "b") + stats::rnorm(n)
+  data$hits <- stats::rpois(n, 5)
+  data$misses <- stats::rpois(n, 9)
+  expect_terms <- function(fit, ref) {
+    got <- stats::predict(fit, data, type = "terms", se.fit = TRUE)
+    # stats warns that rows with zero weight do not enter the dispersion.
+    want <- suppressWarnings(stats::predict(ref, data, type = "terms", se.fit = TRUE))
+    expect_equal(got$fit, want$fit, tolerance = 1e-9)
+    expect_equal(got$se.fit, want$se.fit, tolerance = 1e-8)
+  }
+  form <- y ~ x * z + f * x + f * g
+  expect_terms(
+    sm_glm(form, data = data, weights = w, threads = 1L),
+    stats::glm(form, data = data, weights = w)
+  )
+  # The trials of a two-column response are weights of the fit.
+  form <- cbind(hits, misses) ~ x + f
+  ctrl <- list(epsilon = 1e-12)
+  expect_terms(
+    sm_glm(form, stats::binomial(), data, control = ctrl, threads = 1L),
+    stats::glm(form, stats::binomial(), data, control = ctrl)
+  )
+})
+
+test_that("a GLM without residual degrees of freedom has no standard errors", {
+  # The dispersion is unknown. It was taken as 1, which gave finite errors.
+  data <- data.frame(y = c(1, 4), x = c(0, 1))
+  fit <- sm_glm(y ~ x, data = data, threads = 1L)
+  ref <- stats::glm(y ~ x, data = data)
+  for (type in c("link", "response", "terms")) {
+    got <- stats::predict(fit, data, type = type, se.fit = TRUE)
+    want <- stats::predict(ref, data, type = type, se.fit = TRUE)
+    expect_equal(got, want, tolerance = 1e-12)
+    expect_true(all(is.nan(got$se.fit)))
+  }
+  expect_equal(stats::vcov(fit), stats::vcov(ref))
+  expect_equal(stats::coef(summary(fit)), stats::coef(summary(ref)), tolerance = 1e-12)
+  expect_equal(
+    stats::predict(fit, data, se.fit = TRUE, dispersion = 2)$se.fit,
+    stats::predict(ref, data, se.fit = TRUE, dispersion = 2)$se.fit,
+    tolerance = 1e-12
+  )
+})
+
+test_that("GLM training predictions keep the rows that na.exclude left out", {
+  data <- data.frame(y = c(2, 5, 1, 7, 3, 6), x = c(0.1, NA, -0.5, 2, 0.4, 1.5))
+  for (action in list(stats::na.exclude, stats::na.omit)) {
+    fit <- sm_glm(y ~ x, stats::poisson(), data, na.action = action, threads = 1L)
+    ref <- stats::glm(y ~ x, stats::poisson(), data, na.action = action)
+    for (type in c("link", "response")) {
+      expect_equal(
+        unname(stats::predict(fit, type = type)),
+        unname(stats::predict(ref, type = type)),
+        tolerance = 1e-7
+      )
+    }
+  }
+})
