@@ -2,9 +2,9 @@
 #
 # To keep the Actions minutes down:
 # - on pull requests to main that are ready for review: Ubuntu, R release
-#   (about 5 minutes). Nothing that takes longer than 10 minutes starts
-#   automatically: the job stops at 10 minutes, and a longer check belongs in
-#   the jobs below;
+#   (2 to 4 minutes, depending on how much has to be compiled). Nothing that
+#   takes longer than 10 minutes starts automatically: the job stops at 10
+#   minutes, and a longer check belongs in the jobs below;
 # - by hand only (Actions > R-CMD-check > Run workflow, or
 #   `gh workflow run R-CMD-check.yaml`), never on a schedule: macOS, Windows,
 #   R devel and the oldest supported R, Clang, and the tests of the compiled
@@ -46,8 +46,9 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
-      - name: Compile on every core
-        run: echo "MAKEFLAGS=-j$(nproc)" >> "$GITHUB_ENV"
+      - uses: ./.github/actions/compiler-cache
+        with:
+          job: check
       - name: Install R dependencies
         run: Rscript tests/release/install-r-deps.R
       - name: Check release metadata
@@ -60,6 +61,11 @@ jobs:
           cmake --build build-cpp --parallel
           ctest --test-dir build-cpp --output-on-failure
       - name: Check the R source package
+        env:
+          # test files run in separate processes that share compiled modules
+          TESTTHAT_PARALLEL: "TRUE"
+          TESTTHAT_CPUS: "4"
+          SM_TEST_CACHE: ${{ runner.temp }}/smflow-test-cache
         run: |
           version=$(Rscript --vanilla -e 'cat(read.dcf("frontends/r/DESCRIPTION", fields = "Version"))')
           R CMD build --no-build-vignettes frontends/r
@@ -67,6 +73,8 @@ jobs:
           if grep -Eq '^Status:.* (ERROR|WARNING)' smflow.Rcheck/00check.log; then
             exit 1
           fi
+      - name: Show cache use
+        run: ccache --show-stats
       - name: Show R test diagnostics on failure
         if: failure()
         run: |

@@ -1,0 +1,40 @@
+# Reuse object files between runs. ccache compares the source, every included
+# header, the flags and the compiler, so a changed input is always compiled.
+# Call it after setup-r, which refreshes the package lists.
+name: Compiler cache
+description: Compile the native code and the R package through ccache on every core
+inputs:
+  job:
+    description: Name of the calling job, which keeps a cache of its own
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Restore compiled files
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/ccache
+        key: ccache-${{ runner.os }}-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        # a pull request reads its own earlier runs and the caches of main
+        restore-keys: |
+          ccache-${{ runner.os }}-${{ inputs.job }}-
+          ccache-${{ runner.os }}-main-
+    - name: Compile through ccache
+      shell: bash
+      run: |
+        sudo apt-get install -y --no-install-recommends ccache
+        {
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache"
+          echo "CCACHE_MAXSIZE=300M"
+          echo "CCACHE_COMPILERCHECK=content"
+          # R CMD check and R CMD INSTALL compile in different folders
+          echo "CCACHE_NOHASHDIR=true"
+          echo "CMAKE_C_COMPILER_LAUNCHER=ccache"
+          echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
+          echo "MAKEFLAGS=-j$(nproc)"
+        } >> "$GITHUB_ENV"
+        # Not ccache's compiler links on PATH: smflow resolves the compiler to
+        # its real path, which would be ccache itself. No -g: nothing reads the
+        # debug information.
+        mkdir -p ~/.R
+        printf 'CXX17 = ccache g++\nCXX17FLAGS = -O2\n' > ~/.R/Makevars
