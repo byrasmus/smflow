@@ -1,0 +1,176 @@
+# R CMD check, derived from https://github.com/r-lib/actions/tree/v2/examples.
+#
+# To keep the Actions minutes down:
+# - on pushes and pull requests to main: Ubuntu, R release
+#   (about 5 minutes). Nothing that takes longer than 10 minutes starts
+#   automatically: the job stops at 10 minutes, and a longer check belongs in
+#   the jobs below;
+# - by hand only (Actions > R-CMD-check > Run workflow, or
+#   `gh workflow run R-CMD-check.yaml`), never on a schedule: macOS, Windows,
+#   R devel and the oldest supported R, Clang, and the tests of the compiled
+#   code under ASan and UBSan.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "the check on every platform, the sanitizer run, or both"
+        type: choice
+        options: [both, platforms, sanitize]
+        default: both
+
+name: R-CMD-check.yaml
+
+permissions: read-all
+
+# a newer push makes a running check of an older one pointless; a run started
+# by hand is a group of its own, so it does not cancel the check of a push
+concurrency:
+  group: R-CMD-check-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quick:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    name: Native and R checks
+    timeout-minutes: 10
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: frontends/r
+          extra-packages: any::rcmdcheck
+          needs: check
+      - name: Check release metadata
+        run: Rscript --vanilla tests/release/check-version.R
+      - name: the R package carries the current native headers
+        run: Rscript frontends/r/tools/sync-core.R --check
+      - name: standalone C++17 tests and C ABI examples
+        run: |
+          cmake -S . -B build-cpp -DSMFLOW_BUILD_C_API=ON
+          cmake --build build-cpp --parallel
+          ctest --test-dir build-cpp --output-on-failure
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          working-directory: frontends/r
+          build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
+
+  platforms:
+    if: github.event_name == 'workflow_dispatch' && inputs.which != 'sanitize'
+    runs-on: ${{ matrix.config.os }}
+    name: ${{ matrix.config.os }} (${{ matrix.config.r }}${{ matrix.config.clang && ', clang' || '' }})
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {os: ubuntu-latest,  r: 'release', manual: true}
+          - {os: ubuntu-latest,  r: 'release', clang: true}
+          - {os: ubuntu-latest,  r: 'devel', http-user-agent: 'release'}
+          - {os: ubuntu-latest,  r: '4.3'}
+          - {os: macos-latest,   r: 'release'}
+          - {os: windows-latest, r: 'release'}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.config.r }}
+          http-user-agent: ${{ matrix.config.http-user-agent }}
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: frontends/r
+          extra-packages: any::rcmdcheck
+          needs: check
+      # Clang for everything R compiles: the package, the modules it builds at
+      # run time and the packages the tests build (R CMD SHLIB and INSTALL read
+      # ~/.R/Makevars).
+      - name: Use Clang
+        if: matrix.config.clang
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang libomp-dev
+          mkdir -p ~/.R
+          printf 'CC = clang\nCXX = clang++\nCXX11 = clang++\nCXX14 = clang++\nCXX17 = clang++\n' > ~/.R/Makevars
+          clang++ --version
+      - name: standalone portable C++17 tests and C ABI examples
+        shell: bash
+        run: |
+          if [[ "${{ matrix.config.clang }}" == true ]]; then
+            export CC=clang CXX=clang++
+          elif [[ "$RUNNER_OS" == Windows ]]; then
+            export CC=gcc CXX=g++ CMAKE_GENERATOR=Ninja
+          fi
+          cmake -S . -B build-portable -DSMFLOW_BUILD_C_API=ON \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON -DCMAKE_CXX_FLAGS=-DSMFLOW_NO_DISPATCH
+          cmake --build build-portable --config Debug --parallel 2
+          ctest --test-dir build-portable --build-config Debug --output-on-failure
+      # one configuration builds the PDF manual, as CRAN does
+      - uses: r-lib/actions/setup-tinytex@v2
+        if: matrix.config.manual
+      - name: LaTeX packages for the manual
+        if: matrix.config.manual
+        run: tlmgr install inconsolata
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          working-directory: frontends/r
+          build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
+          args: ${{ matrix.config.manual && 'c("--as-cran")' || 'c("--no-manual", "--as-cran")' }}
+
+  # The tests of the compiled code under AddressSanitizer and
+  # UndefinedBehaviorSanitizer, on the generic kernel and on kernels compiled
+  # for each model. R in this container is built with both, and R CMD SHLIB
+  # uses its flags, so the modules the package compiles at run time are
+  # checked too. Only by hand: under the sanitizers the suite runs about ten
+  # times slower.
+  sanitize:
+    if: github.event_name == 'workflow_dispatch' && inputs.which != 'platforms'
+    name: tests under ASan and UBSan (gcc)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container: ghcr.io/r-hub/containers/gcc-asan:latest
+    env:
+      # R itself leaks by design; every other finding stops the run
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      SM_TEST_THREADS: "2"
+      # every test, including those skipped on CRAN (setup-r sets this in the
+      # other jobs; this container has no setup-r)
+      NOT_CRAN: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - name: R and dependencies
+        run: |
+          R --version | head -1
+          # fs, which testthat needs, builds against libuv
+          if command -v dnf > /dev/null; then dnf install -y libuv-devel; else apt-get update && apt-get install -y libuv1-dev; fi
+          Rscript -e 'install.packages(c("Rcpp", "testthat", "withr", "jsonlite"), repos = "https://cloud.r-project.org", Ncpus = 4)'
+          Rscript -e 'for (p in c("Rcpp", "testthat", "withr", "jsonlite")) if (!requireNamespace(p, quietly = TRUE)) stop("not installed: ", p)'
+      - name: install
+        run: R CMD INSTALL --preclean frontends/r
+      - name: tests of the compiled code
+        env:
+          SM_TEST_KERNEL: fused
+        run: |
+          for file in frontends/r/tests/testthat/test-fused*.R frontends/r/tests/testthat/test-native-safety.R; do
+            Rscript -e 'testthat::test_file(
+              commandArgs(TRUE)[1], package = "smflow", load_package = "installed",
+              reporter = "summary", stop_on_failure = TRUE
+            )' "$file"
+          done

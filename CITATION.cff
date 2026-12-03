@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+title: "smflow: Fast Semi-Markov Multi-State Probabilities and Expected Flows"
+message: "If you use smflow in research, modeling, or production software, please cite it using this metadata."
+type: software
+authors:
+  - given-names: Rasmus
+    family-names: Andersen
+    alias: Rasmusma1995
+repository-code: "https://github.com/byrasmus/smflow"
+url: "https://github.com/byrasmus/smflow"
+license: Apache-2.0
+version: "0.2.0"
+keywords:
+  - semi-Markov models
+  - multi-state models
+  - survival analysis
+  - health economics
+  - actuarial science
+  - reliability engineering
+  - cashflow valuation
+  - C++17
+  - R
+  - OpenCL

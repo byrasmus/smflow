@@ -1,0 +1,33 @@
+cmake_minimum_required(VERSION 3.16)
+project(smflow VERSION 0.2.0 LANGUAGES CXX)
+
+if(CMAKE_SOURCE_DIR STREQUAL PROJECT_SOURCE_DIR)
+  include(CTest)
+  set(smflow_build_tests ${BUILD_TESTING})
+  set(smflow_build_examples_default ON)
+else()
+  set(smflow_build_tests OFF)
+  set(smflow_build_examples_default OFF)
+endif()
+
+option(SMFLOW_BUILD_EXAMPLES "Build the standalone C and C++ examples" ${smflow_build_examples_default})
+option(SMFLOW_BUILD_C_API "Build the optional versioned C ABI shared library" OFF)
+option(SMFLOW_BUILD_GPU_EXAMPLES "Build the OpenCL verification program" OFF)
+
+add_subdirectory(core)
+add_subdirectory(compiler)
+add_subdirectory(runtime)
+
+if(SMFLOW_BUILD_C_API)
+  add_subdirectory(abi)
+  if(smflow_build_tests OR SMFLOW_BUILD_EXAMPLES)
+    enable_language(C)
+  endif()
+endif()
+
+if(smflow_build_tests)
+  add_subdirectory(tests)
+endif()
+if(SMFLOW_BUILD_EXAMPLES)
+  add_subdirectory(examples)
+endif()

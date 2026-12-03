@@ -1,0 +1,31 @@
+function(smflow_add_test name source library)
+  add_executable(smflow_${name} "${source}")
+  target_link_libraries(smflow_${name} PRIVATE ${library})
+  add_test(NAME ${name} COMMAND smflow_${name})
+endfunction()
+
+smflow_add_test(fused_groups core/fused_groups.cpp smflow::numerics)
+smflow_add_test(glm core/glm.cpp smflow::numerics)
+smflow_add_test(portfolio_plan core/portfolio_plan.cpp smflow::numerics)
+smflow_add_test(table core/table.cpp smflow::numerics)
+smflow_add_test(cohort_topology compiler/cohort_topology.cpp smflow::compiler)
+smflow_add_test(ir compiler/ir.cpp smflow::compiler)
+smflow_add_test(model runtime/model.cpp smflow::runtime)
+smflow_add_test(planning integration/planning.cpp smflow::runtime)
+
+if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # Debug builds of this verification program exceed the default COFF section limit.
+  target_compile_options(smflow_planning PRIVATE -Wa,-mbig-obj)
+endif()
+
+if(TARGET smflow_c)
+  smflow_add_test(c_api abi/c_api.c smflow_c)
+  if(UNIX)
+    target_link_libraries(smflow_c_api PRIVATE m)
+  endif()
+  set_target_properties(smflow_c_api PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+endif()
+
+if(SMFLOW_BUILD_GPU_EXAMPLES)
+  smflow_add_test(gpu_solve runtime/gpu_solve.cpp smflow::gpu)
+endif()

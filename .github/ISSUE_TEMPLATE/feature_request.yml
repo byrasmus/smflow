@@ -1,0 +1,23 @@
+name: Feature request
+description: Propose a new modeling feature, solver optimization, or language binding improvement.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What multi-state modeling, survival, or valuation task are you trying to solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed API or behavior
+      description: Show how you imagine calling it (in R, C++, or C) and what the output should look like.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Have you tried any workarounds with existing smflow features?

@@ -1,0 +1,170 @@
+---
+title: "Shared calculations and separable intensities"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Shared calculations and separable intensities}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+Several rates and payments in a model often need the same intermediate
+quantity, such as attained age, a risk loading or an indexed salary. Give it a
+name in `derived` and write it once. Any intensity, payment, event time or view
+weight can then ask for it by naming it as an argument, just as it asks for
+`t`, `d` or a data column.
+
+This guide uses an income-protection scheme. Members are `active`, `sick` or
+`dead`. Sick members can recover, and the risk of falling sick depends on
+occupation class and on how long ago the member was last underwritten.
+
+```{r}
+library(smflow)
+ss <- state_space(
+  c("active", "sick", "dead"),
+  c("active -> sick", "active -> dead", "sick -> active", "sick -> dead")
+)
+members <- data.frame(
+  entry_age = c(28, 37, 46, 55),
+  occupation = c(1, 3, 2, 3), # 1 = office, 2 = mixed, 3 = manual
+  salary = c(42000, 35000, 51000, 38000)
+)
+```
+
+## Where a field is declared
+
+A field belongs where its meaning belongs. Fields about the people and their
+risks go on the model. Fields that only payments use go on the cashflows.
+Fields that depend on the valuation basis go on the solve. A field can use
+fields from any of the three places.
+
+```{r}
+gompertz <- function(attained_age) 0.00025 * exp(0.072 * (attained_age - 30))
+model <- build_model(
+  ss,
+  transitions = list(
+    # recently underwritten members are healthier: a select effect in d
+    "active -> sick" = function(base_rate, class_load, d) {
+      3 * base_rate * class_load * (1 - 0.4 * exp(-0.8 * d))
+    },
+    "active -> dead" = function(base_rate) base_rate,
+    "sick -> active" = function(d) 1.4 * exp(-1.2 * d) + 0.15,
+    "sick -> dead" = function(base_rate, d) base_rate * (1 + 2.5 * exp(-0.6 * d))
+  ),
+  derived = list(
+    attained_age = function(t, entry_age) entry_age + t,
+    class_load = function(occupation) 0.7 + 0.3 * occupation,
+    base_rate = gompertz
+  )
+)
+flows <- cashflows(
+  ss,
+  contribution = cf_state_rate(active = function(pay) -0.018 * pay),
+  sick_pay = cf_state_rate(sick = function(pay) 0.7 * pay),
+  derived = list(pay = function(t, salary, salary_growth) salary * (1 + salary_growth)^t)
+)
+basis <- list(salary_growth = 0.025, interest = 0.035)
+value <- function(m, people = members, underwritten = c(0, 2, 0.5, 6)) {
+  solve_model(
+    m,
+    "active",
+    horizon = 10,
+    steps_per_unit = 12,
+    data = people,
+    initial_duration = underwritten,
+    params = basis,
+    cashflows = flows,
+    record_interval = 1,
+    derived = list(discount = function(t, interest) (1 + interest)^-t),
+    views = list(pv = view_total(weight = function(discount) discount, cumulate = TRUE))
+  )
+}
+res <- value(model)
+round(res$cashflows$pv)
+```
+
+The values are the scheme's present value per member: negative where the
+expected contributions exceed the expected sick pay. `params` holds
+constants of the basis. They are passed unchanged and are shared by all
+members, while each `data` column has one value per member.
+`initial_duration` is the time since each member was last underwritten.
+
+## How argument names decide the cost
+
+The solver looks at which of time `t`, duration `d` and member data a
+function depends on, directly or through the fields it uses, and evaluates
+it on that grid only:
+
+| Depends on | Evaluated |
+|---|---|
+| `t` and data, not `d` | once per member and time step, before the solve |
+| `d` only (or `t` and `d`) | once for the whole portfolio |
+| `d` **and** member data | at every point of member, time and duration |
+
+`sick -> active` needs only `d`, and `active -> dead` needs no `d`, so both
+are cheap. `active -> sick` and `sick -> dead` combine a member's
+`base_rate` with `d`, so they fall in the last row. Each is a product of a
+member-and-time part and a duration part. For supported plain R expressions,
+`solve_model()` finds that split and compiles the parts in process on CPU
+and OpenCL. `sm_product()` declares the split explicitly so each factor
+uses the smallest grid it needs, including when tracing is disabled:
+
+```{r}
+model_split <- build_model(
+  ss,
+  transitions = list(
+    "active -> sick" = sm_product(
+      3,
+      function(base_rate, class_load) base_rate * class_load,
+      function(d) 1 - 0.4 * exp(-0.8 * d)
+    ),
+    "active -> dead" = function(base_rate) base_rate,
+    "sick -> active" = function(d) 1.4 * exp(-1.2 * d) + 0.15,
+    "sick -> dead" = sm_product(function(base_rate) base_rate, function(d) 1 + 2.5 * exp(-0.6 * d))
+  ),
+  derived = list(
+    attained_age = function(t, entry_age) entry_age + t,
+    class_load = function(occupation) 0.7 + 0.3 * occupation,
+    base_rate = gompertz
+  )
+)
+split_pv <- value(model_split)$cashflows$pv
+all.equal(split_pv, res$cashflows$pv)
+```
+
+```{r check-shared-values, include = FALSE}
+stopifnot(
+  "The projected member values vary" = length(unique(res$cashflows$pv)) == nrow(members),
+  "Splitting the rate into equivalent factors preserves each member's present value" =
+    isTRUE(all.equal(split_pv, res$cashflows$pv, tolerance = 1e-12))
+)
+```
+
+The values agree. `sm_sum()` splits a sum the same way, and
+`sm_loglinear()` splits `exp` of a sum, the form a Poisson GLM produces.
+
+## Timing on a larger scheme
+
+```{r}
+n_big <- if (compile) 2000 else 200
+scheme <- data.frame(
+  entry_age = seq(25, 60, length.out = n_big),
+  occupation = rep(1:3, length.out = n_big),
+  salary = 40000
+)
+warm_seconds <- function(m) {
+  value(m, scheme, 0) # the first call also plans the model; time the second
+  system.time(value(m, scheme, 0))[["elapsed"]]
+}
+c(plain_functions = warm_seconds(model), separable = warm_seconds(model_split))
+```

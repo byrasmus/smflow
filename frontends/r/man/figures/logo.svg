@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 278" width="240" height="278" role="img" aria-label="smflow hex logo">
+  <defs>
+    <linearGradient id="hex-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1324"/>
+      <stop offset="100%" stop-color="#13294b"/>
+    </linearGradient>
+    <linearGradient id="hex-border" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="55%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#f59e0b"/>
+    </linearGradient>
+    <linearGradient id="hex-curve" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#22d3ee"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Outer hexagon -->
+  <polygon points="120,6 232,71 232,207 120,272 8,207 8,71" fill="url(#hex-bg)" stroke="url(#hex-border)" stroke-width="7" stroke-linejoin="round"/>
+
+  <!-- State-to-flow emblem -->
+  <g transform="translate(36, 78)">
+    <!-- Edges -->
+    <path d="M 18 44 C 36 22, 52 16, 68 16" fill="none" stroke="#38bdf8" stroke-width="2.5"/>
+    <path d="M 18 44 C 36 66, 52 72, 68 72" fill="none" stroke="#818cf8" stroke-width="2.5"/>
+    <path d="M 70 24 C 78 38, 78 50, 70 64" fill="none" stroke="#38bdf8" stroke-width="2" opacity="0.75"/>
+
+    <!-- Curves -->
+    <path d="M 74 16 C 106 16, 124 8, 166 6" fill="none" stroke="url(#hex-curve)" stroke-width="3"/>
+    <path d="M 74 72 C 104 68, 120 34, 146 42 C 156 45, 162 52, 166 56" fill="none" stroke="#818cf8" stroke-width="2.6"/>
+
+    <!-- Flow pulses -->
+    <rect x="96" y="64" width="6" height="16" rx="2" fill="#f59e0b"/>
+    <rect x="114" y="54" width="6" height="26" rx="2" fill="#fbbf24"/>
+    <rect x="132" y="42" width="6" height="38" rx="2" fill="#f59e0b"/>
+    <rect x="150" y="58" width="6" height="22" rx="2" fill="#fbbf24"/>
+    <line x1="88" y1="80" x2="166" y2="80" stroke="#f59e0b" stroke-width="1.6" opacity="0.8"/>
+
+    <!-- Nodes -->
+    <circle cx="16" cy="44" r="7" fill="#0b1324" stroke="#38bdf8" stroke-width="2.6"/>
+    <circle cx="16" cy="44" r="2.8" fill="#38bdf8"/>
+    <circle cx="70" cy="16" r="7" fill="#0b1324" stroke="#22d3ee" stroke-width="2.6"/>
+    <circle cx="70" cy="16" r="2.8" fill="#22d3ee"/>
+    <circle cx="70" cy="72" r="7" fill="#0b1324" stroke="#818cf8" stroke-width="2.6"/>
+    <circle cx="70" cy="72" r="2.8" fill="#818cf8"/>
+  </g>
+
+  <!-- Wordmark -->
+  <text x="120" y="212" text-anchor="middle" fill="#f8fafc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-1">sm<tspan fill="#38bdf8">flow</tspan></text>
+</svg>

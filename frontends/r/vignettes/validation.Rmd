@@ -1,0 +1,116 @@
+---
+title: "Validation against closed forms"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Validation against closed forms}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+The solver uses second-order midpoint quadrature along characteristics, with
+exact initial point masses. This page checks it against closed-form results
+and shows how to compute sensitivities.
+
+```{r}
+library(smflow)
+```
+
+## Constant mortality and a life annuity
+
+```{r}
+ss <- state_space(c("alive", "dead"), "alive -> dead")
+model <- build_model(
+  ss,
+  transitions = list("alive -> dead" = function(mortality_level) mortality_level)
+)
+cf <- cashflows(ss, annuity = cf_state_rate(alive = 1000))
+pv <- function(level, spu = 96) {
+  solve_model(
+    model,
+    "alive",
+    20,
+    spu,
+    data = data.frame(mortality_level = level),
+    probability = NULL,
+    record_interval = 1,
+    cashflows = cf,
+    views = list(pv = view_total(weight = function(t) exp(-0.03 * t), cumulate = TRUE))
+  )$cashflows$pv
+}
+levels <- c(0.005, 0.02, 0.08)
+rate <- levels + 0.03
+closed <- -1000 * expm1(-rate * 20) / rate
+estimated <- as.numeric(pv(levels))
+relative_error <- estimated / closed - 1
+stopifnot(
+  length(estimated) == length(closed),
+  all(is.finite(estimated)),
+  all(abs(relative_error) < 1e-5)
+)
+data.frame(mortality = levels, solver = estimated, closed_form = closed, relative_error)
+```
+
+The tolerance of `1e-5` allows for midpoint integration error at 96 steps per
+year. `expm1()` keeps the closed form accurate when the combined rate is small.
+
+## Second-order convergence
+
+```{r}
+ss3 <- state_space(c("a", "b", "c"), c("a -> b", "b -> c"))
+m3 <- build_model(ss3, transitions = list("a -> b" = 0.5, "b -> c" = function(d) 0.3 + d))
+exact <- integrate(
+  function(s) 0.5 * exp(-0.5 * s) * exp(-(0.3 * (2 - s) + (2 - s)^2 / 2)),
+  0,
+  2,
+  rel.tol = 1e-13
+)$value
+steps <- c(32, 64, 128, 256)
+err <- vapply(
+  steps,
+  function(spu) {
+    solve_model(m3, "a", 2, spu, record_interval = 1)$probability[3, 1, "b"] - exact
+  },
+  numeric(1)
+)
+orders <- log2(abs(utils::head(err, -1) / err[-1]))
+data.frame(
+  steps_per_unit = steps,
+  error = err,
+  order = c(NA, orders)
+)
+```
+
+The grid here starts fine enough to show the approach to second order.
+
+## Sensitivities
+
+`solve_model()` is not differentiable through automatic differentiation, but
+central finite differences are accurate because the solver is smooth in its
+parameters:
+
+```{r}
+h <- 1e-5
+dpv <- (pv(0.02 + h) - pv(0.02 - h)) / (2 * h)
+dclosed <- 1000 * (20 * exp(-0.05 * 20) * 0.05 - (1 - exp(-0.05 * 20))) / 0.05^2
+c(finite_difference = dpv, closed_form = dclosed)
+```
+
+```{r check-convergence-and-sensitivity, include = FALSE}
+stopifnot(
+  "The occupancy error decreases and the finest grids approach second order" =
+    all(diff(abs(err)) < 0) && all(abs(utils::tail(orders, 2) - 2) < 0.2),
+  "The finite-difference sensitivity agrees with the derivative" =
+    abs(dpv / dclosed - 1) < 1e-5
+)
+```

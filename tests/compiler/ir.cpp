@@ -1,0 +1,763 @@
+// The IR passes of the smflow engine, used directly from C++.
+//
+// Builds the graph of 0.01 * exp(0.05 * age) * (1 + sin(d)) * log1p(t) by
+// hand, as a binding without R would, and checks its text form, axis sets,
+// split by axes, cut into smaller tables and the emitted C++ source; then
+// R's %% and %/% from smflow/r_ops.h.
+//
+//   cmake -S . -B build
+//   cmake --build build && ctest --test-dir build
+
+#include <smflow/ir.h>
+#include <smflow/jit.h>
+#include <smflow/r_ops.h>
+#include <smflow/tabulate.h>
+
+#include <cmath>
+#include <cstdio>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+int failures = 0;
+
+void check(bool ok, const char* what) {
+  if (!ok) {
+    std::printf("FAILED: %s\n", what);
+    ++failures;
+  }
+}
+
+bool contains(const std::string& s, const std::string& part) {
+  return s.find(part) != std::string::npos;
+}
+
+}  // namespace
+
+int main() {
+  namespace ir = smflow::ir;
+  ir::Trace tr;
+  ir::Graph& g = tr.g;
+  const double none = ir::missing_value();
+  const int c1 = g.add("const", {}, 0.01);
+  const int c2 = g.add("const", {}, 0.05);
+  const int age = g.add("leaf", {}, none, "age");
+  const int e = g.add("exp", {g.add("*", {c2, age})});
+  const int left = g.add("*", {c1, e});
+  const int d = g.add("leaf", {}, none, "d");
+  const int right = g.add("+", {g.add("const", {}, 1.0), g.add("sin", {d})});
+  const int t = g.add("leaf", {}, none, "t");
+  const int out = g.add("*", {g.add("*", {left, right}), g.add("log1p", {t})});
+  tr.out = {out};
+  check(g.add("leaf", {}, none, "t") == t, "nodes are hash-consed");
+
+  const std::vector<std::string> text = ir::text(g, tr.out);
+  check(text.front() == "%1 = const(0.01)" && text.back() == "out %14", "text form");
+  check(ir::key_text(g, tr.out).rfind("ir 2\n", 0) == 0, "key text starts with the IR version");
+
+  const std::map<std::string, ir::Axes> grid{{"t", {"n"}}, {"d", {"k"}}, {"age", {"b"}}};
+  const std::vector<ir::Axes> ax = ir::axes(g, grid);
+  check(ax[out] == ir::Axes({"b", "n", "k"}) && ax[left] == ir::Axes({"b"}), "axis sets");
+
+  const auto parts = ir::split(g, out, grid);
+  check(parts.size() == 1 && parts[0].size() == 3, "one term in three parts by axes");
+
+  const auto roots = ir::table_roots(g, out, grid);
+  check(roots.size() == 1 && roots[0].size() == 2, "cut into two smaller tables");
+
+  const ir::Cpp rc = ir::to_cpp(tr, out, {"t", "d", "age"});
+  check(contains(rc.code, "const treal v13 = log1p(t);") && contains(rc.code, "return v14;"),
+        "C++ source");
+  check(rc.uses_t && rc.uses_d && rc.used.size() == 1 && rc.used[0].first == "age",
+        "inputs of the source");
+
+  // Shared-left dot layers tile 4 outputs per loop; mixed-axis dots split
+  // duration-free terms into scalar/treal hoistable expressions.
+  {
+    ir::Trace dtr;
+    ir::Graph& dg = dtr.g;
+    const int dt = dg.add("leaf", {}, none, "t");
+    const int dd = dg.add("leaf", {}, none, "d");
+    const int dage = dg.add("leaf", {}, none, "age");
+    std::vector<int> h1;
+    for (int o = 0; o < 8; ++o) {
+      const int w0 = dg.add("leaf", {}, none, ("w1[" + std::to_string(3 * o + 1) + "]").c_str());
+      const int w1 = dg.add("leaf", {}, none, ("w1[" + std::to_string(3 * o + 2) + "]").c_str());
+      const int w2 = dg.add("leaf", {}, none, ("w1[" + std::to_string(3 * o + 3) + "]").c_str());
+      const int dot1 = dg.add("dot", {dage, dt, dd, w0, w1, w2});
+      h1.push_back(dg.add("tanh", {dot1}));
+    }
+    std::vector<int> h2;
+    for (int o = 0; o < 4; ++o) {
+      std::vector<int> args = h1;
+      for (int j = 0; j < 8; ++j) {
+        args.push_back(
+            dg.add("leaf", {}, none, ("w2[" + std::to_string(o * 8 + j + 1) + "]").c_str()));
+      }
+      h2.push_back(dg.add("tanh", {dg.add("dot", args)}));
+    }
+    const int dout = dg.add("sum", h2);
+    dtr.out = {dout};
+    const ir::Cpp drc = ir::to_cpp(dtr, dout, {"t", "d", "age", "w1", "w2"});
+    check(contains(drc.code, "_s ="), "mixed-axis dot splits duration-free terms");
+    check(contains(drc.code, "const auto sm_lv ="),
+          "shared-left dot layer tiles outputs into shared loop");
+  }
+
+  const ir::Lowered lw = ir::lower(tr, {"t", "d", "age"}, {"age"});
+  check(lw.ok && lw.has_tables && lw.tables[0].size() == 2, "lowered to two tables");
+
+  // 0.1 + 0.02 * (d + x + 0.01 * t) + 0.05 * sin(d): nothing worth staging,
+  // so its cheap parts and its single sine are computed at each row point
+  {
+    ir::Graph h;
+    const int hd = h.add("leaf", {}, none, "d"), hx = h.add("leaf", {}, none, "x"),
+              ht = h.add("leaf", {}, none, "t");
+    const int sum = h.add("+", {h.add("+", {hd, hx}), h.add("*", {h.add("const", {}, 0.01), ht})});
+    const int f = h.add(
+        "+", {h.add("+", {h.add("const", {}, 0.1), h.add("*", {h.add("const", {}, 0.02), sum})}),
+              h.add("*", {h.add("const", {}, 0.05), h.add("sin", {hd})})});
+    const std::map<std::string, ir::Axes> row{{"t", {"n"}}, {"d", {"k"}}, {"x", {"b"}}};
+    check(ir::stage_roots(h, f, row).roots.empty(), "a single sine is not staged");
+    check(ir::recompute_reasons(h, f, row, {}) == (ir::RECOMPUTE_CHEAP | ir::RECOMPUTE_COSTLY),
+          "cheap parts and one costly operation recomputed");
+    // x * sin(cos(d)) * t: two costly operations in duration, staged with x;
+    // a row that does not stage them computes them without a reason
+    const int heavy = h.add("sin", {h.add("cos", {hd})});
+    const int g2 = h.add("*", {h.add("*", {hx, heavy}), ht});
+    const ir::StageRoots cut = ir::stage_roots(h, g2, row);
+    check(cut.roots == std::vector<int>({h.add("*", {hx, heavy})}),
+          "two costly operations are staged");
+    check(ir::recompute_reasons(h, g2, row, cut.roots) == 0, "nothing recomputed once staged");
+    check(ir::recompute_reasons(h, g2, row, {}) & ir::RECOMPUTE_UNEXPLAINED,
+          "an unstaged heavy part is unexplained");
+    check(ir::recompute_by_caller(ir::RECOMPUTE_UNEXPLAINED | ir::RECOMPUTE_CHEAP) ==
+              (ir::RECOMPUTE_SHORT_ROW | ir::RECOMPUTE_CHEAP),
+          "the caller's whole row explains an unstaged part");
+    check(ir::recompute_by_caller(ir::RECOMPUTE_BRANCH) == ir::RECOMPUTE_BRANCH,
+          "explained reasons stay as they are");
+
+    // Duration branch blocks only condition ancestors, not value branches.
+    const int heavy_bn = h.add("sin", {h.add("cos", {h.add("+", {ht, hx})})});
+    const int d_cond = h.add(">=", {hd, h.add("const", {}, 0.25)});
+    const int wait_val = h.add("ifelse", {d_cond, heavy_bn, h.add("const", {}, 0.0)});
+    const ir::StageRoots wait_cut = ir::stage_roots(h, wait_val, row);
+    check(wait_cut.roots == std::vector<int>({heavy_bn}),
+          "ifelse value branch on (b, n) is staged despite duration condition");
+    check((ir::recompute_reasons(h, wait_val, row, wait_cut.roots) & ir::RECOMPUTE_BRANCH) == 0,
+          "staged value branch has no branch recompute reason");
+    const int cond_dep = h.add(">", {h.add("+", {heavy_bn, hd}), h.add("const", {}, 1.0)});
+    const int cond_val =
+        h.add("ifelse", {cond_dep, h.add("const", {}, 0.01), h.add("const", {}, 0.02)});
+    check(ir::stage_roots(h, cond_val, row).roots.empty(),
+          "subexpression feeding duration condition stays unstaged");
+    check((ir::recompute_reasons(h, cond_val, row, {}) & ir::RECOMPUTE_BRANCH) != 0,
+          "unstaged condition ancestor reports RECOMPUTE_BRANCH");
+  }
+
+  // R: 5.5 %% -2 is -0.5, -5.5 %/% 2 is -3
+  check(sm_r_ops::mod<double>(5.5, -2.0) == -0.5 && sm_r_ops::intdiv<double>(-5.5, 2.0) == -3.0,
+        "R's %% and %/%");
+
+  // Negating -0.0 must parenthesize the literal so C++ never sees (--0.0).
+  {
+    ir::Trace tr0;
+    const int nz = tr0.g.add("const", {}, -0.0);
+    const int neg = tr0.g.add("neg", {nz});
+    tr0.out = {neg};
+    const ir::Cpp rc0 = ir::to_cpp(tr0, neg, {});
+    check(!contains(rc0.code, "--0"), "-0.0 negation avoids C++ decrement syntax");
+  }
+
+  // Out-of-range node ids are rejected rather than indexing out of bounds.
+  {
+    ir::Graph bad;
+    bad.add("const", {}, 1.0);
+    bool threw = false;
+    try {
+      (void)ir::reachable(bad, {99});
+    } catch (const std::exception&) {
+      threw = true;
+    }
+    check(threw, "out-of-range node id throws");
+  }
+
+  // Table program lowers and evaluates ifelse, ^, floor, not, &, | and n-ary pmin.
+  {
+    ir::Graph tg;
+    const int td = tg.add("leaf", {}, none, "d");
+    const int two = tg.add("const", {}, 2.0);
+    const int one = tg.add("const", {}, 1.0);
+    const int p2 = tg.add("^", {td, two});
+    const int fl = tg.add("floor", {td});
+    const int cond = tg.add("&", {tg.add("not", {tg.add("<", {td, one})}),
+                                  tg.add("|", {tg.add(">", {td, two}), tg.add("==", {fl, one})})});
+    const int sel = tg.add("ifelse", {cond, p2, fl});
+    const int capped = tg.add("pmin", {sel, tg.add("const", {}, 10.0), tg.add("const", {}, 5.0)});
+    const ir::TableProgram tp = ir::table_program(tg, capped, {"d"});
+    check(tp.ok, "table_program supports ifelse, ^, floor, !, &, |, n-ary pmin");
+    if (tp.ok) {
+      std::vector<double> xs{0.5, 1.5, 3.0};
+      smflow::table::IrInput in{xs.data(), xs.size(), smflow::table::IR_COLS};
+      std::vector<double> out_v(xs.size(), 0.0);
+      smflow::table::IrTable tbl(tp.op.data(), tp.x.data(), tp.y.data(),
+                                 static_cast<int>(tp.op.size()), tp.literals.data(), &in, 1,
+                                 static_cast<int>(xs.size()));
+      tbl.run<false>(out_v.data());
+      check(std::fabs(out_v[0] - 0.0) < 1e-12 && std::fabs(out_v[1] - 2.25) < 1e-12 &&
+                std::fabs(out_v[2] - 5.0) < 1e-12,
+            "IrTable evaluates ifelse, ^, floor, !, &, |, n-ary pmin");
+    }
+  }
+
+  {
+    ir::Graph large_table;
+    const int duration = large_table.add("leaf", {}, none, "d");
+    int result = duration;
+    for (int i = 1; i < smflow::table::kIrMaxNodes; ++i) {
+      result = large_table.add("neg", {result});
+    }
+    const auto at_capacity = ir::table_program(large_table, result, {"d"});
+    check(at_capacity.ok && at_capacity.op.size() == smflow::table::kIrMaxNodes,
+          "table lowering accepts a program at the interpreter capacity");
+    if (at_capacity.ok) {
+      const double input = 2.0;
+      const smflow::table::IrInput column{&input, 1, smflow::table::IR_COLS};
+      const int instructions = static_cast<int>(at_capacity.op.size());
+      smflow::table::IrTable table(at_capacity.op.data(), at_capacity.x.data(),
+                                   at_capacity.y.data(), instructions, at_capacity.literals.data(),
+                                   &column, 1, 1);
+      double output;
+      table.run<false>(&output);
+      check(output == -2.0, "table interpreter evaluates a program at capacity");
+    }
+    const int too_large = large_table.add("neg", {result});
+    check(!ir::table_program(large_table, too_large, {"d"}).ok,
+          "table lowering declines a program beyond the interpreter capacity");
+  }
+
+  // In-process IR JIT and portable SIMD bytecode evaluator agree with closed
+  // formulas across row/points modes, tail lengths, scalar-only prologue ops,
+  // parameter spans (dot, sm_lookup, sm_interp) and three-valued logic.
+  {
+    auto make_par = [](const std::vector<std::vector<double>>& params,
+                       const std::vector<double>* bc) {
+      std::vector<double> p;
+      const int shift = bc ? 1 : 0;
+      if (bc)
+        p.push_back(0.0);
+      std::size_t off = static_cast<std::size_t>(shift + params.size());
+      for (const auto& v : params) {
+        p.push_back(static_cast<double>(off));
+        off += v.size();
+      }
+      for (const auto& v : params)
+        p.insert(p.end(), v.begin(), v.end());
+      if (bc) {
+        p[0] = static_cast<double>(p.size());
+        p.insert(p.end(), bc->begin(), bc->end());
+      }
+      return p;
+    };
+    auto nearly_equal = [](double a, double b) {
+      if (std::isnan(a) && std::isnan(b))
+        return true;
+      return std::isfinite(a) && std::isfinite(b) &&
+             std::fabs(a - b) <= 1e-12 * std::max(1.0, std::max(std::fabs(a), std::fabs(b)));
+    };
+
+    // (a) 3-axis hazard with dot span, sm_interp, and scalar prologue pmax/comparison
+    ir::Graph jg;
+    const int jage = jg.add("leaf", {}, none, "age");
+    const int jt = jg.add("leaf", {}, none, "t");
+    const int jd = jg.add("leaf", {}, none, "d");
+    const int w1 = jg.add("leaf", {}, none, "w[1]");
+    const int w2 = jg.add("leaf", {}, none, "w[2]");
+    const int w3 = jg.add("leaf", {}, none, "w[3]");
+    const int q1 = jg.add("leaf", {}, none, "q[1]");
+    const int q2 = jg.add("leaf", {}, none, "q[2]");
+    const int q3 = jg.add("leaf", {}, none, "q[3]");
+    const int s_part =
+        jg.add("pmax", {jg.add("const", {}, 0.0),
+                        jg.add("-", {jg.add("+", {jage, jt}), jg.add("const", {}, 50.0)})});
+    const int s_flag = jg.add(">", {jage, jg.add("const", {}, 45.0)});
+    const int d_part = jg.add("tanh", {jg.add("dot", {jage, jt, jd, w1, w2, w3})});
+    const int q_part = jg.add("sm_interp", {jd, q1, q2, q3});
+    const int jout =
+        jg.add("+", {jg.add("*", {jg.add("+", {jg.add("const", {}, 1.0),
+                                               jg.add("*", {jg.add("const", {}, 0.01), s_part})}),
+                                  jg.add("+", {jg.add("const", {}, 0.5), s_flag})}),
+                     jg.add("+", {d_part, q_part})});
+
+    auto m_jit = smflow::jit::compile(jg, jout, {"age"}, {"w", "q"}, true);
+    auto m_int = smflow::jit::compile(jg, jout, {"age"}, {"w", "q"}, false);
+    check(m_jit && m_jit->ok() && m_int && m_int->ok() && !m_int->is_jit(),
+          "jit compiles 3-axis IR");
+
+    const std::vector<std::vector<double>> pvals{{0.01, 0.02, 0.15}, {0.1, 0.4, 0.9}};
+    const auto par_jit = make_par(pvals, m_jit->is_jit() ? nullptr : &m_jit->bytecode());
+    const auto par_int = make_par(pvals, &m_int->bytecode());
+    const double x_age = 55.0;
+    const double d_vals[9] = {0.0, 0.25, 0.5, 1.0, 1.5, 2.0, 2.5, 0.75, 1.25};
+    const double t_vals[9] = {0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5};
+    for (int n : {1, 3, 5, 9}) {
+      std::vector<double> oj(static_cast<std::size_t>(n)), oi(static_cast<std::size_t>(n));
+      m_jit->row_fn()(2.0, d_vals, n, &x_age, par_jit.data(), oj.data());
+      m_int->row_fn()(2.0, d_vals, n, &x_age, par_int.data(), oi.data());
+      for (int k = 0; k < n; ++k) {
+        const double interp_ref =
+            d_vals[k] <= 0.0 ? 0.1
+            : d_vals[k] >= 2.0
+                ? 0.9
+                : (d_vals[k] < 1.0 ? 0.1 + d_vals[k] * 0.3 : 0.4 + (d_vals[k] - 1.0) * 0.5);
+        const double ref = (1.0 + 0.01 * 7.0) * 1.5 +
+                           std::tanh(55.0 * 0.01 + 2.0 * 0.02 + d_vals[k] * 0.15) + interp_ref;
+        check(nearly_equal(oj[k], ref) && nearly_equal(oi[k], ref),
+              "jit/interp row parity with closed formula");
+      }
+      m_jit->points_fn()(t_vals, d_vals, n, &x_age, par_jit.data(), oj.data());
+      m_int->points_fn()(t_vals, d_vals, n, &x_age, par_int.data(), oi.data());
+      for (int k = 0; k < n; ++k) {
+        check(nearly_equal(oj[k], oi[k]), "jit/interp points parity");
+      }
+    }
+
+    // (a2) x-only batched JIT parity across non-multiple-of-4 and multi-tile sizes
+    {
+      ir::Graph xg;
+      const int x0 = xg.add("leaf", {}, none, "a");
+      const int x1 = xg.add("leaf", {}, none, "b");
+      const int w0 = xg.add("leaf", {}, none, "w[1]");
+      const int w1 = xg.add("leaf", {}, none, "w[2]");
+      const int xout = xg.add("exp", {xg.add("tanh", {xg.add("dot", {x0, x1, w0, w1})})});
+      auto mx_jit = smflow::jit::compile(xg, xout, {"a", "b"}, {"w"}, true);
+      check(mx_jit && mx_jit->ok(), "x-only IR compiles");
+      if (mx_jit->is_jit()) {
+        check(mx_jit->x_batch_fn() != nullptr, "x-only JIT emits x_batch_fn");
+        const auto px = make_par({{0.3, -0.5}}, nullptr);
+        const double z = 0.0;
+        const smflow::table::TableCoord tc{&z, 1, 0, 0, 0};
+        for (int nb : {1, 4, 7, 64, 73}) {
+          std::vector<double> xs(static_cast<std::size_t>(nb) * 2);
+          for (int b = 0; b < nb; ++b) {
+            xs[static_cast<std::size_t>(b) * 2 + 0] = -1.5 + 0.05 * b;
+            xs[static_cast<std::size_t>(b) * 2 + 1] = 0.8 - 0.03 * b;
+          }
+          std::vector<double> o_ref(nb), o_bat(nb);
+          smflow::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
+                                       xs.size(), 2, px.data(), px.size(), nb, 1, 1, 1,
+                                       o_ref.data());
+          smflow::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
+                                       xs.size(), 2, px.data(), px.size(), nb, 1, 1, 2,
+                                       o_bat.data(), nullptr, 0, mx_jit->x_batch_fn());
+          for (int b = 0; b < nb; ++b) {
+            check(nearly_equal(o_bat[b], o_ref[b]), "x-only batched JIT matches scalar row_fn");
+          }
+        }
+      }
+    }
+
+    // (b) Scalar-only prologue ops (pmax, >, &, |, not, ifelse)
+    ir::Graph sg;
+    const int sage = sg.add("leaf", {}, none, "age");
+    const int st = sg.add("leaf", {}, none, "t");
+    const int pm =
+        sg.add("pmax", {sg.add("const", {}, 0.0),
+                        sg.add("-", {sg.add("+", {sage, st}), sg.add("const", {}, 50.0)})});
+    const int cond = sg.add("&", {sg.add(">", {sage, sg.add("const", {}, 40.0)}),
+                                  sg.add("not", {sg.add("<", {st, sg.add("const", {}, 0.0)})})});
+    const int sout = sg.add(
+        "ifelse",
+        {cond,
+         sg.add("+", {sg.add("const", {}, 1.0), sg.add("*", {sg.add("const", {}, 0.01), pm})}),
+         sg.add("const", {}, 0.0)});
+    auto sm_jit = smflow::jit::compile(sg, sout, {"age"}, {}, true);
+    auto sm_int = smflow::jit::compile(sg, sout, {"age"}, {}, false);
+    const auto spar_j = make_par({}, sm_jit->is_jit() ? nullptr : &sm_jit->bytecode());
+    const auto spar_i = make_par({}, &sm_int->bytecode());
+    double soj[5];
+    double soi[5];
+    sm_jit->row_fn()(3.0, d_vals, 5, &x_age, spar_j.data(), soj);
+    sm_int->row_fn()(3.0, d_vals, 5, &x_age, spar_i.data(), soi);
+    for (int k = 0; k < 5; ++k) {
+      check(nearly_equal(soj[k], 1.08) && nearly_equal(soi[k], 1.08),
+            "scalar prologue pmax/cmp/logic/ifelse");
+    }
+
+    // (b2) A product without duration that one sum and the duration loop both
+    // read: folding it into the sum would leave the loop without its value.
+    {
+      ir::Graph shared;
+      const int sx = shared.add("leaf", {}, none, "x");
+      const int sy = shared.add("leaf", {}, none, "y");
+      const int sd = shared.add("leaf", {}, none, "d");
+      const int product = shared.add("*", {sx, sy});
+      const int level =
+          shared.add("exp", {shared.add("+", {product, shared.add("const", {}, 0.5)})});
+      const int wave = shared.add("sin", {shared.add("*", {product, sd})});
+      const int total = shared.add("+", {shared.add("*", {level, sd}), wave});
+      const double x_shared[2] = {0.7, -1.25};
+      const double product_ref = 0.7 * -1.25;
+      for (const bool use_jit : {true, false}) {
+        const auto module = smflow::jit::compile(shared, total, {"x", "y"}, {}, use_jit);
+        const auto multi =
+            smflow::jit::compile_multi(shared, {total, wave}, {"x", "y"}, {}, use_jit);
+        const auto shared_par = make_par({}, module->is_jit() ? nullptr : &module->bytecode());
+        double single_out[5];
+        double multi_out[10];
+        module->row_fn()(0.0, d_vals, 5, x_shared, shared_par.data(), single_out);
+        multi->eval(0.0, d_vals, 5, x_shared, shared_par.data(), multi_out, 5);
+        for (int k = 0; k < 5; ++k) {
+          const double wave_ref = std::sin(product_ref * d_vals[k]);
+          const double total_ref = std::exp(product_ref + 0.5) * d_vals[k] + wave_ref;
+          check(nearly_equal(single_out[k], total_ref) && nearly_equal(multi_out[k], total_ref) &&
+                    nearly_equal(multi_out[5 + k], wave_ref),
+                "a scalar product shared by a sum and the duration loop");
+        }
+      }
+    }
+
+    // (b3) More live logical values than vector registers, so that `&` and `|`
+    // also write to and read from the stack.
+    for (const char* logical : {"&", "|"}) {
+      ir::Graph many;
+      const int md = many.add("leaf", {}, none, "d");
+      const int count = 24;
+      std::vector<int> terms;
+      for (int k = 0; k < count; ++k) {
+        const int low = many.add("-", {md, many.add("const", {}, 0.5 * (k % 6))});
+        const int high = many.add("sqrt", {many.add("-", {many.add("const", {}, 0.4 * k), md})});
+        terms.push_back(many.add(logical, {low, high}));
+      }
+      int total = terms.back();
+      for (int k = count - 1; k-- > 0;)
+        total = many.add("+", {many.add("*", {total, many.add("const", {}, 2.0)}), terms[k]});
+      const double d_many[5] = {0.0, 1.0, 2.5, 0.4, 2.0};
+      const bool is_and = logical[0] == '&';
+      for (const bool use_jit : {true, false}) {
+        const auto module = smflow::jit::compile(many, total, {}, {}, use_jit);
+        const auto many_par = make_par({}, module->is_jit() ? nullptr : &module->bytecode());
+        double out[5];
+        module->row_fn()(0.0, d_many, 5, nullptr, many_par.data(), out);
+        for (int j = 0; j < 5; ++j) {
+          double ref = 0.0;
+          for (int k = count; k-- > 0;) {
+            const double low = d_many[j] - 0.5 * (k % 6);
+            const double high = std::sqrt(0.4 * k - d_many[j]);
+            const bool unknown = std::isnan(high);
+            double term = is_and ? (low != 0.0 && high != 0.0) : (low != 0.0 || high != 0.0);
+            if (unknown && (is_and ? low != 0.0 : low == 0.0))
+              term = std::nan("");
+            else if (unknown)
+              term = is_and ? 0.0 : 1.0;
+            ref = 2.0 * ref + term;
+          }
+          check(nearly_equal(out[j], ref) || (std::isnan(out[j]) && std::isnan(ref)),
+                "logical operators with more live values than registers");
+        }
+      }
+    }
+
+    // (c) Staged row (OP_STAGE_TIME, OP_STAGE_SCALAR, OP_STAGE_DUR, OP_STAGE_ROW)
+    {
+      ir::Graph stg;
+      const int sx = stg.add("leaf", {}, none, "age");
+      const int st_t = stg.add("leaf", {}, none, "t");
+      const int st_d = stg.add("leaf", {}, none, "d");
+      const int cut_bn =
+          stg.add("exp", {stg.add("*", {stg.add("const", {}, 0.02), stg.add("+", {sx, st_t})})});
+      const int cut_bk = stg.add("*", {stg.add("sin", {st_d}), sx});
+      const int st_out =
+          stg.add("+", {stg.add("+", {cut_bn, cut_bk}),
+                        stg.add("+", {stg.add("*", {stg.add("const", {}, 0.1), st_t}),
+                                      stg.add("*", {stg.add("const", {}, 0.05), st_d})})});
+      smflow::jit::StageConfig cfg;
+      cfg.active = true;
+      cfg.stage_par_start = 0;
+      cfg.b_data_col = 1;
+      cfg.cuts = {cut_bn, cut_bk};
+      cfg.cut_varies_d = {0, 1};
+      auto st_jit = smflow::jit::compile(stg, st_out, {"age"}, {}, true, cfg);
+      auto st_int = smflow::jit::compile(stg, st_out, {"age"}, {}, false, cfg);
+      check(st_jit && st_jit->ok() && st_int && st_int->ok(), "staged row compiles");
+      const std::vector<double> t_grid{0.0, 1.0, 2.0};
+      const std::vector<double> d_grid{0.0, 0.5, 1.0, 1.5, 2.0};
+      const double age_val = 20.0;
+      std::vector<double> time_tab{3.0, 0.0, 1.0, 2.0};
+      std::vector<double> tab0{3.0, 1.0, 3.0, std::exp(0.4), std::exp(0.42), std::exp(0.44)};
+      std::vector<double> tab1{5.0, 0.0, 5.0};
+      for (double dv : d_grid)
+        tab1.push_back(std::sin(dv) * age_val);
+      std::vector<double> dur_tab{5.0, 0.0, 0.5, 1.0, 1.5, 2.0};
+      const std::vector<std::vector<double>> sp{time_tab, tab0, tab1, dur_tab};
+      const auto pj = make_par(sp, st_jit->is_jit() ? nullptr : &st_jit->bytecode());
+      const auto pi = make_par(sp, &st_int->bytecode());
+      const double x_st[2] = {age_val, 0.0};
+      const double k_idx[5] = {0.0, 1.0, 2.0, 3.0, 4.0};
+      double rj[5];
+      double ri[5];
+      st_jit->row_fn()(2.0, k_idx, 5, x_st, pj.data(), rj);
+      st_int->row_fn()(2.0, k_idx, 5, x_st, pi.data(), ri);
+      for (int k = 0; k < 5; ++k) {
+        const double ref = std::exp(0.02 * (age_val + t_grid[2])) + std::sin(d_grid[k]) * age_val +
+                           0.1 * t_grid[2] + 0.05 * d_grid[k];
+        check(nearly_equal(rj[k], ref) && nearly_equal(ri[k], ref), "staged row parity");
+      }
+    }
+
+    // (d) Multi-output JIT + portable evaluator (mixed scalar + vector outputs)
+    {
+      ir::Graph mg;
+      const int ma = mg.add("leaf", {}, none, "age");
+      const int mt = mg.add("leaf", {}, none, "t");
+      const int md = mg.add("leaf", {}, none, "d");
+      const int tr_s =
+          mg.add("exp", {mg.add("*", {mg.add("const", {}, 0.03), mg.add("+", {ma, mt})})});
+      const int tr_v = mg.add("tanh", {mg.add("+", {md, tr_s})});
+      const int mo0 = mg.add("*", {mg.add("const", {}, 0.01), tr_s});
+      const int mo1 = mg.add("+", {tr_v, mg.add("*", {mg.add("const", {}, 0.2), md})});
+      auto mm_jit = smflow::jit::compile_multi(mg, {mo0, mo1}, {"age"}, {}, true);
+      auto mm_int = smflow::jit::compile_multi(mg, {mo0, mo1}, {"age"}, {}, false);
+      check(mm_jit && mm_jit->ok() && mm_int && mm_int->ok(), "multi-output compiles");
+      const auto mpar = make_par({}, nullptr);
+      const int points = 2 * smflow::jit::detail::kEvalTile + 5;
+      const int stride = points + 2;
+      std::vector<double> durations(points);
+      for (int k = 0; k < points; ++k)
+        durations[k] = (k - points / 2) * 0.125;
+      std::vector<double> mj(2 * stride, -5.0), mi(2 * stride, -5.0);
+      mm_jit->eval(1.5, durations.data(), points, &x_age, mpar.data(), mj.data(), stride);
+      mm_int->eval(1.5, durations.data(), points, &x_age, mpar.data(), mi.data(), stride);
+      for (int k = 0; k < points; ++k) {
+        const double ts = std::exp(0.03 * (x_age + 1.5));
+        const double ref0 = 0.01 * ts;
+        const double ref1 = std::tanh(durations[k] + ts) + 0.2 * durations[k];
+        check(nearly_equal(mj[k], ref0) && nearly_equal(mi[k], ref0), "multi-output scalar lane");
+        check(nearly_equal(mj[stride + k], ref1) && nearly_equal(mi[stride + k], ref1),
+              "multi-output vector lane");
+      }
+      for (int k = points; k < stride; ++k) {
+        check(mj[k] == -5.0 && mj[stride + k] == -5.0 && mi[k] == -5.0 && mi[stride + k] == -5.0,
+              "multi-output stride guard");
+      }
+    }
+
+    // (e) IR optimizer: dead branches and staged cut remapping.
+    {
+      ir::Graph og;
+      const int oa = og.add("leaf", {}, none, "age");
+      const int ot = og.add("leaf", {}, none, "t");
+      const int od = og.add("leaf", {}, none, "d");
+      const int dead_sub = og.add("sin", {og.add("cos", {od})});
+      const int d1 = og.add("+", {od, og.add("const", {}, 1.0)});
+      const int p_half = og.add("^", {d1, og.add("const", {}, 0.5)});
+      const int p_mhalf = og.add("^", {d1, og.add("const", {}, -0.5)});
+      const int em1 = og.add("-", {og.add("exp", {og.add("*", {og.add("const", {}, 0.1), od})}),
+                                   og.add("const", {}, 1.0)});
+      const int l1p = og.add("log", {og.add("+", {og.add("const", {}, 1.0), od})});
+      const int div1 = og.add("/", {og.add("+", {oa, ot}), og.add("const", {}, 50.0)});
+      const int div2 = og.add("/", {og.add("+", {ot, oa}), og.add("const", {}, 50.0)});
+      const int live_part =
+          og.add("+", {og.add("+", {p_half, p_mhalf}),
+                       og.add("+", {og.add("+", {em1, l1p}), og.add("+", {div1, div2})})});
+      const int oout = og.add("ifelse", {og.add("const", {}, 0.0), dead_sub, live_part});
+      const auto opt = ir::optimize(og, {oout});
+      check(std::find(opt.g.op.begin(), opt.g.op.end(), "sin") == opt.g.op.end(),
+            "ir::optimize eliminates the dead branch");
+      const auto opt_cut = ir::optimize(og, {oout}, {dead_sub, l1p});
+      check(opt_cut.cuts.size() == 2 && opt_cut.cuts[0] == -1 && opt_cut.cuts[1] >= 0 &&
+                opt_cut.g.op[static_cast<std::size_t>(opt_cut.cuts[1])] == "leaf",
+            "ir::optimize eliminates dead cuts and preserves live cut barriers");
+
+      auto oj = smflow::jit::compile(og, oout, {"age"}, {}, true);
+      auto oi = smflow::jit::compile(og, oout, {"age"}, {}, false);
+      check(oj && oj->ok() && oi && oi->ok(), "optimized IR compiles in JIT and interp");
+      const auto opj = make_par({}, oj->is_jit() ? nullptr : &oj->bytecode());
+      const auto opi = make_par({}, &oi->bytecode());
+      double rj[5];
+      double ri[5];
+      oj->row_fn()(2.0, d_vals, 5, &x_age, opj.data(), rj);
+      oi->row_fn()(2.0, d_vals, 5, &x_age, opi.data(), ri);
+      for (int k = 0; k < 5; ++k) {
+        const double dv = d_vals[k];
+        const double ref = std::pow(dv + 1.0, 0.5) + std::pow(dv + 1.0, -0.5) +
+                           (std::exp(0.1 * dv) - 1.0) + std::log(1.0 + dv) +
+                           2.0 * ((x_age + 2.0) / 50.0);
+        check(nearly_equal(rj[k], ref) && nearly_equal(ri[k], ref),
+              "optimized IR JIT/interp parity");
+      }
+    }
+
+    {
+      ir::Graph graph;
+      const int duration = graph.add("leaf", {}, none, "d");
+      const int time = graph.add("leaf", {}, none, "t");
+      const int covariate = graph.add("leaf", {}, none, "age");
+      const int one = graph.add("const", {}, 1.0);
+      const int ten = graph.add("const", {}, 10.0);
+      const int half = graph.add("const", {}, 0.5);
+      const int sum = graph.add("sum", {duration, covariate, time});
+      const int division = graph.add("/", {duration, ten});
+      const int power = graph.add("^", {duration, half});
+      const int exponential = graph.add("-", {graph.add("exp", {duration}), one});
+      const int logarithm = graph.add("log", {graph.add("+", {one, duration})});
+      const std::vector<int> outputs{sum, division, power, exponential, logarithm};
+      const double small = std::ldexp(1.0, -54);
+      const double durations[] = {1e16, 3.0, -0.0, small};
+      const double age_value = -1e16;
+      const int stride = 4;
+      for (bool prefer_jit : {false, true}) {
+        const auto module = smflow::jit::compile_multi(graph, outputs, {"age"}, {}, prefer_jit);
+        check(module && module->ok(), "IEEE-754 regression graph compiles");
+        if (!module || !module->ok())
+          continue;
+        const auto parameters = make_par({}, nullptr);
+        double values[5 * stride] = {};
+        module->eval(1.0, durations, stride, &age_value, parameters.data(), values, stride);
+        check(values[0] == 1.0, "variadic sum follows the declared order");
+        check(values[stride + 1] == 0.3, "division rounds once");
+        check(values[2 * stride + 2] == 0.0 && !std::signbit(values[2 * stride + 2]),
+              "fractional power of negative zero returns positive zero");
+        check(values[3 * stride + 3] == 0.0, "exp(x) - 1 preserves cancellation");
+        check(values[4 * stride + 3] == 0.0, "log(1 + x) preserves rounding of 1 + x");
+      }
+    }
+
+    // (f) Inline JIT exp fast path (|x| <= 700) and slow path (subnormals, overflow, NaN, +/-Inf).
+    {
+      ir::Graph eg;
+      const int ed = eg.add("leaf", {}, none, "d");
+      const int eout = eg.add("exp", {ed});
+      auto ej = smflow::jit::compile(eg, eout, {}, {}, true);
+      auto ei = smflow::jit::compile(eg, eout, {}, {}, false);
+      check(ej && ej->ok() && ei && ei->ok(), "exp edge-case graph compiles");
+      const auto pj = make_par({}, ej->is_jit() ? nullptr : &ej->bytecode());
+      const auto pi = make_par({}, &ei->bytecode());
+      const double inf = std::numeric_limits<double>::infinity();
+      const double qnan = std::numeric_limits<double>::quiet_NaN();
+      const double xs[13] = {0.0,
+                             -0.0,
+                             1.0,
+                             -1.0,
+                             699.5,
+                             -699.5,
+                             -720.0,
+                             -800.0,
+                             800.0,
+                             inf,
+                             -inf,
+                             qnan,
+                             0.34657359027997264};
+      double rj[13] = {};
+      double ri[13] = {};
+      const double dummy = 0.0;
+      ej->row_fn()(0.0, xs, 13, &dummy, pj.data(), rj);
+      ei->row_fn()(0.0, xs, 13, &dummy, pi.data(), ri);
+      for (int k = 0; k < 13; ++k) {
+        const double ref = std::exp(xs[k]);
+        if (std::isnan(ref)) {
+          check(std::isnan(rj[k]) && std::isnan(ri[k]), "exp(NaN) stays NaN");
+        } else if (std::isinf(ref)) {
+          check(std::isinf(rj[k]) && !std::signbit(rj[k]) && std::isinf(ri[k]),
+                "exp(overflow/+Inf) stays +Inf");
+        } else if (ref == 0.0) {
+          check(rj[k] == 0.0 && ri[k] == 0.0, "exp(underflow/-Inf) stays 0");
+        } else {
+          const double rel_j = std::fabs(rj[k] - ref) / ref;
+          const double rel_i = std::fabs(ri[k] - ref) / ref;
+          check(rel_j <= 1e-13 && rel_i <= 1e-13, "exp fast/slow path matches std::exp");
+        }
+      }
+    }
+    // (f) Uniform-condition ifelse keeps branch-exclusive ops inside lazy if/else
+    // blocks while hoisting shared subexpressions once before the branch.
+    {
+      ir::Graph bg;
+      const int bt = bg.add("leaf", {}, none, "t");
+      const int bd = bg.add("leaf", {}, none, "d");
+      const int bflag = bg.add("leaf", {}, none, "flag");
+      const int z = bg.add("+", {bt, bd});
+      const int cond = bg.add(">", {bflag, bg.add("const", {}, 0.0)});
+      const int yes_op = bg.add("log1p", {z});
+      const int yes = bg.add("+", {yes_op, yes_op});
+      const int no = bg.add("exp", {z});
+      const int bout = bg.add("ifelse", {cond, yes, no});
+      ir::Trace btr{bg, {bout}, {}};
+      const ir::Cpp bc = ir::to_cpp(btr, bout, {"t", "d", "flag"});
+      check(bc.conditional, "uniform ifelse with exclusive branch ops sets conditional");
+      const std::size_t pos_z = bc.code.find(" + d)");
+      const std::size_t pos_if = bc.code.find("if (");
+      const std::size_t pos_else = bc.code.find("} else {");
+      const std::size_t pos_log1p = bc.code.find("log1p(");
+      const std::size_t pos_exp = bc.code.find("exp(");
+      check(pos_z != std::string::npos && pos_if != std::string::npos &&
+                pos_else != std::string::npos && pos_log1p != std::string::npos &&
+                pos_exp != std::string::npos,
+            "lazy uniform ifelse emits if/else and branch ops");
+      check(pos_z < pos_if && pos_if < pos_log1p && pos_log1p < pos_else && pos_else < pos_exp,
+            "shared z precedes if, log1p stays in then-branch, exp stays in else-branch");
+      check(bc.code.find("log1p(", pos_log1p + 1) == std::string::npos,
+            "branch-local CSE keeps single log1p inside then-branch");
+    }
+
+    // (g) Signed zero preservation for expm1, log1p, sin across fastmath, JIT,
+    // and portable bytecode.
+    {
+      const double vals[4] = {-0.0, 0.0, -0.0, 0.25};
+      const double dummy = 0.0;
+      for (const char* op : {"expm1", "log1p", "sin"}) {
+        ir::Graph zg;
+        const int zd = zg.add("leaf", {}, none, "d");
+        const int zout = zg.add(op, {zd});
+        auto zj = smflow::jit::compile(zg, zout, {}, {}, true);
+        auto zi = smflow::jit::compile(zg, zout, {}, {}, false);
+        check(zj && zj->ok() && zi && zi->ok(), "signed-zero unary graph compiles");
+        const auto pj = make_par({}, zj->is_jit() ? nullptr : &zj->bytecode());
+        const auto pi = make_par({}, &zi->bytecode());
+        double rj[4] = {};
+        double ri[4] = {};
+        zj->row_fn()(0.0, vals, 4, &dummy, pj.data(), rj);
+        zi->row_fn()(0.0, vals, 4, &dummy, pi.data(), ri);
+        check(rj[0] == 0.0 && std::signbit(rj[0]) && ri[0] == 0.0 && std::signbit(ri[0]),
+              "signed zero -0.0 preserved");
+        check(rj[1] == 0.0 && !std::signbit(rj[1]) && ri[1] == 0.0 && !std::signbit(ri[1]),
+              "signed zero +0.0 preserved");
+        check(rj[2] == 0.0 && std::signbit(rj[2]) && ri[2] == 0.0 && std::signbit(ri[2]),
+              "signed zero -0.0 preserved in lane 2");
+        const double ref3 = std::string(op) == "expm1"   ? std::expm1(0.25)
+                            : std::string(op) == "log1p" ? std::log1p(0.25)
+                                                         : std::sin(0.25);
+        check(nearly_equal(rj[3], ref3) && nearly_equal(ri[3], ref3),
+              "non-zero lane accurate alongside -0.0");
+      }
+    }
+
+    {
+      // Reassociating the subtraction can hide overflow in the source expression.
+      ir::Graph polynomial;
+      const int duration = polynomial.add("leaf", {}, none, "d");
+      const int squared = polynomial.add("^", {duration, polynomial.add("const", {}, 2.0)});
+      const int cubed = polynomial.add("^", {duration, polynomial.add("const", {}, 3.0)});
+      const int result = polynomial.add("-", {cubed, polynomial.add("+", {squared, duration})});
+      const double durations[] = {1.0, 1e155};
+      const double dummy = 0.0;
+      for (bool prefer_jit : {false, true}) {
+        const auto program = smflow::jit::compile(polynomial, result, {}, {}, prefer_jit);
+        check(program && program->ok(), "polynomial with potentially overflowing powers compiles");
+        if (program && program->ok()) {
+          const auto params = make_par({}, program->is_jit() ? nullptr : &program->bytecode());
+          double output[2];
+          program->row_fn()(0.0, durations, 2, &dummy, params.data(), output);
+          check(output[0] == -1.0 && std::isnan(output[1]),
+                "polynomial preserves source subtraction when both powers overflow");
+        }
+      }
+    }
+  }
+
+  if (failures == 0)
+    std::printf("all IR checks passed\n");
+  return failures == 0 ? 0 : 1;
+}

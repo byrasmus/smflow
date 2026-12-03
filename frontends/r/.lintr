@@ -1,0 +1,17 @@
+linters: linters_with_defaults(
+    line_length_linter(100L),
+    assignment_linter(),
+    brace_linter(),
+    object_name_linter(styles = c("snake_case", "symbols")),
+    object_length_linter(40L),
+    commented_code_linter = NULL,
+    # air writes empty index arguments as x[,, j]; air owns comma spacing.
+    commas_linter = NULL
+  )
+exclusions: list(
+    "R/RcppExports.R",
+    # testthat sources helper-*.R before the tests, which lintr cannot see.
+    "tests/testthat/*.R" = list(object_usage_linter = Inf),
+    # The example package calls RcppExports wrappers generated when it is built.
+    "inst/examples/*/R/*.R" = list(object_usage_linter = Inf)
+  )

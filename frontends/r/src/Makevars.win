@@ -1,0 +1,10 @@
+# The generic kernel and the vector math have an AVX2 copy, chosen at run time
+# when the CPU has AVX2; with it they are about twice as fast. GCC on Windows
+# does not align the stack to 32 bytes (https://gcc.gnu.org/bugzilla/show_bug.cgi?id=54412),
+# so the assembler must emit unaligned 256-bit moves. Both flags are for x86-64
+# only: other targets (Windows on ARM) build the baseline code. The test runs
+# when a file is compiled, after R's Makeconf has set CXX.
+SM_COMMA = ,
+SM_WIN_AVX2 = $(if $(findstring x86_64,$(shell $(CXX) -dumpmachine)),-DSMFLOW_WIN_AVX2 -Wa$(SM_COMMA)-muse-unaligned-vector-move)
+PKG_CXXFLAGS = -I../inst/include $(SHLIB_OPENMP_CXXFLAGS) $(SM_WIN_AVX2)
+PKG_LIBS = $(SHLIB_OPENMP_CXXFLAGS)

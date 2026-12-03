@@ -1,0 +1,178 @@
+---
+title: "Fit and project on CPU and GPU"
+format:
+  html:
+    embed-resources: true
+execute:
+  error: false
+  warning: false
+  message: false
+---
+
+This notebook measures the installed version of smflow on your machine.
+It fits a Poisson GLM from event counts and exposure, then uses that fit in
+a semi-Markov model of disability, recovery, and mortality. The projection
+requests the same outputs for 12 and 4,096 people. A usable OpenCL float64 GPU
+adds a paired comparison on the same inputs.
+
+Run with `quarto render docs/benchmark.qmd` from the repository root.
+The [published benchmark](benchmark.md) measures four larger, fixed workloads
+under a separate protocol.
+
+```{r}
+#| label: setup
+#| include: false
+
+library(smflow)
+options(
+  smflow.threads = 2L,
+  smflow.cpp_cache = tempfile("smflow-benchmark-"),
+  smflow.hints = FALSE,
+  smflow.gpu_fallback = FALSE
+)
+devices <- sm_devices()
+gpus <- devices[devices$type == "gpu" & devices$usable & devices$fp64_ok, ]
+backends <- if (nrow(gpus)) c("cpu", "gpu") else "cpu"
+
+measure <- function(run) {
+  first <- system.time(value <- run())[["elapsed"]]
+  start <- proc.time()[["elapsed"]]
+  calls <- 0L
+  repeat {
+    invisible(run())
+    calls <- calls + 1L
+    elapsed <- proc.time()[["elapsed"]] - start
+    if (calls >= 3L && elapsed >= 0.15) {
+      break
+    }
+  }
+  list(value = value, first = first, warm = elapsed / calls)
+}
+
+check_equal <- function(actual, expected, tolerance) {
+  stopifnot(
+    identical(attributes(actual), attributes(expected)),
+    length(actual) > 0L,
+    all(is.finite(actual)),
+    all(is.finite(expected)),
+    all(abs(actual - expected) <= tolerance * (1 + abs(expected)))
+  )
+}
+```
+
+## Fit a disability rate
+
+The log-exposure offset converts event counts to an annual rate.
+The table reports actual elapsed time. The first call can include device
+initialization, and the warm value is the mean of repeated calls.
+
+```{r}
+#| label: glm-timings
+
+set.seed(42)
+training <- data.frame(
+  attained_age = runif(16000L, 35, 80),
+  duration = runif(16000L, 0, 8),
+  exposure = runif(16000L, 0.25, 1)
+)
+training$events <- with(training, {
+  rate <- 0.012 * exp(0.055 * (attained_age - 50) + 0.65 * exp(-duration / 2))
+  rpois(nrow(training), exposure * rate)
+})
+formula <- events ~ attained_age + exp(-duration / 2) + offset(log(exposure))
+fits <- lapply(backends, function(backend) {
+  measure(function() sm_glm(formula, poisson(), training, device = backend))
+})
+reference <- coef(stats::glm(formula, poisson(), training))
+for (i in seq_along(backends)) {
+  fit <- fits[[i]]$value
+  stopifnot(fit$converged, identical(fit$used_gpu, backends[[i]] == "gpu"))
+  check_equal(coef(fit), reference, tolerance = 1e-8)
+}
+
+knitr::kable(data.frame(
+  Backend = toupper(backends),
+  Observations = nrow(training),
+  First_ms = 1000 * vapply(fits, function(x) x$first, numeric(1)),
+  Warm_ms = 1000 * vapply(fits, function(x) x$warm, numeric(1))
+), digits = 2, caption = "GLM fit timings")
+```
+
+## Project a small and a larger portfolio
+
+Use the fitted rate for onset. Recovery depends on time spent disabled.
+Each solve records occupancy, care costs by year, and discounted total care
+costs. Rates, cashflows, and the monthly grid are the same at both sizes.
+The GPU rows use the explicit OpenCL 1D layout. The first projection call
+can include kernel preparation. CPU SIMD, GPU throughput, and output size
+affect the comparison.
+
+```{r}
+#| label: projection-timings
+
+rates <- list(
+  "healthy -> disabled" = glm_to_r(
+    fits[[1L]]$value,
+    d = "duration",
+    map = list(attained_age = ~ age + t),
+    constants = list(exposure = 1)
+  ),
+  "healthy -> dead" = 0.01,
+  "disabled -> healthy" = function(d) 0.18 * exp(-0.5 * d) + 0.04,
+  "disabled -> dead" = 0.035
+)
+states <- state_space(c("healthy", "disabled", "dead"), names(rates))
+model <- build_model(states, transitions = rates)
+costs <- cashflows(states, care = cf_state_rate(disabled = 12000))
+outputs <- list(occupancy = prob_state(), annual = view_total(), pv = view_pv(0.03))
+
+compare_portfolio <- function(size) {
+  people <- data.frame(age = seq(35, 75, length.out = size))
+  runs <- lapply(backends, function(backend) {
+    measure(function() solve_model(
+      model, "healthy", horizon = 8, steps_per_unit = 12,
+      data = people, record_interval = 1, cashflows = costs,
+      outputs = outputs, device = if (backend == "gpu") "gpu:1d" else "cpu"
+    ))
+  })
+  cpu <- runs[[1L]]$value$outputs
+  mass <- apply(cpu$occupancy, c(1L, 2L), sum)
+  stopifnot(
+    identical(dim(cpu$occupancy), c(9L, size, 3L)),
+    all(abs(mass - 1) < 1e-12),
+    all(cpu$annual > 0),
+    all(cpu$pv > 0 & cpu$pv < colSums(cpu$annual))
+  )
+  if (length(runs) > 1L) {
+    gpu <- runs[[2L]]$value
+    stopifnot(startsWith(attr(gpu, "device"), "gpu"))
+    for (name in names(cpu)) {
+      check_equal(gpu$outputs[[name]], cpu[[name]], tolerance = 1e-12)
+    }
+  }
+  data.frame(
+    People = size,
+    Backend = toupper(backends),
+    First_ms = 1000 * vapply(runs, function(x) x$first, numeric(1)),
+    Warm_ms = 1000 * vapply(runs, function(x) x$warm, numeric(1))
+  )
+}
+
+timings <- rbind(compare_portfolio(12L), compare_portfolio(4096L))
+stopifnot(all(is.finite(timings$Warm_ms) & timings$Warm_ms > 0))
+knitr::kable(timings, digits = 2, caption = "Projection timings")
+```
+
+```{r}
+#| label: device-summary
+#| echo: false
+#| results: asis
+
+if (nrow(gpus)) {
+  cat("The GPU and CPU returned matching results on both portfolios.\n")
+} else {
+  cat("This machine has no usable OpenCL float64 GPU, so the tables show CPU results.\n")
+}
+cat(sprintf("\nsmflow %s on %s. CPU backend: %s, with two requested threads.\n",
+            packageVersion("smflow"), Sys.info()[["sysname"]], devices$name[[1L]]))
+```

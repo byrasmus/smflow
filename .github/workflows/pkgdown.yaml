@@ -1,0 +1,45 @@
+# Manual pkgdown build & GitHub Pages deployment.
+# Trigger manually via Actions > pkgdown > Run workflow once GitHub Pages is enabled.
+on:
+  workflow_dispatch:
+
+name: pkgdown
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pkgdown
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-pandoc@v2
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          working-directory: frontends/r
+          extra-packages: any::pkgdown
+          needs: website
+      - name: Build pkgdown site
+        working-directory: frontends/r
+        run: Rscript -e "pkgdown::build_site_github_pages(new_process = FALSE, install = FALSE)"
+      - name: Verify published pages and links
+        run: Rscript --vanilla tests/docs/check-site.R frontends/r/docs
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontends/r/docs
+      - id: deployment
+        uses: actions/deploy-pages@v4

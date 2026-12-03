@@ -1,0 +1,340 @@
+# Fast low-memory C++ prediction for sm_glm objects.
+#
+# When smflow is loaded, predict(fit, newdata, ...) dispatches here and streams
+# predictions directly from raw columns without ever allocating an N x P
+# model.matrix(). When smflow is not loaded, the object's class c("sm_glm",
+# "glm", "lm") falls through cleanly to stats::predict.glm().
+
+#' Fast low-memory predictions from an `sm_glm` object
+#'
+#' Computes predictions and optional standard errors from an [sm_glm()] fit on
+#' `newdata` without materialising an \eqn{N \times P} design matrix, using
+#' SIMD + OpenMP C++ streaming. Matches [stats::predict.glm()] across
+#' `type = c("link", "response", "terms")`, `se.fit = TRUE`, `offset`, and
+#' `na.action`.
+#'
+#' @param object An `sm_glm` object fitted by [sm_glm()].
+#' @param newdata Optional `data.frame` in which to evaluate predictors. If
+#'   omitted, returns training predictions when `keep_fitted = TRUE` was used.
+#'   A zero-row data frame returns zero predictions. Infinite predictors and
+#'   offsets raise an error.
+#' @param type Scale of predictions: `"link"` (default, matching
+#'   [stats::predict.glm()]), `"response"`, or `"terms"`.
+#' @param se.fit Logical; if `TRUE`, also return pointwise standard errors.
+#' @param dispersion Optional dispersion override for `se.fit = TRUE`.
+#' @param terms Term names or positive whole-number positions when `type = "terms"`.
+#' @param na.action Function determining how missing values in `newdata` are
+#'   handled (default [stats::na.pass()]).
+#' @param threads Number of CPU threads (default `NULL` uses `smflow.threads`
+#'   option or all available cores).
+#' @param ... Unused; included for S3 generic compatibility.
+#' @return A numeric vector (or matrix for `type = "terms"`), or a list with
+#'   `fit`, `se.fit`, and `residual.scale` when `se.fit = TRUE`.
+#' @export
+predict.sm_glm <- function(
+  object,
+  newdata = NULL,
+  type = c("link", "response", "terms"),
+  se.fit = FALSE, # nolint: object_name_linter. Matches stats::predict.glm().
+  dispersion = NULL,
+  terms = NULL,
+  na.action = stats::na.pass, # nolint: object_name_linter. Matches stats::predict.glm().
+  threads = NULL,
+  ...
+) {
+  type <- match.arg(type)
+  check_flag(se.fit, "`se.fit`")
+  spec <- object$sm_glm_spec
+
+  if (is.null(newdata)) {
+    return(glm_predict_training(object, type, se.fit, dispersion))
+  }
+  if (is.null(spec)) {
+    # Fallback to stats::predict.glm() if object lacks sm_glm_spec.
+    return(stats::predict.glm(
+      object,
+      newdata = newdata,
+      type = type,
+      se.fit = se.fit,
+      dispersion = dispersion,
+      terms = terms,
+      na.action = na.action,
+      ...
+    ))
+  }
+
+  if (object$rank < length(object$coefficients)) {
+    warning(
+      "prediction from rank-deficient fit; attr(*, \"non-estim\") has doubtful cases",
+      call. = FALSE
+    )
+  }
+
+  n_threads <- resolve_threads(threads)
+  env <- environment(object$terms) %||% parent.frame()
+  built <- glm_build_design_predict(
+    spec,
+    newdata,
+    env,
+    attr(object$terms, "dataClasses"),
+    threads = n_threads,
+    call_offset = if (!is.null(object$call$offset)) {
+      list(expr = object$call$offset, env = parent.frame())
+    }
+  )
+  disp <- dispersion %||% object$dispersion
+  if (is.null(disp) || !is.finite(disp)) {
+    disp <- 1.0
+  }
+  rn <- rownames(newdata)
+
+  na_fn <- na.action
+  if (is.character(na_fn)) {
+    na_fn <- get(na_fn, mode = "function")
+  }
+  has_na <- built$n_valid < built$n_raw
+  if (has_na && identical(na_fn, stats::na.fail)) {
+    sm_abort("Missing values in `newdata` (`na.action = na.fail`).")
+  }
+  drop_na <- has_na && (identical(na_fn, stats::na.omit) || identical(na_fn, stats::na.exclude))
+
+  if (identical(type, "terms")) {
+    return(glm_predict_terms_run(
+      object = object,
+      spec = spec,
+      built = built,
+      terms_arg = terms,
+      se_fit = se.fit,
+      disp = disp,
+      n_threads = n_threads,
+      rn = rn,
+      has_na = has_na,
+      drop_na = drop_na
+    ))
+  }
+
+  glm_predict_values(object, spec, built, type, se.fit, disp, n_threads, rn, has_na, drop_na)
+}
+
+glm_predict_values <- function(
+  object,
+  spec,
+  built,
+  type,
+  se_fit,
+  disp,
+  n_threads,
+  rn,
+  has_na,
+  drop_na
+) {
+  if (built$n_valid == 0L) {
+    out_n <- if (drop_na) {
+      0L
+    } else {
+      built$n_raw
+    }
+    fit_v <- rep(NA_real_, out_n)
+    if (out_n > 0L) {
+      names(fit_v) <- rn
+    }
+    if (!se_fit) {
+      return(fit_v)
+    }
+    return(list(fit = fit_v, se.fit = fit_v, residual.scale = sqrt(disp)))
+  }
+
+  raw <- .sm_glm_predict_cpp(
+    blocks_r = built$blocks,
+    n_rows_d = as.numeric(built$n_valid),
+    n_cols = as.integer(spec$n_cols),
+    n_terms = as.integer(spec$n_terms),
+    has_intercept = spec$has_intercept,
+    intercept_col = as.integer(spec$intercept_col),
+    beta_r = as.numeric(object$coefficients),
+    offset_sexp = built$offset,
+    family_r = spec$family_spec,
+    response_scale = identical(type, "response"),
+    r_mat_sexp = if (se_fit) {
+      object$qr$qr
+    } else {
+      NULL
+    },
+    pivot_sexp = if (se_fit) {
+      object$qr$pivot
+    } else {
+      NULL
+    },
+    rank = as.integer(object$rank),
+    dispersion = as.numeric(disp),
+    want_se = se_fit,
+    threads = n_threads
+  )
+
+  scatter_vec <- function(v) {
+    if (!has_na) {
+      names(v) <- rn
+      return(v)
+    }
+    if (drop_na) {
+      names(v) <- rn[built$valid_idx]
+      return(v)
+    }
+    full <- rep(NA_real_, built$n_raw)
+    full[built$valid_idx] <- v
+    names(full) <- rn
+    full
+  }
+
+  if (!se_fit) {
+    return(scatter_vec(raw))
+  }
+  list(
+    fit = scatter_vec(raw$fit),
+    se.fit = scatter_vec(raw$se.fit),
+    residual.scale = sqrt(disp)
+  )
+}
+
+glm_predict_training <- function(object, type, se_fit, dispersion) {
+  if (!length(object$linear.predictors)) {
+    sm_abort(
+      "predict.sm_glm() without `newdata` requires `keep_fitted = TRUE` during sm_glm(). ",
+      "Pass `newdata` explicitly or refit with `keep_fitted = TRUE`."
+    )
+  }
+  if (se_fit || identical(type, "terms")) {
+    if (!is.null(object$model)) {
+      return(predict.sm_glm(
+        object,
+        newdata = object$model,
+        type = type,
+        se.fit = se_fit,
+        dispersion = dispersion
+      ))
+    }
+    sm_abort(
+      "predict.sm_glm() with `se.fit = TRUE` or `type = 'terms'` requires `newdata` ",
+      "(or refit with `model = TRUE`)."
+    )
+  }
+  if (identical(type, "response")) {
+    return(object$fitted.values)
+  }
+  object$linear.predictors
+}
+
+glm_prediction_term_indices <- function(terms_arg, all_labels) {
+  if (is.null(terms_arg)) {
+    return(seq_along(all_labels))
+  }
+  if (is.character(terms_arg)) {
+    indices <- match(terms_arg, all_labels)
+    if (anyNA(indices)) {
+      sm_abort("Unknown term '", terms_arg[which(is.na(indices))[1L]], "' in `terms`.")
+    }
+    return(indices)
+  }
+  if (
+    !is.numeric(terms_arg) ||
+      any(!is.finite(terms_arg)) ||
+      any(terms_arg < 1 | terms_arg > length(all_labels) | terms_arg != trunc(terms_arg))
+  ) {
+    sm_abort("`terms` must contain term names or positive whole-number term positions.")
+  }
+  as.integer(terms_arg)
+}
+
+glm_predict_terms_run <- function(
+  object,
+  spec,
+  built,
+  terms_arg,
+  se_fit,
+  disp,
+  n_threads,
+  rn,
+  has_na,
+  drop_na
+) {
+  all_labels <- spec$term_labels
+  sel_idx <- glm_prediction_term_indices(terms_arg, all_labels)
+  sel_labels <- all_labels[sel_idx]
+
+  # stats::predict.lm(..., type = "terms") centres the columns, and reports the
+  # removed constant, only when the model has an intercept.
+  if (!isTRUE(spec$has_intercept)) {
+    spec$col_means <- numeric(length(spec$col_means))
+  }
+  beta_clean <- ifelse(is.na(object$coefficients), 0.0, object$coefficients)
+  const_val <- sum(beta_clean * spec$col_means)
+  if (built$n_valid == 0L || !length(sel_idx)) {
+    rows <- if (drop_na) {
+      rn[built$valid_idx]
+    } else {
+      rn
+    }
+    fit <- matrix(NA_real_, length(rows), length(sel_idx), dimnames = list(rows, sel_labels))
+    attr(fit, "constant") <- const_val
+    if (!se_fit) {
+      return(fit)
+    }
+    se <- fit
+    attr(se, "constant") <- NULL
+    return(list(fit = fit, se.fit = se, residual.scale = sqrt(disp)))
+  }
+  raw <- glm_predict_terms_cpp(object, spec, built, sel_idx, se_fit, disp, n_threads)
+
+  scatter_mat <- function(m) {
+    if (!has_na) {
+      dimnames(m) <- list(rn, sel_labels)
+      return(m)
+    }
+    if (drop_na) {
+      dimnames(m) <- list(rn[built$valid_idx], sel_labels)
+      return(m)
+    }
+    full <- matrix(NA_real_, nrow = built$n_raw, ncol = length(sel_idx))
+    full[built$valid_idx, ] <- m
+    dimnames(full) <- list(rn, sel_labels)
+    full
+  }
+
+  if (!se_fit) {
+    fit_m <- scatter_mat(raw)
+    attr(fit_m, "constant") <- const_val
+    return(fit_m)
+  }
+  fit_m <- scatter_mat(raw$fit)
+  attr(fit_m, "constant") <- const_val
+  se_m <- scatter_mat(raw$se.fit)
+  list(fit = fit_m, se.fit = se_m, residual.scale = sqrt(disp))
+}
+
+glm_predict_terms_cpp <- function(object, spec, built, term_indices, se_fit, disp, n_threads) {
+  .sm_glm_predict_terms_cpp(
+    blocks_r = built$blocks,
+    n_rows_d = as.numeric(built$n_valid),
+    n_cols = as.integer(spec$n_cols),
+    n_terms = as.integer(spec$n_terms),
+    has_intercept = spec$has_intercept,
+    intercept_col = as.integer(spec$intercept_col),
+    beta_r = as.numeric(object$coefficients),
+    col_means_r = as.numeric(spec$col_means),
+    term_indices_r = term_indices,
+    r_mat_sexp = if (se_fit) {
+      object$qr$qr
+    } else {
+      NULL
+    },
+    pivot_sexp = if (se_fit) {
+      object$qr$pivot
+    } else {
+      NULL
+    },
+    rank = as.integer(object$rank),
+    dispersion = as.numeric(disp),
+    want_se = se_fit,
+    threads = n_threads
+  )
+}

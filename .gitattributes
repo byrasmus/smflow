@@ -1,0 +1,20 @@
+# Normalize line endings across Windows, Linux, and macOS
+* text=auto eol=lf
+*.bat text eol=crlf
+
+# Binary files
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.pdf binary
+*.rds binary
+*.rda binary
+*.zip binary
+*.tar.gz binary
+
+# GitHub Linguist: avoid double-counting the core mirror and collapse generated files in PR diffs
+frontends/r/inst/include/smflow/** linguist-vendored
+frontends/r/src/RcppExports.cpp linguist-generated=true
+frontends/r/R/RcppExports.R linguist-generated=true
+frontends/r/NAMESPACE linguist-generated=true
+frontends/r/man/*.Rd linguist-generated=true

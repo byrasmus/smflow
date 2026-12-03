@@ -1,0 +1,53 @@
+# Benchmarking smflow
+
+## Run the live notebook
+
+Install the current R package, Quarto, `knitr`, and `rmarkdown`. Render
+the notebook from the repository root.
+
+```sh
+quarto render docs/benchmark.qmd
+```
+
+The notebook runs the installed package on deterministic inputs. It fits a
+Poisson GLM, projects a small and a larger portfolio with the fitted rate, and
+shows first-call and warm timings from your machine. It uses the CPU and adds
+an OpenCL float64 comparison when a usable GPU is present. It checks the fit
+against `stats::glm()` and checks the requested projection outputs and device
+agreement while rendering.
+
+## Refresh published CPU timings
+
+The first public release serves as the starting revision for paired measurements.
+Use the live notebook to measure this release on your machine. Once there are
+two public revisions to compare, the [README table](../README.md#performance-at-a-glance)
+uses four fixed workloads and four paired rounds on a quiet machine. The
+[scenario definitions](../benchmarks/benchmark-cases.R) give the models and
+outputs. The runner records both revisions, software and hardware, build
+times, first solves, warm solves, and elementwise agreement.
+
+```sh
+Rscript --vanilla benchmarks/benchmark.R BASELINE CANDIDATE "CPU model" 4
+```
+
+Use the initial release or the previous measured public revision as the
+baseline. Use the revision you want to publish as the candidate. Land it with
+a merge commit so the measured revision stays reachable from the release.
+The runner builds both with the same R, dependencies, and toolchain. It
+alternates their order, requires at most 15%
+system CPU load before each pass, and forces the float64 CPU solver. Each
+warm pass measures at least two solves over at least half a second. Round
+one compares all named outputs element by element with absolute and relative
+tolerances of `1e-12`.
+
+The runner updates the measurement log and README table. Commit both together.
+Refresh the measurements when packaged R or C++ code, runtime package
+metadata, or the benchmark runner or scenarios change.
+
+```sh
+Rscript --vanilla benchmarks/benchmark.R --check
+```
+
+This check verifies the recorded sources and scenarios and checks that the
+README table agrees with the log. The [documentation check](../CONTRIBUTING.md#documentation-checks)
+executes the live notebook before a push.

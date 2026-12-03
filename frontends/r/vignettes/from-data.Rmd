@@ -1,0 +1,258 @@
+---
+title: "From transition data to semi-Markov projections"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{From transition data to semi-Markov projections}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+This guide fits a disability onset GLM from your own experience, takes
+mortality from rate tables, and projects state probabilities and the expected
+cost of onset for a new population. The experience data are simulated so the
+whole workflow runs as written.
+
+## Prepare your own transition data
+
+Start with one row per observed at-risk interval or per group of intervals
+with the same model covariates. For each transition you fit, use exposure
+from time spent in its origin state.
+
+| Column | Meaning in the onset example |
+|---|---|
+| `events` | Number of observed `healthy -> disabled` transitions. For an individual interval, use 1 if it ends in disability and 0 otherwise. |
+| `exposure` | Positive time at risk in `healthy`, measured in years. Sum exposures when grouping intervals. |
+| `attained_age`, `duration` | Age and time since entering `healthy` that represent the interval. Split intervals where covariates change materially. |
+
+A competing exit or the end of observation stops exposure and contributes
+zero events to the onset fit. Record the corresponding event in the fit for
+its own transition if you model that rate. Use the same time unit for exposure,
+state duration, and the projection grid.
+
+## 1. Fit the onset rate
+
+```{r}
+library(smflow)
+set.seed(7)
+n <- 20000
+train <- data.frame(
+  attained_age = runif(n, 30, 70),
+  duration = runif(n, 0, 10),
+  exposure = runif(n, 0.5, 1)
+)
+true_onset <- with(train, 0.008 * exp(0.055 * (attained_age - 40) + 0.7 * exp(-duration / 1.5)))
+train$events <- rpois(n, train$exposure * true_onset)
+head(train)
+```
+
+The Poisson model uses `offset(log(exposure))`, so its mean is exposure
+multiplied by the fitted rate. The second term lets the rate depend on time
+since the policy was underwritten. `sm_glm()` fits the R formula in the native
+engine, with CPU threads and optional OpenCL float64 fitting.
+Set `control = list(trace = TRUE)` in `sm_glm()` to see deviance after each
+accepted fitting step.
+
+```{r}
+fit <- sm_glm(
+  events ~ I(attained_age - 40) + exp(-duration / 1.5) + offset(log(exposure)),
+  family = poisson(),
+  data = train
+)
+coef(fit)
+```
+
+`glm_to_r()` turns the fit into a rate the solver can trace and compile.
+In the projection, attained age is age at the start plus elapsed time `t`,
+and `d` is time since entering the current state. Fixing exposure at one
+gives the onset rate per year.
+
+```{r}
+onset <- glm_to_r(
+  fit,
+  d = "duration",
+  map = list(attained_age = ~ age + t),
+  constants = list(exposure = 1)
+)
+```
+
+Look at the fitted annual rate by attained age, at underwriting and after
+five years in the healthy state.
+
+```{r fitted-rates, fig.width = 6, fig.height = 3.6}
+age_grid <- seq(35, 75)
+rate_at_entry <- onset(t = 0, d = 0, age = age_grid)
+rate_after_five <- onset(t = 0, d = 5, age = age_grid)
+matplot(
+  age_grid, 100 * cbind(rate_at_entry, rate_after_five),
+  type = "l", lty = 1:2, lwd = 2, col = c("#126EAD", "#008171"),
+  xlab = "Attained age", ylab = "Annual onset rate (%)"
+)
+legend(
+  "topleft", c("Entering state", "After 5 years"),
+  lty = 1:2, lwd = 2, col = c("#126EAD", "#008171"), bty = "n"
+)
+```
+
+## 2. Take mortality from rate tables
+
+Mortality often comes from a published or internal table rather than from
+your own fit. `sm_table()` turns a data frame of rates into a lookup that
+the solver interpolates in compiled code, with no R call during the solve.
+`t_offset = "age"` reads the table at attained age `age + t`.
+
+```{r}
+ages <- seq(20, 100, by = 5)
+healthy_table <- data.frame(attained_age = ages, rate = 0.0003 + 0.000025 * exp(0.096 * ages))
+mort_healthy <- sm_table(healthy_table, value = "rate", t = "attained_age", t_offset = "age")
+```
+
+Disabled lives have higher mortality shortly after onset. A select table
+indexed by attained age and years since onset holds that, using `d` as its
+second axis.
+
+```{r}
+select_table <- expand.grid(attained_age = ages, years = c(0, 1, 2, 5, 10))
+select_table$rate <- with(
+  select_table,
+  (0.0003 + 0.000025 * exp(0.096 * attained_age)) * (1.8 + 2.2 * exp(-years))
+)
+mort_disabled <- sm_table(
+  select_table,
+  value = "rate",
+  t = "attained_age",
+  d = "years",
+  t_offset = "age"
+)
+# a 50-year-old at onset and five years after it
+predict(mort_disabled, data.frame(age = c(50, 50)), t = c(0, 0), d = c(0, 5))
+```
+
+## 3. Project probabilities and expected costs
+
+```{r}
+ss <- state_space(
+  c("healthy", "disabled", "dead"),
+  c("healthy -> disabled", "healthy -> dead", "disabled -> dead")
+)
+model <- build_model(
+  ss,
+  transitions = list(
+    "healthy -> disabled" = onset,
+    "healthy -> dead" = mort_healthy,
+    "disabled -> dead" = mort_disabled
+  )
+)
+```
+
+Supply starting ages for the new population. Everyone starts in `healthy`
+at duration zero here; for policies already partway through a state, pass
+their elapsed durations with `initial_duration`. Each onset costs 8,000,
+valued at 3%.
+
+```{r}
+population <- data.frame(age = c(35, 50, 62))
+flows <- cashflows(ss, onset_cost = cf_transition_lump("healthy -> disabled" = 8000))
+res <- solve_model(
+  model,
+  initial = "healthy",
+  horizon = 15,
+  steps_per_unit = 12,
+  data = population,
+  record_interval = 1,
+  cashflows = flows,
+  outputs = list(occupancy = prob_state(), onset_pv = view_pv(0.03))
+)
+
+# Occupancy is recorded from year zero, so row 16 is year 15.
+round(res$outputs$occupancy[16, , ], 4)
+round(drop(res$outputs$onset_pv), 2)
+```
+
+The present value counts onsets anywhere in the 15 years, including for
+people who die later.
+
+## Use an existing fitted model
+
+`glm_to_r()` also accepts supported formulas fitted with `stats::glm()` or
+`stats::lm()`. When the fit uses splines, the generated function preserves
+the fitted boundary extrapolation. For other models with a compatible `predict()` method,
+`intensity_from_model()` takes a feature function that builds the model's
+inputs. The feature function's arguments declare the rate's dependencies.
+
+```{r}
+onset_predict <- intensity_from_model(fit, function(t, d, age) {
+  data.frame(attained_age = age + t, duration = d, exposure = 1)
+})
+onset_predict(t = 2, d = 2, age = population$age)
+```
+
+That calls `predict()` from R during the solve. `sm_table_from_model()`
+instead calls it once on a grid of attained age and duration and hands the
+solver a table, which suits a model that is slow to predict. The table
+reports its own interpolation error, and the last line compares the
+resulting present values with those of the exact rate above:
+
+```{r}
+onset_table <- sm_table_from_model(
+  fit,
+  t = seq(30, 80, by = 2.5),
+  d = seq(0, 15, by = 0.5),
+  t_offset = "age",
+  t_col = "attained_age",
+  d_col = "duration",
+  constants = list(exposure = 1)
+)
+onset_table # midpoint error of the interpolation against predict()
+tabled <- solve_model(
+  build_model(
+    ss,
+    transitions = list(
+      "healthy -> disabled" = onset_table,
+      "healthy -> dead" = mort_healthy,
+      "disabled -> dead" = mort_disabled
+    )
+  ),
+  "healthy",
+  horizon = 15,
+  steps_per_unit = 12,
+  data = population,
+  cashflows = flows,
+  outputs = list(onset_pv = view_pv(0.03))
+)
+signif(drop(tabled$outputs$onset_pv) / drop(res$outputs$onset_pv) - 1, 2)
+```
+
+```{r check-fitted-projection, include = FALSE}
+final <- res$outputs$occupancy[16, , ]
+onset_pv <- drop(res$outputs$onset_pv)
+fit_r <- stats::glm(stats::formula(fit), family = poisson(), data = train)
+prediction_rows <- data.frame(attained_age = age_grid, duration = 5, exposure = 1)
+rate_r <- predict(fit_r, newdata = prediction_rows, type = "response")
+stopifnot(
+  "The native fit agrees with the R GLM on annual rates" =
+    fit$converged && max(abs(rate_after_five - rate_r)) < 1e-8,
+  "Each final occupancy distribution sums to one" =
+    max(abs(rowSums(final) - 1)) < 1e-12,
+  "Older individuals have higher cumulative mortality in this example" =
+    all(diff(final[, "dead"]) > 0),
+  "A single discounted onset payment lies between zero and its nominal value" =
+    length(onset_pv) == nrow(population) && all(onset_pv > 0 & onset_pv < 8000),
+  "The tabulated rate preserves onset present values within one percent" =
+    all(abs(drop(tabled$outputs$onset_pv) / onset_pv - 1) < 0.01)
+)
+```
+
+For gradient-boosted trees, `sm_xgboost()` compiles a saved XGBoost model
+into the solver, and `sm_cpp()` takes any rate written as a C++ expression.
+Both are covered in `vignette("compiled-code", package = "smflow")`.

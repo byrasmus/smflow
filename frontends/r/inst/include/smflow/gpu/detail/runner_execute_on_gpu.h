@@ -1,0 +1,410 @@
+// Execute one plan on OpenCL with VRAM-safe chunking.
+
+#ifndef SMFLOW_GPU_DETAIL_RUNNER_EXECUTE_ON_GPU_H
+#define SMFLOW_GPU_DETAIL_RUNNER_EXECUTE_ON_GPU_H
+
+#include "runner_state.h"
+
+namespace smflow {
+namespace gpu {
+
+inline bool Runner::execute_on_gpu(smflow::Solver& s, const DeviceInfo& dev,
+                                   const ExecutionPlan& ep, const detail::KernelFactorData& tables,
+                                   SolveReport& rep, std::string& err,
+                                   const std::function<void()>& interrupt) {
+  const cl::Api& a = cl::api();
+  detail::DeviceRuntime* rt = nullptr;
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    rt = ensure_runtime(dev, err);
+  }
+  if (rt == nullptr)
+    return false;
+  std::lock_guard<std::mutex> dev_lock(rt->exec_mu);
+  ++rt->buffer_epoch;
+
+  const Precision prec = ep.precision;
+  const bool is_f32 = (prec == Precision::Float32);
+  const std::size_t elem_sz = is_f32 ? sizeof(float) : sizeof(double);
+
+  const GeneratedKernel gk = detail::generate_opencl_kernel(s, ep.mode, prec, tables);
+  const LaunchMode mode = gk.mode;
+  const bool use_2d = (mode == LaunchMode::Gpu2DCoop);
+  const bool use_cohort = (mode == LaunchMode::GpuCohort);
+  detail::CachedProgram* cp = ensure_program(*rt, gk, prec, rep.compile_ms, err);
+  if (cp == nullptr)
+    return false;
+
+  // Refine work-group size with exact driver-reported kernel limits and warp/wavefront multiple.
+  std::size_t local_sz = ep.local_size;
+  const std::size_t max_wg = std::min(cp->max_wg, dev.max_work_group_size);
+  const std::size_t red_ch = static_cast<std::size_t>(std::max(1, gk.max_red_channels));
+  if (use_2d) {
+    const std::size_t reserved_lmem = 2048u + gk.local_dens_bytes;
+    const std::size_t max_lmem = (dev.local_mem_bytes > reserved_lmem)
+                                     ? ((dev.local_mem_bytes - reserved_lmem) / (elem_sz * red_ch))
+                                     : 32;
+    local_sz = detail::prev_power_of_two(std::min({local_sz, max_wg, max_lmem}));
+    if (local_sz < 1)
+      local_sz = 1;
+  } else {
+    const std::size_t mult = std::max<std::size_t>(1, cp->pref_mult);
+    local_sz = std::min(local_sz, max_wg);
+    if (local_sz >= mult)
+      local_sz = (local_sz / mult) * mult;
+    if (local_sz < 1)
+      local_sz = 1;
+  }
+
+  const int max_chunk = std::max(1, std::min(s.B, ep.chunk_B));
+  const std::size_t T = static_cast<std::size_t>(s.R) + 1u;
+
+  // Upload static read-only tables, event ints, and init0 once across all chunks using persistent pooled buffers.
+  const auto t_h2d = std::chrono::steady_clock::now();
+  std::vector<float> tables_f32;
+  std::vector<float> init0_f32;
+  const void* tables_ptr = gk.packed.tables.data();
+  const void* init0_ptr = s.init0.data();
+  if (is_f32) {
+    tables_f32.resize(gk.packed.tables.size());
+    for (std::size_t i = 0; i < gk.packed.tables.size(); ++i)
+      tables_f32[i] = static_cast<float>(gk.packed.tables[i]);
+    init0_f32.resize(s.init0.size());
+    for (std::size_t i = 0; i < s.init0.size(); ++i)
+      init0_f32[i] = static_cast<float>(s.init0[i]);
+    tables_ptr = tables_f32.data();
+    init0_ptr = init0_f32.data();
+  }
+
+  const std::size_t tables_bytes = gk.packed.tables.size() * elem_sz;
+  const std::size_t ints_bytes = gk.packed.ints.size() * sizeof(int);
+  const std::size_t init0_bytes = s.init0.size() * elem_sz;
+
+  cl::cl_handle b_tables = nullptr;
+  cl::cl_handle b_ints = nullptr;
+  cl::cl_handle b_init = nullptr;
+  cl::cl_int st = cl::kSuccess;
+  if (!upload_static_buffer(*rt, "tables", tables_bytes, tables_ptr, b_tables, err) ||
+      !upload_static_buffer(*rt, "ints", ints_bytes, gk.packed.ints.data(), b_ints, err) ||
+      !upload_static_buffer(*rt, "init0", init0_bytes, init0_ptr, b_init, err)) {
+    return false;
+  }
+
+  // Ensure scratch and chunk output buffers from the persistent pool.
+  cl::cl_handle b_dens = nullptr;
+  cl::cl_handle b_next0 = nullptr;
+  cl::cl_handle b_next1 = nullptr;
+  cl::cl_handle b_cmass = nullptr;
+  cl::cl_handle b_cdown = nullptr;
+  cl::cl_handle b_cstrm = nullptr;
+  cl::cl_handle b_cterm = nullptr;
+  const std::size_t max_stride =
+      detail::round_up_multiple(static_cast<std::size_t>(max_chunk), local_sz);
+  if (use_cohort) {
+    const std::size_t N = static_cast<std::size_t>(std::max(1, s.N));
+    const std::size_t R = static_cast<std::size_t>(std::max(1, s.R));
+    const std::size_t nc = static_cast<std::size_t>(std::max(1, gk.n_cohort_states));
+    const std::size_t nd = static_cast<std::size_t>(std::max(1, gk.n_down_states));
+    const std::size_t n_next = nc * N * max_stride;
+    const std::size_t n_mass = (s.rec_mask & (1 | 2 | 8 | 16)) ? (nc * R * N * max_stride) : 1u;
+    const std::size_t n_down =
+        ((s.rec_mask & (1 | 2 | 16)) && gk.n_down_states > 0) ? (nd * R * N * max_stride) : 1u;
+    const std::size_t n_strm =
+        (gk.n_cohort_stream_slots > 0)
+            ? (static_cast<std::size_t>(gk.n_cohort_stream_slots) * R * N * max_stride)
+            : 1u;
+    const std::size_t n_term =
+        (gk.n_cohort_term_slots > 0)
+            ? (static_cast<std::size_t>(gk.n_cohort_term_slots) * N * max_stride)
+            : 1u;
+    b_next0 = ensure_buffer(*rt, "c_next0", cl::kMemReadWrite, n_next * elem_sz, err);
+    b_next1 = ensure_buffer(*rt, "c_next1", cl::kMemReadWrite, n_next * elem_sz, err);
+    b_cmass = ensure_buffer(*rt, "c_mass", cl::kMemReadWrite, n_mass * elem_sz, err);
+    b_cdown = ensure_buffer(*rt, "c_down", cl::kMemReadWrite, n_down * elem_sz, err);
+    b_cstrm = ensure_buffer(*rt, "c_strm", cl::kMemReadWrite, n_strm * elem_sz, err);
+    b_cterm = ensure_buffer(*rt, "c_term", cl::kMemReadWrite, n_term * elem_sz, err);
+    if (!b_next0 || !b_next1 || !b_cmass || !b_cdown || !b_cstrm || !b_cterm)
+      return false;
+  } else {
+    const std::size_t dens_mult = use_2d ? 2u : 1u;
+    const std::size_t dens_elems = static_cast<std::size_t>(max_chunk) *
+                                   static_cast<std::size_t>(std::max(1, gk.n_dens_states)) *
+                                   static_cast<std::size_t>(s.Wt) * dens_mult;
+    b_dens = ensure_buffer(*rt, "dens", cl::kMemReadWrite, dens_elems * elem_sz, err);
+    if (!b_dens)
+      return false;
+  }
+
+  cl::cl_handle b_rec[5] = {};
+  std::size_t rec_chunk_elems[5] = {};
+  const char* rec_names[5] = {"rec0", "rec1", "rec2", "rec3", "rec4"};
+  for (int type = 0; type < 5; ++type) {
+    if (s.rec_mask & (1 << type)) {
+      rec_chunk_elems[type] = T * static_cast<std::size_t>(max_chunk) *
+                              static_cast<std::size_t>(s.S) *
+                              (type == 4 ? static_cast<std::size_t>(s.Kr) : 1u);
+    }
+    b_rec[type] = ensure_buffer(*rt, rec_names[type], cl::kMemReadWrite,
+                                std::max<std::size_t>(1, rec_chunk_elems[type]) * elem_sz, err);
+    if (!b_rec[type])
+      return false;
+  }
+
+  const std::size_t stream_chunk_elems = static_cast<std::size_t>(max_chunk) *
+                                         static_cast<std::size_t>(s.R) *
+                                         static_cast<std::size_t>(s.n_stream);
+  const std::size_t term_chunk_elems =
+      static_cast<std::size_t>(max_chunk) * static_cast<std::size_t>(s.n_terminal);
+  cl::cl_handle b_stream =
+      ensure_buffer(*rt, "stream", cl::kMemReadWrite,
+                    std::max<std::size_t>(1, stream_chunk_elems) * elem_sz, err);
+  cl::cl_handle b_term = ensure_buffer(*rt, "term", cl::kMemReadWrite,
+                                       std::max<std::size_t>(1, term_chunk_elems) * elem_sz, err);
+  if (!b_stream || !b_term)
+    return false;
+  rep.h2d_ms = detail::elapsed_ms(t_h2d);
+
+  std::vector<double> rec_stage;
+  std::vector<float> f32_stage;
+  const bool single_chunk = (max_chunk == s.B);
+  std::size_t max_out_elems = std::max(stream_chunk_elems, term_chunk_elems);
+  for (int type = 0; type < 5; ++type)
+    max_out_elems = std::max(max_out_elems, rec_chunk_elems[type]);
+  if (!single_chunk) {
+    std::size_t max_rec = 0;
+    for (int type = 0; type < 5; ++type)
+      max_rec = std::max(max_rec, rec_chunk_elems[type]);
+    rec_stage.resize(max_rec);
+  }
+  if (is_f32)
+    f32_stage.resize(std::max<std::size_t>(1, max_out_elems));
+
+  auto set_buf = [&](cl::cl_handle kern, cl::cl_uint& arg, cl::cl_handle h) -> bool {
+    const cl::cl_int r = a.SetKernelArg(kern, arg++, sizeof(cl::cl_handle), &h);
+    if (r != cl::kSuccess) {
+      err =
+          "clSetKernelArg(buf " + std::to_string(arg - 1) + ") failed (" + std::to_string(r) + ")";
+      return false;
+    }
+    return true;
+  };
+  auto set_i32 = [&](cl::cl_handle kern, cl::cl_uint& arg, int val) -> bool {
+    const cl::cl_int r = a.SetKernelArg(kern, arg++, sizeof(int), &val);
+    if (r != cl::kSuccess) {
+      err =
+          "clSetKernelArg(int " + std::to_string(arg - 1) + ") failed (" + std::to_string(r) + ")";
+      return false;
+    }
+    return true;
+  };
+  auto set_real = [&](cl::cl_handle kern, cl::cl_uint& arg, double val) -> bool {
+    cl::cl_int r = cl::kSuccess;
+    if (is_f32) {
+      const float fval = static_cast<float>(val);
+      r = a.SetKernelArg(kern, arg++, sizeof(float), &fval);
+    } else {
+      r = a.SetKernelArg(kern, arg++, sizeof(double), &val);
+    }
+    if (r != cl::kSuccess) {
+      err =
+          "clSetKernelArg(real " + std::to_string(arg - 1) + ") failed (" + std::to_string(r) + ")";
+      return false;
+    }
+    return true;
+  };
+
+  int n_chunks = 0;
+  double kern_ms_acc = 0.0;
+  double d2h_ms_acc = 0.0;
+
+  for (int b0 = 0; b0 < s.B; b0 += max_chunk) {
+    const int chunk_B = std::min(max_chunk, s.B - b0);
+    ++n_chunks;
+
+    const auto t_k = std::chrono::steady_clock::now();
+    if (use_cohort) {
+      const int stride =
+          static_cast<int>(detail::round_up_multiple(static_cast<std::size_t>(chunk_B), local_sz));
+      const std::size_t g_ind = static_cast<std::size_t>(stride);
+      const std::size_t g_coh = static_cast<std::size_t>(stride) * static_cast<std::size_t>(s.N);
+
+      // Pass 1: smflow_cohort_steps
+      {
+        cl::cl_handle k = cp->k_steps.get();
+        cl::cl_uint arg = 0;
+        if (!set_buf(k, arg, b_tables) || !set_buf(k, arg, b_ints) || !set_buf(k, arg, b_init) ||
+            !set_buf(k, arg, b_next0) || !set_buf(k, arg, b_next1) || !set_buf(k, arg, b_rec[0]) ||
+            !set_buf(k, arg, b_rec[1]) || !set_buf(k, arg, b_rec[2]) ||
+            !set_buf(k, arg, b_rec[3]) || !set_buf(k, arg, b_rec[4]) ||
+            !set_buf(k, arg, b_stream) || !set_buf(k, arg, b_term) || !set_i32(k, arg, b0) ||
+            !set_i32(k, arg, chunk_B) || !set_i32(k, arg, stride) || !set_i32(k, arg, s.N) ||
+            !set_i32(k, arg, s.rec_every) || !set_real(k, arg, s.h)) {
+          return false;
+        }
+        st = a.EnqueueNDRangeKernel(rt->queue.get(), k, 1, nullptr, &g_ind, &local_sz, 0, nullptr,
+                                    nullptr);
+        if (st != cl::kSuccess) {
+          err = "clEnqueueNDRangeKernel(cohort_steps) failed (" + std::to_string(st) + ")";
+          return false;
+        }
+      }
+      // Pass 2: smflow_cohort_evolve
+      {
+        cl::cl_handle k = cp->k_evolve.get();
+        cl::cl_uint arg = 0;
+        if (!set_buf(k, arg, b_tables) || !set_buf(k, arg, b_ints) || !set_buf(k, arg, b_next0) ||
+            !set_buf(k, arg, b_next1) || !set_buf(k, arg, b_cmass) || !set_buf(k, arg, b_cdown) ||
+            !set_buf(k, arg, b_cstrm) || !set_buf(k, arg, b_cterm) || !set_i32(k, arg, b0) ||
+            !set_i32(k, arg, chunk_B) || !set_i32(k, arg, stride) || !set_i32(k, arg, s.N) ||
+            !set_i32(k, arg, s.rec_every) || !set_real(k, arg, s.h)) {
+          return false;
+        }
+        st = a.EnqueueNDRangeKernel(rt->queue.get(), k, 1, nullptr, &g_coh, &local_sz, 0, nullptr,
+                                    nullptr);
+        if (st != cl::kSuccess) {
+          err = "clEnqueueNDRangeKernel(cohort_evolve) failed (" + std::to_string(st) + ")";
+          return false;
+        }
+      }
+      // Pass 3: smflow_cohort_collect (parallel over (lb, r))
+      {
+        const std::size_t g_col =
+            static_cast<std::size_t>(stride) * static_cast<std::size_t>(std::max(1, s.R));
+        cl::cl_handle k = cp->k_collect.get();
+        cl::cl_uint arg = 0;
+        if (!set_buf(k, arg, b_ints) || !set_buf(k, arg, b_next0) || !set_buf(k, arg, b_cmass) ||
+            !set_buf(k, arg, b_cdown) || !set_buf(k, arg, b_cstrm) || !set_buf(k, arg, b_cterm) ||
+            !set_buf(k, arg, b_rec[0]) || !set_buf(k, arg, b_rec[1]) ||
+            !set_buf(k, arg, b_rec[2]) || !set_buf(k, arg, b_rec[3]) ||
+            !set_buf(k, arg, b_rec[4]) || !set_buf(k, arg, b_stream) || !set_buf(k, arg, b_term) ||
+            !set_i32(k, arg, b0) || !set_i32(k, arg, chunk_B) || !set_i32(k, arg, stride) ||
+            !set_i32(k, arg, s.N) || !set_i32(k, arg, s.rec_every)) {
+          return false;
+        }
+        st = a.EnqueueNDRangeKernel(rt->queue.get(), k, 1, nullptr, &g_col, &local_sz, 0, nullptr,
+                                    nullptr);
+        if (st != cl::kSuccess) {
+          err = "clEnqueueNDRangeKernel(cohort_collect) failed (" + std::to_string(st) + ")";
+          return false;
+        }
+      }
+    } else {
+      cl::cl_handle kern = cp->kernel.get();
+      cl::cl_uint arg = 0;
+      if (!set_buf(kern, arg, b_tables) || !set_buf(kern, arg, b_ints) ||
+          !set_buf(kern, arg, b_init) || !set_buf(kern, arg, b_dens) ||
+          !set_buf(kern, arg, b_rec[0]) || !set_buf(kern, arg, b_rec[1]) ||
+          !set_buf(kern, arg, b_rec[2]) || !set_buf(kern, arg, b_rec[3]) ||
+          !set_buf(kern, arg, b_rec[4]) || !set_buf(kern, arg, b_stream) ||
+          !set_buf(kern, arg, b_term)) {
+        return false;
+      }
+      if (use_2d) {
+        st = a.SetKernelArg(kern, arg++, local_sz * red_ch * elem_sz, nullptr);
+        if (st != cl::kSuccess) {
+          err = "clSetKernelArg(local) failed (" + std::to_string(st) + ")";
+          return false;
+        }
+      }
+      if (!set_i32(kern, arg, b0) || !set_i32(kern, arg, chunk_B) || !set_i32(kern, arg, s.N) ||
+          !set_i32(kern, arg, s.rec_every) || !set_real(kern, arg, s.h)) {
+        return false;
+      }
+      const std::size_t global_sz =
+          use_2d ? (static_cast<std::size_t>(chunk_B) * local_sz)
+                 : detail::round_up_multiple(static_cast<std::size_t>(chunk_B), local_sz);
+      st = a.EnqueueNDRangeKernel(rt->queue.get(), kern, 1, nullptr, &global_sz, &local_sz, 0,
+                                  nullptr, nullptr);
+      if (st != cl::kSuccess) {
+        err = "clEnqueueNDRangeKernel failed (" + std::to_string(st) + ")";
+        return false;
+      }
+    }
+    st = a.Finish(rt->queue.get());
+    if (st != cl::kSuccess) {
+      err = "clFinish failed (" + std::to_string(st) + ")";
+      return false;
+    }
+    kern_ms_acc += detail::elapsed_ms(t_k);
+
+    const auto t_d2h = std::chrono::steady_clock::now();
+    auto read_doubles = [&](cl::cl_handle buf, std::size_t elems, double* dst,
+                            const char* label) -> bool {
+      if (elems == 0)
+        return true;
+      if (is_f32) {
+        st = a.EnqueueReadBuffer(rt->queue.get(), buf, 1, 0, elems * sizeof(float),
+                                 f32_stage.data(), 0, nullptr, nullptr);
+        if (st != cl::kSuccess) {
+          err =
+              std::string("clEnqueueReadBuffer(") + label + ") failed (" + std::to_string(st) + ")";
+          return false;
+        }
+        for (std::size_t i = 0; i < elems; ++i)
+          dst[i] = static_cast<double>(f32_stage[i]);
+        return true;
+      }
+      st = a.EnqueueReadBuffer(rt->queue.get(), buf, 1, 0, elems * sizeof(double), dst, 0, nullptr,
+                               nullptr);
+      if (st != cl::kSuccess) {
+        err = std::string("clEnqueueReadBuffer(") + label + ") failed (" + std::to_string(st) + ")";
+        return false;
+      }
+      return true;
+    };
+
+    for (int type = 0; type < 5; ++type) {
+      if (!(s.rec_mask & (1 << type)))
+        continue;
+      const std::size_t elems = T * static_cast<std::size_t>(chunk_B) *
+                                static_cast<std::size_t>(s.S) *
+                                (type == 4 ? static_cast<std::size_t>(s.Kr) : 1u);
+      double* target = single_chunk ? s.rec_ptr[type] : rec_stage.data();
+      if (!read_doubles(b_rec[type], elems, target, rec_names[type]))
+        return false;
+      if (!single_chunk) {
+        detail::scatter_rec_chunk(rec_stage.data(), s.rec_ptr[type], type, b0, chunk_B, s.B, s.S,
+                                  s.Kr, s.R);
+      }
+    }
+    if (s.n_stream > 0) {
+      const std::size_t elems = static_cast<std::size_t>(chunk_B) * static_cast<std::size_t>(s.R) *
+                                static_cast<std::size_t>(s.n_stream);
+      const std::size_t dst_off = static_cast<std::size_t>(b0) * static_cast<std::size_t>(s.R) *
+                                  static_cast<std::size_t>(s.n_stream);
+      if (!read_doubles(b_stream, elems, s.stream_rec.data() + dst_off, "stream"))
+        return false;
+    }
+    if (s.n_terminal > 0) {
+      const std::size_t elems =
+          static_cast<std::size_t>(chunk_B) * static_cast<std::size_t>(s.n_terminal);
+      const std::size_t dst_off =
+          static_cast<std::size_t>(b0) * static_cast<std::size_t>(s.n_terminal);
+      if (!read_doubles(b_term, elems, s.terminal.data() + dst_off, "terminal"))
+        return false;
+    }
+    d2h_ms_acc += detail::elapsed_ms(t_d2h);
+    if (interrupt) {
+      try {
+        interrupt();
+      } catch (...) {
+        detail::reset_solver_outputs(s);
+        throw;
+      }
+    }
+  }
+
+  rep.executed_mode = mode;
+  rep.precision = prec;
+  rep.device_name = dev.name + " [" + vendor_label(dev.vendor) + "]";
+  rep.chunks = n_chunks;
+  rep.local_size = local_sz;
+  rep.kernel_ms = kern_ms_acc;
+  rep.d2h_ms = d2h_ms_acc;
+  return true;
+}
+
+}  // namespace gpu
+}  // namespace smflow
+
+#endif  // SMFLOW_GPU_DETAIL_RUNNER_EXECUTE_ON_GPU_H

@@ -1,0 +1,227 @@
+// Tree validation, interning, and packed forest layout.
+
+#ifndef SMFLOW_DETAIL_XGBOOST_FOREST_PACK_H
+#define SMFLOW_DETAIL_XGBOOST_FOREST_PACK_H
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <functional>
+#include <limits>
+#include <unordered_map>
+#include <vector>
+
+#include "../../error.h"
+#include "../../fastmath.h"
+#include "../../parallel.h"
+#include "../../xgboost.h"
+
+namespace smflow {
+namespace xgboost {
+
+// One tree as saved: node j splits on feature[j] at value[j] with children
+// left[j] and right[j] (-1 for a leaf, whose score is value[j]), and sends a
+// missing feature left when default_left[j] is not 0. `deleted` nodes are
+// unreachable.
+struct Tree {
+  const double* left = nullptr;
+  const double* right = nullptr;
+  const double* feature = nullptr;
+  const double* default_left = nullptr;
+  const double* value = nullptr;
+  int size = 0;
+  int deleted = 0;
+};
+
+// A packed node: `feature` -3 for a leaf; left, right and missing are node
+// ids. In a forest() the feature is an input code: -1 time, -2 duration,
+// >= 0 an offset into the individual's data.
+struct Node {
+  int feature;
+  int left;
+  int right;
+  int missing;
+  float value;
+
+  bool operator==(const Node& other) const {
+    return feature == other.feature && left == other.left && right == other.right &&
+           missing == other.missing && value == other.value;
+  }
+};
+
+constexpr int kLeaf = -3;
+constexpr int kTime = -1;
+constexpr int kDuration = -2;
+
+// The distinct nodes of a forest and each tree's root, in tree order.
+struct Packed {
+  std::vector<int> roots;
+  std::vector<Node> nodes;
+};
+
+namespace detail {
+
+struct NodeHash {
+  std::size_t operator()(const Node& node) const {
+    std::size_t key = std::hash<float>{}(node.value);
+    for (int index : {node.feature, node.left, node.right, node.missing}) {
+      key ^= std::hash<int>{}(index) + 0x9e3779b9U + (key << 6) + (key >> 2);
+    }
+    return key;
+  }
+};
+
+using NodeMap = std::unordered_map<Node, int, NodeHash>;
+
+inline bool valid_index(double index, std::size_t size) {
+  return index >= 0 && index < static_cast<double>(size) && std::floor(index) == index;
+}
+
+// Check reachability, then intern from children to parents. The root id does
+// not depend on the order of the hash map.
+inline int pack_tree(const Tree& tree, const int* features, int n_features, const char* label,
+                     int id, NodeMap& seen, std::vector<Node>& nodes) {
+  const int size = tree.size;
+  if (size < 1 || tree.deleted < 0 || tree.deleted >= size)
+    fail("%s: tree %d: invalid node count.", label, id);
+  std::vector<int> order;
+  std::vector<int> stack{0};
+  std::vector<bool> visited(size);
+  order.reserve(size - tree.deleted);
+  while (!stack.empty()) {
+    const int j = stack.back();
+    stack.pop_back();
+    if (visited[j])
+      fail("%s: tree %d: a node is visited twice (cycle or shared child).", label, id);
+    visited[j] = true;
+    order.push_back(j);
+    if (tree.left[j] != -1) {
+      if (!valid_index(tree.left[j], size) || !valid_index(tree.right[j], size) ||
+          !valid_index(tree.feature[j], n_features)) {
+        fail("%s: tree %d: invalid child or feature index.", label, id);
+      }
+      stack.push_back(static_cast<int>(tree.left[j]));
+      stack.push_back(static_cast<int>(tree.right[j]));
+    } else if (tree.right[j] != -1) {
+      fail("%s: tree %d: invalid right child of a leaf.", label, id);
+    }
+  }
+  if (order.size() != static_cast<std::size_t>(size - tree.deleted)) {
+    fail("%s: tree %d: unreachable node count disagrees with num_deleted.", label, id);
+  }
+
+  std::vector<int> remap(size);
+  for (auto it = order.rbegin(); it != order.rend(); ++it) {
+    const int j = *it;
+    Node node{kLeaf, -1, -1, -1, smflow::detail::xgb_float(tree.value[j])};
+    if (tree.left[j] != -1) {
+      node.left = remap[static_cast<int>(tree.left[j])];
+      node.right = remap[static_cast<int>(tree.right[j])];
+      if (node.left == node.right) {
+        remap[j] = node.left;
+        continue;
+      }
+      node.feature = features[static_cast<int>(tree.feature[j])];
+      node.missing = tree.default_left[j] != 0 ? node.left : node.right;
+    }
+    if (nodes.size() >= static_cast<std::size_t>(std::numeric_limits<int>::max())) {
+      fail("%s: too many distinct nodes.", label);
+    }
+    const auto entry = seen.emplace(node, static_cast<int>(nodes.size()));
+    if (entry.second)
+      nodes.push_back(node);
+    remap[j] = entry.first->second;
+  }
+  return remap[0];
+}
+
+}  // namespace detail
+
+// Pack the trees of a forest. features[f] is the feature a split on feature f
+// reads (n_features values): f itself, or the first feature of the same name.
+inline Packed pack(const std::vector<Tree>& trees, const int* features, int n_features,
+                   const char* label) {
+  for (int f = 0; f < n_features; ++f) {
+    if (features[f] < 0 || features[f] >= n_features)
+      fail("internal: %s: invalid feature map", label);
+  }
+  detail::NodeMap seen;
+  Packed p;
+  for (std::size_t i = 0; i < trees.size(); ++i) {
+    p.roots.push_back(detail::pack_tree(trees[i], features, n_features, label, static_cast<int>(i),
+                                        seen, p.nodes));
+  }
+  return p;
+}
+
+// The parameter block of a forest: tree count, intercept, log-link flag, jump
+// count, roots, jump starts, then per node its input code, left, right and
+// missing ids, value and jump slot (six values).
+struct Forest {
+  std::vector<Node> nodes;  // with input codes
+  std::vector<int> slots;   // per node: its jump slot, -1 for none
+  int n_jumps = 0;
+  std::vector<double> params;
+};
+
+// codes[f]: the input code of feature f (kTime, kDuration or a data offset)
+// for every feature a split reads; `base` the intercept (log scale when
+// log_link).
+inline Forest forest(const Packed& packed, const std::vector<int>& codes, double base,
+                     bool log_link) {
+  Forest out;
+  out.nodes = packed.nodes;
+  const int n = static_cast<int>(out.nodes.size());
+  for (Node& node : out.nodes) {
+    if (node.feature == kLeaf)
+      continue;
+    if (node.feature < 0 || node.feature >= static_cast<int>(codes.size()))
+      fail("internal: invalid XGBoost feature");
+    node.feature = codes[node.feature];
+    if (node.feature < kDuration)
+      fail("internal: invalid XGBoost input code");
+  }
+  // A jump starts at a root or at a child of a time or duration split, when
+  // that node splits on individual data.
+  std::vector<char> start(n, 0);
+  for (int r : packed.roots)
+    start[r] = 1;
+  for (const Node& node : out.nodes) {
+    if (node.feature == kTime || node.feature == kDuration)
+      start[node.left] = start[node.right] = 1;
+  }
+  std::vector<int> jumps;
+  out.slots.assign(n, -1);
+  for (int i = 0; i < n; ++i) {
+    if (start[i] && out.nodes[i].feature >= 0) {
+      out.slots[i] = static_cast<int>(jumps.size());
+      jumps.push_back(i);
+    }
+  }
+  out.n_jumps = static_cast<int>(jumps.size());
+  std::vector<double>& p = out.params;
+  p.reserve(4 + packed.roots.size() + jumps.size() + 6 * static_cast<std::size_t>(n));
+  p.push_back(static_cast<double>(packed.roots.size()));
+  p.push_back(base);
+  p.push_back(log_link ? 1.0 : 0.0);
+  p.push_back(static_cast<double>(jumps.size()));
+  for (int r : packed.roots)
+    p.push_back(r);
+  for (int j : jumps)
+    p.push_back(j);
+  for (int i = 0; i < n; ++i) {
+    const Node& node = out.nodes[i];
+    p.push_back(node.feature);
+    p.push_back(node.left);
+    p.push_back(node.right);
+    p.push_back(node.missing);
+    p.push_back(node.value);
+    p.push_back(out.slots[i]);
+  }
+  return out;
+}
+
+}  // namespace xgboost
+}  // namespace smflow
+
+#endif  // SMFLOW_DETAIL_XGBOOST_FOREST_PACK_H

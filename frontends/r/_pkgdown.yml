@@ -1,0 +1,110 @@
+url: https://byrasmus.github.io/smflow/
+
+template:
+  bootstrap: 5
+  light-switch: true
+  bslib:
+    primary: "#0284c7"
+
+home:
+  title: "smflow: GLM fitting and semi-Markov projections"
+  description: >
+    Fit transition rates with native GLMs and project state probabilities,
+    durations, and expected cashflows on CPU or an OpenCL float64 GPU.
+
+navbar:
+  structure:
+    left: [intro, reference, articles, news]
+    right: [search, github, lightswitch]
+
+reference:
+  - title: State space and topology
+    desc: Define states, allowed transitions, and query graph structure.
+    contents:
+      - state_space
+      - starts_with("ss_")
+      - transition_info
+
+  - title: Fitting transition rates
+    desc: Fit GLMs and turn fitted models into transition rate functions.
+    contents:
+      - sm_glm
+      - sm_glm.fit
+      - predict.sm_glm
+      - glm_to_r
+      - sm_tweedie
+      - sm_negbin
+      - intensity_from_model
+      - sm_xgboost
+
+  - title: Models and intensities
+    desc: Bind rates to transitions and define how to evaluate them.
+    contents:
+      - build_model
+      - reduce_model
+      - intensity_group
+      - bind_intensity
+      - sm_product
+      - sm_sum
+      - sm_exp
+      - sm_loglinear
+      - sm_lookup
+      - sm_interp
+      - sm_table
+      - sm_table_from_model
+      - sm_table_check
+      - predict.sm_table
+      - sm_predict
+      - predict.sm_predict
+      - sm_r
+      - sm_cpp
+      - sm_native
+
+  - title: Cashflows, views, and discounting
+    desc: Declare payments, combine cashflows with formulas, and request filtered valuation tables.
+    contents:
+      - cashflows
+      - starts_with("cf_")
+      - starts_with("view_")
+      - sm_discount
+
+  - title: Initial conditions and probability outputs
+    desc: Set initial states and durations, and request occupancy or filtered duration tables.
+    contents:
+      - starts_with("initial_")
+      - starts_with("prob_")
+
+  - title: Solving, checking, and results
+    contents:
+      - solve_model
+      - sm_prepare
+      - sm_check
+      - duration_limits
+      - sm_report
+      - summary.sm_result
+      - plot.sm_result
+      - as.data.frame.sm_result
+
+  - title: Hardware, precompilation, and tooling
+    contents:
+      - sm_devices
+      - sm_threads_available
+      - sm_warm
+      - sm_precompile
+      - sm_package_flags
+      - sm_agent_skill
+
+articles:
+  - title: Getting started
+    navbar: ~
+    contents:
+      - from-data
+      - smflow
+      - valuation
+      - shared-calculations
+  - title: Modeling & performance
+    contents:
+      - compiled-code
+      - long-horizons
+      - performance
+      - validation

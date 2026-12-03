@@ -1,0 +1,3 @@
+useDynLib(disabilityhazards, .registration = TRUE)
+importFrom(Rcpp, evalCpp)
+export(disabled_mortality, recovery, disability_annuity, default_parameters)

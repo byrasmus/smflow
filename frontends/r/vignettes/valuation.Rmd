@@ -1,0 +1,347 @@
+---
+title: "Cashflows, events and views"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Cashflows, events and views}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+```{r}
+library(smflow)
+ss <- state_space(
+  c("active", "disabled", "dead"),
+  c("active -> disabled", "active -> dead", "disabled -> active", "disabled -> dead")
+)
+model <- build_model(
+  ss,
+  transitions = list(
+    "active -> disabled" = function(t, age) 0.004 * exp(0.06 * (age + t - 40)),
+    "active -> dead" = function(t, age) 0.0005 * exp(0.09 * (age + t - 40)),
+    "disabled -> active" = function(d) 0.8 * exp(-0.7 * d) + 0.05,
+    "disabled -> dead" = sm_product(
+      function(t, age) 0.002 * exp(0.08 * (age + t - 40)),
+      function(d) 1 + 0.5 * exp(-d)
+    )
+  )
+)
+portfolio <- data.frame(age = c(30, 45, 55), salary = c(400000, 500000, 600000))
+```
+
+## The four component kinds
+
+```{r}
+cf <- cashflows(
+  ss,
+  # a rate while in a state
+  premium = cf_state_rate(active = cf_scaled("unit", weight = function(salary) -0.05 * salary)),
+  # disability annuity that builds up over the first six months
+  annuity = cf_state_rate(
+    disabled = cf_scaled("phase_in", weight = function(salary) 0.55 * salary)
+  ),
+  # lump sum at a transition
+  death = cf_transition_lump(
+    "active -> dead" = cf_scaled("unit", weight = function(salary) 2 * salary),
+    "disabled -> dead" = cf_scaled("unit", weight = function(salary) 2 * salary)
+  ),
+  # one payment at a fixed time per individual, if in the state just before
+  pension_bonus = cf_scheduled_event(
+    when = function(age) pmax(60 - age, 0),
+    active = function(salary) 0.1 * salary
+  ),
+  # one payment when the duration in a state reaches a target
+  rehab = cf_duration_event(at = list(disabled = 1), disabled = 25000),
+  cores = list(unit = 1, phase_in = function(d) pmin(2 * d, 1))
+)
+cf
+```
+
+`cf_scaled()` shares one payment *core* between components that differ only by
+a weight. The core is integrated once per step; each component keeps its own
+name for reporting.
+
+## Views
+
+Use `outputs` to request exactly the results you need. A list containing only
+cashflow views skips probability recording. Include `occupancy = prob_state()`
+in the same list to also record state probabilities.
+
+```{r}
+res <- solve_model(
+  model,
+  "active",
+  horizon = 30,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(
+    yearly = view_raw(),
+    benefits = view_group(c("annuity", "death", "pension_bonus", "rehab")),
+    by_state = view_by_state(cumulate = TRUE),
+    by_kind = view_by_kind(cumulate = TRUE),
+    pv = view_total(weight = function(t) exp(-0.02 * t), cumulate = TRUE)
+  )
+)
+round(res$outputs$yearly$annuity[1:5, ])
+sapply(res$outputs$by_kind, round)
+round(res$outputs$pv)
+```
+
+Identities that always hold:
+
+```{r}
+all.equal(Reduce(`+`, res$outputs$by_state), Reduce(`+`, res$outputs$by_kind))
+```
+
+## Adding components with a formula
+
+A formula in `outputs` is the sum of the components it adds. A later formula
+can name an earlier one, and a formula held in a variable, such as `insured`
+below, can be used without being returned. Give a formula to `view_pv()` or
+`view_group()` to discount or cumulate the sum.
+
+```{r}
+insured <- ~ annuity + death + rehab
+sums <- solve_model(
+  model,
+  "active",
+  horizon = 30,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(
+    benefits = ~ insured + pension_bonus,
+    net = ~ benefits + premium,
+    pv_benefits = view_pv(0.02, members = ~benefits),
+    pv_net = view_pv(0.02, members = ~net)
+  )
+)
+round(cbind(benefits = sums$outputs$pv_benefits, net = sums$outputs$pv_net))
+```
+
+A formula combines components linearly with `+`, `-`, parentheses, and numeric
+scalar `*` or `/` (here the premium payment itself is negative, so `~ benefits + premium`
+adds it directly, and `~ benefits - 0.5 * insured` scales and subtracts).
+
+## A table of sums
+
+`view_table()` returns several sums as one data frame, a column for each. A
+column can name the ones before it, and `keep` leaves out those that are only
+steps on the way. A streamed table has a row per individual and recording
+interval; with `cumulate = TRUE` a row per individual.
+
+```{r}
+tables <- solve_model(
+  model,
+  "active",
+  horizon = 30,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(
+    yearly = view_table(
+      insured = ~ annuity + death + rehab,
+      benefits = ~ insured + pension_bonus,
+      net = ~ benefits + premium,
+      keep = c("benefits", "net")
+    ),
+    pv = view_table(
+      benefits = ~ annuity + death + rehab + pension_bonus,
+      net = ~ benefits + premium,
+      weight = sm_discount(0.02),
+      cumulate = TRUE
+    )
+  )
+)
+head(tables$outputs$yearly)
+tables$outputs$pv
+```
+
+The other views return a data frame with `as_df = TRUE`. `cumulate` decides
+the rows in the same way.
+
+```{r}
+framed <- solve_model(
+  model,
+  "active",
+  horizon = 30,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(
+    net = view_group(~ annuity + death + premium, as_df = TRUE),
+    parts = view_raw(cumulate = TRUE, as_df = TRUE)
+  )
+)
+head(framed$outputs$net)
+framed$outputs$parts
+```
+
+## Several valuations in one solve
+
+Each view weights and sums the same components in its own way, inside the
+solver and step by step. Present values on several discount bases, or a
+discounted and an undiscounted stream, therefore cost one solve.
+`sm_discount()` builds the discount factor for a view's `weight`. It
+accepts an annual effective rate, a force of interest (`force =`) or a
+spot-rate curve with one rate per maturity.
+
+```{r}
+curve <- sm_discount(c(0.010, 0.015, 0.020, 0.024, 0.027, 0.030)) # 1 to 6 years, flat after
+val <- solve_model(
+  model,
+  "active",
+  horizon = 30,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(
+    yearly = view_raw(),
+    pv_flat = view_pv(0.02),
+    pv_curve = view_total(weight = curve, cumulate = TRUE),
+    pv_by_cmp = view_raw(weight = curve, cumulate = TRUE)
+  )
+)
+round(cbind(flat = val$outputs$pv_flat, curve = val$outputs$pv_curve))
+```
+
+```{r check-valuation-identities, include = FALSE}
+stopifnot(
+  "Grouping by state and grouping by kind give the same total" =
+    isTRUE(all.equal(
+      Reduce(`+`, res$outputs$by_state),
+      Reduce(`+`, res$outputs$by_kind),
+      tolerance = 1e-12
+    )),
+  "The curve-discounted total agrees with the sum of its components" =
+    isTRUE(all.equal(Reduce(`+`, val$outputs$pv_by_cmp), val$outputs$pv_curve, tolerance = 1e-12))
+)
+```
+
+The discount functions have their numbers written into their code, so the
+solver can compile them like any other function of literals. If the curve
+exceeds the compiled table's instruction limit, the solver evaluates it in R
+on the time grid once per solve. `sm_report()` shows which path ran.
+
+A weight can read data columns as well as `t`, and can be given as the
+rates are: a table from `sm_table()`, `sm_product()` of parts, a fitted
+model through `sm_predict()` or `sm_glm()`, `sm_r()` or `sm_cpp()`. It cannot
+depend on `d`.
+
+```{r}
+loading <- expand.grid(t = c(0, 10, 30), age = c(30, 45, 55))
+loading$value <- exp(-0.02 * loading$t) * (1 + 0.001 * (loading$age - 30))
+loaded <- solve_model(
+  model,
+  "active",
+  horizon = 30,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(
+    pv = view_total(
+      weight = sm_table(loading, t = "t", by = "age"),
+      cumulate = TRUE
+    )
+  )
+)
+round(loaded$outputs$pv)
+```
+
+## Getting results out
+
+`summary()` gives portfolio totals: the expected number in each state, when
+probabilities were recorded, and each component's total over the horizon.
+`weights` multiplies each individual, for example by the number of policies
+a model point represents.
+
+```{r}
+summary(val, weights = c(150, 90, 40))
+```
+
+`as.data.frame()` turns a result into one long table.
+`what = "cashflows"` selects the cashflows, `view =` selects views, and
+`portfolio = TRUE` (implied by `weights`) sums over individuals. Streamed
+rows follow the recording grid. Cumulated rows run from `from` to `to` over
+the individual's horizon, or the longest horizon for portfolio totals.
+
+```{r}
+tab <- as.data.frame(val, what = "cashflows", view = "yearly", weights = c(150, 90, 40))
+head(tab)
+round(xtabs(value ~ to + component, data = tab))[1:5, ] # interval x component
+as.data.frame(val, what = "cashflows", view = "pv_by_cmp") # per individual
+```
+
+Pass `from`, `to`, and `id` directly to `as.data.frame()` (or to `view_table()`
+and other `view_*(as_df = TRUE)` outputs) to extract a reporting window in C++
+without building the full table. `from` and `to` are interval boundaries, so
+years one to three include the intervals `[1, 2]` and `[2, 3]`.
+With `as.data.frame()`, use `component` to select the named cashflow series
+within that window.
+
+```{r select-intervals}
+cashflow_window <- as.data.frame(
+  tables,
+  what = "cashflows",
+  view = "yearly",
+  component = "net",
+  id = 2,
+  from = 1,
+  to = 3
+)
+cashflow_window
+```
+
+```{r check-reporting-window, include = FALSE}
+stopifnot(
+  "The view returns the requested component in both intervals" =
+    identical(names(cashflow_window), c("view", "component", "from", "to", "id", "value")) &&
+    identical(unique(cashflow_window$id), 2L) &&
+    identical(unique(cashflow_window$component), "net") &&
+    identical(unique(as.numeric(cashflow_window$from)), c(1, 2)) &&
+    identical(unique(as.numeric(cashflow_window$to)), c(2, 3)) &&
+    all(is.finite(cashflow_window$value))
+)
+```
+
+## Event timing rules
+
+* A scheduled time within rounding distance of a grid point counts as that
+  point; any other time pays in the step that contains it. Nothing is paid
+  for negative times or for times from the horizon onwards.
+* Events see the state occupied at the start of the step, and payments are
+  evaluated at the step's left end point.
+* Duration events pay once, when the duration in the state reaches the
+  target; initial point masses use their exact starting durations.
+
+```{r}
+one <- state_space("a", character(0))
+ev <- cashflows(one, ev = cf_scheduled_event(when = function(tau) tau, a = 1))
+r <- solve_model(
+  build_model(one),
+  "a",
+  2,
+  12,
+  data = data.frame(tau = c(-1, 0.5, 1.999, 2, 3)),
+  cashflows = ev,
+  views = list(t = view_total(cumulate = TRUE))
+)
+r$cashflows$t
+```

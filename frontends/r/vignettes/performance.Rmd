@@ -1,0 +1,369 @@
+---
+title: "Performance guide"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Performance guide}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+```{r}
+library(smflow)
+sm_threads_available()
+```
+
+Start with `device = "auto"`. For a few people or a short horizon, CPU SIMD
+can finish before a GPU launch pays off. For a large heterogeneous portfolio
+with many active duration cells, measure the OpenCL GPU with your actual
+output requests. If inputs repeat and you only need totals, test exact
+aggregation on CPU as well. The same device choices also apply to
+`sm_glm()`, with independent selection for fitting and projection.
+
+The CPU uses available OpenMP threads unless limited with `threads` or
+`options(smflow.threads = )`. Native code runs in the parallel regions.
+Requesting fewer recording times or duration rows reduces output size.
+
+## 1. Let the argument names work for you
+
+A function is evaluated on the smallest grid its arguments need. A plain R
+function of `t`, `d` and `age` written in base R arithmetic is split by the
+inputs its parts read. Supported expressions compile in process on CPU
+and OpenCL without a runtime C++ toolchain. Other expressions can still
+be evaluated in R on their required grid. Use `sm_report()` to see which
+path each function took.
+
+```{r}
+ss <- state_space(c("a", "b", "c"), c("a -> b", "b -> c"))
+portfolio <- data.frame(age = seq(30, 60, length.out = if (compile) 3000 else 300))
+timed <- function(mu_bc) {
+  m <- build_model(
+    ss,
+    transitions = list(
+      "a -> b" = function(t, age) 0.001 * exp(0.06 * (age + t - 30)),
+      "b -> c" = mu_bc
+    )
+  )
+  system.time(solve_model(m, "a", 20, 12, data = portfolio, record_interval = 1))[["elapsed"]]
+}
+c(
+  `t, age only` = timed(function(t, age) 0.01 * exp(0.05 * (age + t - 30))),
+  `d only` = timed(function(d) 0.2 + 0.5 * exp(-d)),
+  `t, d, age` = timed(function(t, d, age) 0.01 * exp(0.05 * (age + t - 30)) * (1 + exp(-d))),
+  `separable` = timed(sm_product(function(t, age) 0.01 * exp(0.05 * (age + t - 30)), function(d) {
+    1 + exp(-d)
+  }))
+)
+```
+
+## 2. Separable forms
+
+`sm_product()`, `sm_sum()` and `sm_loglinear()` turn a function of time,
+duration and covariates into factors that are tabulated once.
+
+## 3. States without duration effects are cheap
+
+A state whose exit intensities and payments do not depend on `d` (a Markov
+state, or an absorbing state such as "dead") is tracked as a single total mass
+instead of a duration distribution. This is exact and happens automatically,
+unless you ask for the full density output.
+
+A state that nothing can move into (typically the state everyone starts in)
+never holds a duration density at all: its intensities and payments are only
+evaluated along the initial point masses.
+
+## 4. C++ for the rest
+
+For non-separable functions of `d` and covariates that exceed what the R
+tracer supports, use `sm_cpp()` or your own package via `sm_native()`
+(see `vignette("compiled-code", package = "smflow")`). Write the value at one point `(t, d)`
+with the type `real` for everything that depends on `t` or `d`; the solver
+then evaluates several durations at a time with SIMD instructions. Use
+`sm_affine()` and `sm_dot()` for dense layers and sums of products.
+
+A compiled function is evaluated as a whole at every point `(t, d)`, so what
+depends on `d` alone, or on `t` and covariates alone, should not be part of
+it. Code that is a single expression is split for you, at its top-level `+`,
+`-` and `*`: the first line below becomes the two parts of the second, each
+tabulated once on its own small grid.
+
+```{r, eval = FALSE}
+one_piece <- sm_cpp("0.0002 * exp(0.08 * (age + t - 20)) * (1 + 0.5 * exp(-d))", data = "age")
+two_pieces <- sm_product(
+  sm_cpp("0.0002 * exp(0.08 * (age + t - 20))", data = "age"),
+  sm_cpp("1 + 0.5 * exp(-d)")
+)
+```
+
+Code with statements (local variables, loops) is compiled as it is. If such a
+function is a product or a sum of a part that depends on `t` and covariates
+and a part that depends on `d` alone, write the parts as separate `sm_cpp()`
+functions inside `sm_product()` or `sm_sum()` yourself.
+
+## See where the time goes
+
+```{r}
+m <- build_model(
+  ss,
+  transitions = list(
+    "a -> b" = function(t, age) 0.002 * exp(0.06 * (age + t - 30)),
+    "b -> c" = function(t, d, age) {
+      (0.2 + 0.5 * exp(-d)) * (1 + 0.01 * signif(age + t - 30, 2))
+    }
+  )
+)
+op <- options(smflow.timing = TRUE, smflow.report = TRUE)
+res <- solve_model(m, "a", 10, 12, data = portfolio, record_interval = 1)
+options(op)
+round(attr(res, "timing"), 3)
+sm_report(res)$table[c("leaf", "tier", "axes")]
+```
+
+`signif()` is evaluated in R in this example. The report shows its tier and axes.
+The first solve of a session that takes such a slow path prints a hint that
+names the function and says what to write instead;
+`options(smflow.hints = FALSE)` switches hints off.
+
+`tabulate` is the time spent evaluating your R functions before the solve.
+`solve` is the solver, including the R functions evaluated at every step, as
+`"b -> c"` here. `sm_report()` gives each function's share of the time. A
+large share points at a function that could lose an argument, be split with
+`sm_product()`, or move to `sm_cpp()`.
+
+## 5. Duration limits
+
+See `vignette("long-horizons", package = "smflow")`.
+
+## 6. A kernel compiled for your model
+
+Common model structures use built-in fused kernels. With a C++ toolchain,
+eligible custom structures can compile and cache a specialized solver for
+their states, transitions, cashflows, and views. Values, data, horizon, and
+portfolio size can change while the structure stays the same. Time the
+first solve separately when kernel preparation matters. The generic solver
+is available with `options(smflow.kernel = "generic")`.
+
+## 7. Devices: CPU and optional GPU
+
+`sm_devices()` lists the host CPU, the SIMD instruction set available to the
+compiled CPU backend, the thread count, and any OpenCL GPU detected at run
+time. GPU support loads the system OpenCL driver dynamically and requires no
+GPU SDK at installation.
+
+```{r}
+sm_devices()
+```
+
+By default `solve_model(..., device = "auto")` chooses between the multi-core
+CPU solver and any strict IEEE-754 float64 GPU based on measured timings cached
+per machine (timings and launch-mode names only, never solve results). If no
+float64 GPU is available or GPU execution fails, it falls back cleanly to the
+CPU. Pass `device = "cpu"` or `options(smflow.device = "cpu")` to stay on the
+CPU. Pass `device = "gpu"` to request a GPU. Set
+`options(smflow.gpu_fallback = FALSE)` to require it. To choose a particular
+GPU, set `options(smflow.gpu_device = n)` to a GPU index from `sm_devices()`.
+
+Check the result's `device` attribute or inspect it with `sm_report()` after
+recording a report. On a machine with a usable GPU, the included GPU script
+runs both paths and compares their results:
+
+```{r compare-devices, eval = compile}
+devices <- sm_devices()
+if (any(devices$type == "gpu" & devices$usable & devices$fp64_ok)) {
+  source(system.file("examples", "gpu.R", package = "smflow"), local = TRUE)
+}
+```
+
+The [live benchmark notebook](https://github.com/byrasmus/smflow/blob/main/docs/benchmark.qmd)
+runs fitting and projection timings on your hardware.
+
+## 8. Optimal patterns cookbook
+
+Every pattern below stays in tier `A` on the compiled kernel — plain R
+functions without writing C++. When built with a compiler (`compile = TRUE`),
+the chunk verifies `sm_report(res)$optimal` on every solve.
+
+```{r}
+ss_cb <- state_space(
+  c("healthy", "disabled", "dead"),
+  c("healthy -> disabled", "healthy -> dead", "disabled -> healthy", "disabled -> dead")
+)
+df_cb <- data.frame(age = c(35, 45, 55, 65), salary = c(4e5, 5e5, 6e5, 4.5e5))
+q_tab <- 0.0005 * exp(0.08 * (0:100))
+
+# 1. Age-time mortality + table lookup (sm_lookup) + log-linear duration hazard
+#    + shared derived field + waiting period + piecewise rate + scaled payment + discounting
+m_cb <- build_model(
+  ss_cb,
+  transitions = list(
+    "healthy -> disabled" = function(attained_age) 0.0004 * exp(0.06 * (attained_age - 20)),
+    "healthy -> dead" = function(t, age, q) sm_lookup(q, age + t - 20),
+    "disabled -> healthy" = function(d) 0.8 * exp(-0.7 * d) + 0.05,
+    "disabled -> dead" = function(attained_age, d) {
+      0.0002 * exp(0.08 * (attained_age - 20)) * (1 + 0.5 * exp(-d))
+    }
+  ),
+  derived = list(attained_age = function(t, age) age + t)
+)
+cf_cb <- cashflows(
+  ss_cb,
+  premium = cf_state_rate(healthy = cf_scaled("unit", weight = function(salary) -0.05 * salary)),
+  annuity = cf_state_rate(disabled = function(d, salary) ifelse(d >= 0.25, 0.6 * salary, 0)),
+  step_rate = cf_state_rate(disabled = function(d) ifelse(d < 1, 5000, ifelse(d < 3, 8000, 10000))),
+  cores = list(unit = 1)
+)
+op_cb <- options(smflow.report = TRUE)
+res_cb <- solve_model(
+  m_cb,
+  "healthy",
+  horizon = 5,
+  steps_per_unit = 12,
+  data = df_cb,
+  params = list(q = q_tab),
+  record_interval = 1,
+  cashflows = cf_cb,
+  views = list(pv = view_pv(0.02)),
+  device = "cpu"
+)
+rep_cb <- sm_report(res_cb)
+if (compile) {
+  stopifnot(isTRUE(rep_cb$optimal))
+}
+
+# 2. Small neural network written in plain R (traced and compiled to tier A)
+nn_haz <- function(t, d, age, w1, b1, w2, b2) {
+  h1 <- tanh(w1[1] * t + w1[2] * d + w1[3] * (age - 45) / 20 + b1[1])
+  h2 <- tanh(w1[4] * t + w1[5] * d + w1[6] * (age - 45) / 20 + b1[2])
+  exp(b2 + w2[1] * h1 + w2[2] * h2)
+}
+m_nn <- build_model(
+  ss_cb,
+  transitions = list(
+    "healthy -> disabled" = function(t, age) 0.01 + 0.0003 * (age + t),
+    "healthy -> dead" = 0.005,
+    "disabled -> healthy" = function(d) 0.3 * exp(-0.5 * d),
+    "disabled -> dead" = nn_haz
+  )
+)
+res_nn <- solve_model(
+  m_nn,
+  "healthy",
+  horizon = 3,
+  steps_per_unit = 6,
+  data = df_cb,
+  params = list(
+    w1 = c(0.1, -0.3, 0.2, -0.1, 0.2, -0.2),
+    b1 = c(-0.1, 0.1),
+    w2 = c(0.3, -0.2),
+    b2 = -3
+  ),
+  device = "cpu"
+)
+rep_nn <- sm_report(res_nn)
+options(op_cb)
+if (compile) {
+  stopifnot(isTRUE(rep_nn$optimal))
+}
+c(cookbook_optimal = rep_cb$optimal, nn_optimal = rep_nn$optimal)
+```
+
+## 9. Portfolio aggregation and prepared solves
+
+When only portfolio totals are needed on a portfolio with repeated covariate
+classes (for example discrete ages or model points), pass `aggregate = TRUE`
+(and optional non-negative `weights =`) to `solve_model()`. The solver
+collapses identical individuals into weighted super-individuals before solving,
+exploiting exact linearity in the initial distribution:
+
+```{r}
+m_agg <- build_model(
+  ss,
+  transitions = list(
+    "a -> b" = function(t, age) 0.002 * exp(0.06 * (age + t - 30)),
+    "b -> c" = function(d) 0.2 + 0.5 * exp(-d)
+  )
+)
+df_rep <- data.frame(age = rep(c(35, 45, 55, 65), each = 25))
+w_rep <- seq(1, 2, length.out = nrow(df_rep))
+r_full <- solve_model(m_agg, "a", 5, 12, data = df_rep, record_interval = 1)
+r_agg <- solve_model(
+  m_agg,
+  "a",
+  5,
+  12,
+  data = df_rep,
+  record_interval = 1,
+  aggregate = TRUE,
+  weights = w_rep
+)
+max(abs(summary(r_agg)$occupancy - summary(r_full, weights = w_rep)$occupancy))
+```
+
+When solving the same model structure many times (calibration, optimisation,
+stress testing), call `sm_prepare()` once and pass the `sm_prepared` handle to
+`solve_model()` with fresh `data` and `params`. The handle holds only structure
+(never numeric values from prior calls):
+
+```{r}
+m_cal <- build_model(
+  ss,
+  transitions = list(
+    "a -> b" = function(t, age, scale) scale * 0.002 * exp(0.06 * (age + t - 30)),
+    "b -> c" = function(d) 0.2 + 0.5 * exp(-d)
+  )
+)
+prep <- sm_prepare(m_cal, "a", 5, 12, data = df_cb, params = list(scale = 1.0), record_interval = 1)
+r_base <- solve_model(prep, data = df_cb, params = list(scale = 1.0))
+r_up <- solve_model(prep, data = df_cb, params = list(scale = 1.5))
+c(base_a = r_base$probability[6, 1, "a"], stressed_a = r_up$probability[6, 1, "a"])
+```
+
+## Honest measurements
+
+Speed must not come from reusing results. Within one call, identical
+computations are done once (a function of `d` alone is tabulated once; a
+compiled function used by several intensities is evaluated once per cell).
+No number is kept between calls: a later solve of a model with the same
+structure reuses its plan and compiled code, never values. You can switch
+even the within-call reuse off; the numbers are identical:
+
+```{r}
+m <- build_model(
+  ss,
+  transitions = list(
+    "a -> b" = function(t, age) 0.002 * exp(0.06 * (age + t - 30)),
+    "b -> c" = function(d) 0.2 + 0.5 * exp(-d)
+  )
+)
+a <- solve_model(m, "a", 10, 12, data = portfolio, record_interval = 1)
+op <- options(smflow.reuse = FALSE)
+b <- solve_model(m, "a", 10, 12, data = portfolio, record_interval = 1)
+options(op)
+identical(dim(a$probability), dim(b$probability))
+max(abs(a$probability - b$probability))
+```
+
+```{r check-performance-examples, include = FALSE}
+stopifnot(
+  "Aggregation and separate weighted solves give the same portfolio occupancy" =
+    isTRUE(all.equal(
+      summary(r_agg)$occupancy,
+      summary(r_full, weights = w_rep)$occupancy,
+      tolerance = 1e-12
+    )),
+  "Increasing the rate of exit from the starting state reduces its occupancy" =
+    r_up$probability[6, 1, "a"] < r_base$probability[6, 1, "a"],
+  "Within-call reuse preserves the full probability array" =
+    isTRUE(all.equal(a$probability, b$probability, tolerance = 1e-12))
+)
+```

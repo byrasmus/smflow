@@ -1,0 +1,23 @@
+add_executable(smflow_survival survival.cpp)
+target_link_libraries(smflow_survival PRIVATE smflow::numerics)
+add_executable(smflow_portfolio portfolio.cpp)
+target_link_libraries(smflow_portfolio PRIVATE smflow::runtime)
+
+if(smflow_build_tests)
+  add_test(NAME survival COMMAND smflow_survival)
+  add_test(NAME portfolio COMMAND smflow_portfolio)
+endif()
+
+if(TARGET smflow_c)
+  add_executable(smflow_portfolio_c portfolio.c)
+  target_compile_features(smflow_portfolio_c PRIVATE c_std_99)
+  target_link_libraries(smflow_portfolio_c PRIVATE smflow_c)
+  set_target_properties(smflow_portfolio_c PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${PROJECT_BINARY_DIR}")
+  if(UNIX)
+    target_link_libraries(smflow_portfolio_c PRIVATE m)
+  endif()
+  if(smflow_build_tests)
+    add_test(NAME portfolio_c COMMAND smflow_portfolio_c)
+  endif()
+endif()

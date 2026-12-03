@@ -1,0 +1,1313 @@
+// Standalone C++17 verification and benchmark for smflow's optional GPU engine.
+//
+// Builds without any GPU SDK or R runtime:
+//   cmake -S . -B build-gpu -DSMFLOW_BUILD_GPU_EXAMPLES=ON
+//   cmake --build build-gpu && ctest --test-dir build-gpu
+//
+// Verifies strict IEEE-754 FP64 equivalence (< 1e-12 relative error) against
+// smflow::Solver across three distinct models (point-only annuity, cyclic
+// scalar Markov, and duration-dependent semi-Markov with tail limit and
+// cashflows) in GPU 1D (coalesced SoA), GPU 2D Cooperative, VRAM-chunked,
+// and transparent CPU-fallback modes, plus cross-vendor auto-planner tests.
+
+#include <smflow/gpu.h>
+#include <smflow/gpu/glm_opencl.h>
+#include <smflow/solver.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <future>
+#include <iostream>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace {
+
+double max_rel_diff(const std::vector<double>& a, const std::vector<double>& b) {
+  if (a.size() != b.size())
+    return 1.0;
+  double worst = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (!std::isfinite(a[i]) || !std::isfinite(b[i])) {
+      return std::numeric_limits<double>::infinity();
+    }
+    const double diff = std::fabs(a[i] - b[i]);
+    const double scale = std::max(1.0, std::max(std::fabs(a[i]), std::fabs(b[i])));
+    worst = std::max(worst, diff / scale);
+  }
+  return worst;
+}
+
+double max_scale_diff(const std::vector<double>& a, const std::vector<double>& b) {
+  if (a.size() != b.size())
+    return 1.0;
+  double scale = 1.0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    if (!std::isfinite(a[i]) || !std::isfinite(b[i])) {
+      return std::numeric_limits<double>::infinity();
+    }
+    scale = std::max(scale, std::max(std::fabs(a[i]), std::fabs(b[i])));
+  }
+  double worst = 0.0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    worst = std::max(worst, std::fabs(a[i] - b[i]) / scale);
+  }
+  return worst;
+}
+
+double compare_solvers(const smflow::Solver& ref, const smflow::Solver& got) {
+  double worst = 0.0;
+  for (int type = 0; type < 5; ++type) {
+    if (ref.rec_mask & (1 << type))
+      worst = std::max(worst, max_rel_diff(ref.rec[type], got.rec[type]));
+  }
+  worst = std::max(worst, max_rel_diff(ref.stream_rec, got.stream_rec));
+  worst = std::max(worst, max_rel_diff(ref.terminal, got.terminal));
+  return worst;
+}
+
+double compare_solvers_scale(const smflow::Solver& ref, const smflow::Solver& got) {
+  double worst = 0.0;
+  for (int type = 0; type < 5; ++type) {
+    if (ref.rec_mask & (1 << type))
+      worst = std::max(worst, max_scale_diff(ref.rec[type], got.rec[type]));
+  }
+  worst = std::max(worst, max_scale_diff(ref.stream_rec, got.stream_rec));
+  worst = std::max(worst, max_scale_diff(ref.terminal, got.terminal));
+  return worst;
+}
+
+smflow::FactorSpec table_factor(const std::vector<double>& v, long sb, long sn, long sk) {
+  smflow::FactorSpec f;
+  f.v = v.data();
+  f.len = v.size();
+  f.sb = sb;
+  f.sn = sn;
+  f.sk = sk;
+  return f;
+}
+
+smflow::ExprSpec single_table(const std::vector<double>& v, long sb, long sn, long sk) {
+  smflow::ExprSpec e;
+  e.terms.push_back({table_factor(v, sb, sn, sk)});
+  return e;
+}
+
+void assert_true(bool cond, const char* msg) {
+  if (!cond) {
+    std::fprintf(stderr, "FAIL: %s\n", msg);
+    std::exit(1);
+  }
+}
+
+void check_packed_table_layout() {
+  const std::vector<double> shared_rate{0.1, 0.2, 0.3};
+  const std::vector<double> other_rate{0.4};
+  const double initial[] = {1.0, 0.0, 0.0};
+  smflow::ModelSpec spec;
+  spec.B = 1;
+  spec.S = 3;
+  spec.Wt = 1;
+  spec.Kr = 1;
+  spec.N = 3;
+  spec.h = 1.0;
+  spec.whole = true;
+  spec.point_init = initial;
+  spec.point_init_len = 3;
+  spec.states.resize(3);
+  spec.states[0].has_point = true;
+  spec.states[0].exits.push_back(
+      {1, single_table(shared_rate, 0, 0, 0), single_table(shared_rate, 0, 1, 0)});
+  spec.states[1].incoming = true;
+  spec.states[1].exits.push_back({2, single_table(other_rate, 0, 0, 0), {}});
+  spec.states[2].incoming = true;
+  const smflow::Solver solver(spec);
+  const auto shape = smflow::gpu::inspect_workload(solver);
+  const auto kernel = smflow::gpu::generate_opencl_kernel(solver, smflow::gpu::LaunchMode::Gpu1D);
+  const auto& packed = kernel.packed;
+  assert_true(shape.gpu_eligible && shape.table_bytes == 4 * sizeof(double),
+              "planner counts the largest extent of a shared table just once");
+  assert_true(packed.tables == std::vector<double>({0.1, 0.2, 0.3, 0.4}) &&
+                  packed.table_offset.at(shared_rate.data()) == 0 &&
+                  packed.table_offset.at(other_rate.data()) == 3,
+              "OpenCL tables preserve first-use order when a later use grows a shared table");
+}
+
+void parameter_hazard(double, const double*, int size, const double*, const double* par,
+                      double* out) {
+  std::fill_n(out, size, par[0] < 0.0 ? par[1] : par[0]);
+}
+
+void check_parameter_specific_ir() {
+  const double shared[] = {0.1};
+  const double override[] = {-1.0, 0.3};
+  const double other_shared[] = {0.4};
+  const double initial[] = {1.0, 0.0};
+  const double zero = 0.0;
+  smflow::gpu::IrRegistry registry;
+  for (const double* params : {static_cast<const double*>(nullptr), override}) {
+    const bool specific = params != nullptr;
+    smflow::gpu::GpuIrBinding binding;
+    binding.out =
+        binding.graph.add("leaf", {}, smflow::ir::missing_value(), specific ? "p[2]" : "p[1]");
+    binding.par_off.emplace("p", 0);
+    registry.register_fn(&parameter_hazard, std::move(binding), params);
+  }
+
+  const auto row = [&](const double* params, std::size_t extent) {
+    smflow::FactorSpec factor;
+    factor.fn = &parameter_hazard;
+    factor.t = {&zero, 1, 0, 0, 0};
+    factor.d = factor.t;
+    factor.x = &zero;
+    factor.x_len = 1;
+    factor.par = params;
+    factor.par_len = extent;
+    return factor;
+  };
+  smflow::ExprSpec rate;
+  rate.terms = {{row(shared, 1)}, {row(override, 2)}, {row(other_shared, 1)}};
+  smflow::ModelSpec spec;
+  spec.B = 1;
+  spec.S = 2;
+  spec.Wt = 1;
+  spec.Kr = 1;
+  spec.N = 2;
+  spec.h = 1.0;
+  spec.whole = true;
+  spec.point_init = initial;
+  spec.point_init_len = 2;
+  spec.states.resize(2);
+  spec.states[0].has_point = true;
+  spec.states[0].exits.push_back({1, {}, rate});
+  spec.states[1].incoming = true;
+  const smflow::Solver solver(spec);
+
+  const auto shape = smflow::gpu::inspect_workload(solver, &registry);
+  const auto kernel = smflow::gpu::generate_opencl_kernel(solver, false, &registry);
+  const auto& packed = kernel.packed;
+  assert_true(shape.gpu_eligible && shape.ir_ops == 2 && packed.fn_id.size() == 2 &&
+                  packed.fn_id.at({&parameter_hazard, nullptr}) == 0 &&
+                  packed.fn_id.at({&parameter_hazard, override}) == 1 &&
+                  packed.tables == std::vector<double>({0.0, 0.1, -1.0, 0.3, 0.4}) &&
+                  kernel.source.find(" = par[1];") != std::string::npos,
+              "OpenCL shares repeated IR and preserves a parameter-specific binding and extent");
+}
+
+void check_unavailable_device(smflow::gpu::Runner& runner) {
+  using smflow::gpu::DevicePreference;
+  using smflow::gpu::LaunchMode;
+  smflow::ModelSpec spec;
+  spec.B = 1;
+  spec.S = 1;
+  spec.Kr = 1;
+  spec.Wt = 1;
+  spec.N = 1;
+  spec.h = 1.0;
+  spec.whole = true;
+  spec.rec_mask = 1;
+  spec.states.resize(1);
+  spec.states.front().has_point = true;
+  const double initial_mass = 1.0;
+  spec.point_init = &initial_mass;
+  spec.point_init_len = 1;
+
+  smflow::gpu::SolveOptions options;
+  options.preference = DevicePreference::Gpu;
+  options.device_index = std::numeric_limits<int>::max();
+  options.cpu_threads = 1;
+  options.allow_cpu_fallback = false;
+  smflow::Solver strict(spec);
+  bool rejected = false;
+  try {
+    runner.solve(strict, options);
+  } catch (const smflow::error& error) {
+    rejected = std::string(error.what()).find("GPU") != std::string::npos;
+  }
+  assert_true(rejected, "an unavailable GPU raises an error when CPU fallback is disabled");
+
+  options.allow_cpu_fallback = true;
+  smflow::Solver permissive(spec);
+  const auto report = runner.solve(permissive, options);
+  assert_true(report.executed_mode == LaunchMode::Cpu && report.fell_back_to_cpu &&
+                  !report.fallback_reason.empty() &&
+                  smflow::recorded(permissive, 0) == std::vector<double>({1.0, 1.0}),
+              "an unavailable GPU falls back with a reason and correct occupancy");
+}
+
+void run_planner_unit_tests() {
+  using namespace smflow::gpu;
+  HostInfo host;
+  host.cpu_threads = 16;
+  host.simd_doubles = 4;
+  host.est_cpu_fp64_gflops = 180.0;
+
+  WorkloadShape big_semi;
+  big_semi.B = 50000;
+  big_semi.S = 3;
+  big_semi.n_dens_states = 1;
+  big_semi.Kr = 120;
+  big_semi.Wt = 121;
+  big_semi.N = 240;
+  big_semi.rec_every = 12;
+  big_semi.rec_mask = 1;
+  big_semi.n_exits = 3;
+  big_semi.n_tasks = 2;
+  big_semi.has_tail = true;
+  big_semi.table_bytes = 2ULL << 20;
+  big_semi.per_ind_output_bytes = 21 * 3 * sizeof(double);
+
+  // 1. NVIDIA H100 (datacenter FP64, warp 32, 80 GB) -> GPU 1D on large B
+  DeviceInfo h100;
+  h100.index = 0;
+  h100.name = "NVIDIA H100 80GB HBM3";
+  h100.vendor = Vendor::Nvidia;
+  h100.device_type = cl::kDeviceTypeGpu;
+  h100.compute_units = 132;
+  h100.max_clock_mhz = 1830;
+  h100.max_work_group_size = 1024;
+  h100.local_mem_bytes = 49152;
+  h100.global_mem_bytes = 80ULL << 30;
+  h100.max_mem_alloc_bytes = 20ULL << 30;
+  h100.available = true;
+  h100.compiler_available = true;
+  h100.subgroup_width = 32;
+  h100.fp64_tier = Fp64Tier::Datacenter;
+  h100.est_fp64_gflops = 30000.0;
+
+  PlanCache empty_cache;
+  ExecutionPlan p_h100 =
+      choose_plan(host, &h100, big_semi, DevicePreference::Auto, false, false, 0, &empty_cache);
+  assert_true(p_h100.mode == LaunchMode::Gpu1D, "H100 large B picks Gpu1D");
+  assert_true(p_h100.local_size % 32 == 0, "H100 local_size aligned to warp 32");
+  assert_true(p_h100.chunk_B == big_semi.B, "H100 80GB fits 50k in one chunk");
+
+  // 2. Small B + large Kr on H100 -> picks GPU 2D Cooperative to saturate SMs
+  WorkloadShape small_b_deep = big_semi;
+  small_b_deep.B = 512;
+  small_b_deep.Kr = 240;
+  small_b_deep.Wt = 241;
+  small_b_deep.N = 480;
+  ExecutionPlan p_h100_2d =
+      choose_plan(host, &h100, small_b_deep, DevicePreference::Auto, false, false, 0, &empty_cache);
+  assert_true(p_h100_2d.mode == LaunchMode::Gpu2DCoop, "H100 small B + deep Kr picks Gpu2DCoop");
+
+  // 3. AMD Instinct MI300X (wave64, 304 CUs, 192 GB) -> aligned to wavefront 64
+  DeviceInfo mi300 = h100;
+  mi300.name = "AMD Instinct MI300X";
+  mi300.vendor = Vendor::Amd;
+  mi300.compute_units = 304;
+  mi300.subgroup_width = 64;
+  mi300.global_mem_bytes = 192ULL << 30;
+  mi300.max_mem_alloc_bytes = 64ULL << 30;
+  mi300.est_fp64_gflops = 60000.0;
+  ExecutionPlan p_mi300 =
+      choose_plan(host, &mi300, big_semi, DevicePreference::Auto, false, false, 0, &empty_cache);
+  assert_true(p_mi300.mode == LaunchMode::Gpu1D, "MI300X large B picks Gpu1D");
+  assert_true(p_mi300.local_size % 64 == 0, "MI300X local_size aligned to wave64");
+
+  // 4. Intel Data Center GPU Max 1550 (EU SIMD16) -> aligned to 16
+  DeviceInfo intel_max = h100;
+  intel_max.name = "Intel Data Center GPU Max 1550";
+  intel_max.vendor = Vendor::Intel;
+  intel_max.compute_units = 128;
+  intel_max.subgroup_width = 16;
+  intel_max.est_fp64_gflops = 20000.0;
+  ExecutionPlan p_intel = choose_plan(host, &intel_max, big_semi, DevicePreference::Auto, false,
+                                      false, 0, &empty_cache);
+  assert_true(p_intel.mode == LaunchMode::Gpu1D, "Intel Max 1550 picks Gpu1D");
+  assert_true(p_intel.local_size % 16 == 0, "Intel Max 1550 local_size aligned to 16");
+
+  // 5. No-FP64 GPU (e.g. Apple Silicon without cl_khr_fp64) -> CPU in FP64, GPU in opt-in FP32
+  DeviceInfo apple_no_fp64 = h100;
+  apple_no_fp64.name = "Apple Silicon Max";
+  apple_no_fp64.vendor = Vendor::Apple;
+  apple_no_fp64.fp64_tier = Fp64Tier::None;
+  apple_no_fp64.est_fp64_gflops = 0.0;
+  apple_no_fp64.est_fp32_gflops = 10000.0;
+  apple_no_fp64.unavailable_reason = "no IEEE-754 float64 (cl_khr_fp64)";
+  ExecutionPlan p_apple = choose_plan(host, &apple_no_fp64, big_semi, DevicePreference::Auto, false,
+                                      false, 0, &empty_cache);
+  assert_true(p_apple.mode == LaunchMode::Cpu, "No-FP64 GPU selects CPU in FP64");
+  ExecutionPlan p_apple_f32 = choose_plan(host, &apple_no_fp64, big_semi, DevicePreference::Auto,
+                                          false, false, 0, &empty_cache, Precision::Float32);
+  assert_true(p_apple_f32.mode != LaunchMode::Cpu && p_apple_f32.precision == Precision::Float32,
+              "No-FP64 GPU unlocks GPU execution in opt-in FP32");
+
+  // 5b. Cohort-eligible acyclic duration model selects GpuCohort automatically when Kr * 2 >= N
+  WorkloadShape cohort_semi = big_semi;
+  cohort_semi.cohort_eligible = true;
+  cohort_semi.n_cohort_states = 1;
+  cohort_semi.n_down_states = 1;
+  ExecutionPlan p_coh =
+      choose_plan(host, &h100, cohort_semi, DevicePreference::Auto, false, false, 0, &empty_cache);
+  assert_true(p_coh.mode == LaunchMode::GpuCohort,
+              "Acyclic duration model with Kr*2>=N picks GpuCohort");
+
+  // 6. Low-VRAM 2 GB GPU with large full-density output -> chunks safely (< B)
+  DeviceInfo low_vram = h100;
+  low_vram.global_mem_bytes = 2ULL << 30;
+  low_vram.max_mem_alloc_bytes = 512ULL << 20;
+  WorkloadShape heavy_mem = big_semi;
+  heavy_mem.B = 20000;
+  heavy_mem.per_ind_output_bytes = 128ULL * 1024;  // 128 KB/ind -> 2.56 GB total
+  ExecutionPlan p_chunk =
+      choose_plan(host, &low_vram, heavy_mem, DevicePreference::Gpu, false, false, 0, &empty_cache);
+  assert_true(p_chunk.chunk_B > 0 && p_chunk.chunk_B < heavy_mem.B,
+              "Low-VRAM GPU chunks automatically");
+
+  // 6b. Oversized read-only packed tables exceeding max_mem_alloc_bytes fall back cleanly to CPU
+  WorkloadShape huge_tab = big_semi;
+  huge_tab.table_bytes = low_vram.max_mem_alloc_bytes;  // > 80% of max_mem_alloc_bytes
+  ExecutionPlan p_tab =
+      choose_plan(host, &low_vram, huge_tab, DevicePreference::Gpu, false, false, 0, &empty_cache);
+  assert_true(
+      p_tab.mode == LaunchMode::Cpu && p_tab.reason.find("max allocation") != std::string::npos,
+      "Packed tables exceeding GPU max allocation plan CPU");
+
+  // 7. Calibration cache overrides analytical model
+  PlanCache cal_cache;
+  const std::string key = PlanCache::make_key(h100.fingerprint(), big_semi.structure_hash,
+                                              big_semi.B, big_semi.N, big_semi.Kr);
+  cal_cache.record_cpu(key, 8.0);
+  cal_cache.record_gpu(key, LaunchMode::Gpu1D, 25.0);
+  ExecutionPlan p_cal_cpu =
+      choose_plan(host, &h100, big_semi, DevicePreference::Auto, false, false, 0, &cal_cache);
+  assert_true(p_cal_cpu.mode == LaunchMode::Cpu, "Calibration cache picks measured CPU winner");
+
+  // 8. Shared-state batch (solved once on CPU) stays on CPU even with a datacenter GPU
+  WorkloadShape shared_semi = big_semi;
+  shared_semi.shared_states = true;
+  shared_semi.n_tasks = 0;
+  ExecutionPlan p_shared_h100 =
+      choose_plan(host, &h100, shared_semi, DevicePreference::Auto, false, false, 0, &empty_cache);
+  assert_true(p_shared_h100.mode == LaunchMode::Cpu,
+              "Shared-state batch stays on CPU even against H100");
+  PlanCache shared_cal;
+  const std::string shared_key = PlanCache::make_key(h100.fingerprint(), shared_semi.structure_hash,
+                                                     shared_semi.B, shared_semi.N, shared_semi.Kr);
+  shared_cal.record_cpu(shared_key, 10.0);
+  ExecutionPlan p_shared_probe =
+      choose_plan(host, &h100, shared_semi, DevicePreference::Auto, false, false, 0, &shared_cal);
+  assert_true(p_shared_probe.mode == LaunchMode::Cpu,
+              "Shared-state batch skips GPU calibration probe");
+
+  // 9. Consumer 1:32 FP64 GPU (e.g. RTX 2060) vs 12-thread AVX2+FMA CPU:
+  //    stays on CPU in FP64 (including after CPU timing), uses GPU in opt-in FP32
+  DeviceInfo rtx2060 = h100;
+  rtx2060.name = "GeForce RTX 2060";
+  rtx2060.compute_units = 30;
+  rtx2060.max_clock_mhz = 1680;
+  rtx2060.global_mem_bytes = 6ULL << 30;
+  rtx2060.max_mem_alloc_bytes = 1536ULL << 20;
+  rtx2060.fp64_tier = Fp64Tier::Consumer;
+  rtx2060.est_fp64_gflops = 30.0 * 4.0 * 1.68;
+  rtx2060.est_fp32_gflops = 30.0 * 128.0 * 1.68;
+  HostInfo host12;
+  host12.cpu_threads = 12;
+  host12.simd_doubles = 4;
+  host12.est_cpu_fp64_gflops = 10.6 * 4.0 * 3.5;
+  WorkloadShape cov_8state = big_semi;
+  cov_8state.B = 20000;
+  cov_8state.S = 8;
+  cov_8state.n_dens_states = 4;
+  cov_8state.cohort_eligible = true;
+  cov_8state.n_cohort_states = 4;
+  ExecutionPlan p_rtx_f64 = choose_plan(host12, &rtx2060, cov_8state, DevicePreference::Auto, false,
+                                        false, 0, &empty_cache, Precision::Float64);
+  assert_true(p_rtx_f64.mode == LaunchMode::Cpu,
+              "Consumer 1:32 FP64 RTX 2060 yields to 12-thread AVX2+FMA CPU in FP64");
+  PlanCache rtx_cal;
+  const std::string rtx_key = PlanCache::make_key(rtx2060.fingerprint(), cov_8state.structure_hash,
+                                                  cov_8state.B, cov_8state.N, cov_8state.Kr);
+  rtx_cal.record_cpu(rtx_key, 20.0);
+  ExecutionPlan p_rtx_probe = choose_plan(host12, &rtx2060, cov_8state, DevicePreference::Auto,
+                                          false, false, 0, &rtx_cal, Precision::Float64);
+  assert_true(p_rtx_probe.mode == LaunchMode::Cpu,
+              "Consumer 1:32 FP64 RTX 2060 skips slow GPU calibration probe");
+  ExecutionPlan p_rtx_f32 = choose_plan(host12, &rtx2060, cov_8state, DevicePreference::Auto, false,
+                                        false, 0, &empty_cache, Precision::Float32);
+  assert_true(p_rtx_f32.mode != LaunchMode::Cpu, "Consumer RTX 2060 picks GPU in opt-in FP32");
+
+  std::printf(
+      "[PASS] Cross-vendor hardware planner unit tests "
+      "(NVIDIA/AMD/Intel/Apple/Consumer/Shared/VRAM-chunk/Calibration)\n");
+}
+
+// Model 1: Point-only survival + annuity (B=2048, N=120)
+void test_model1_point_annuity(smflow::gpu::Runner& runner) {
+  const int B = 2048;
+  const int S = 2;
+  const int N = 120;
+  const int rec_every = 12;
+  const double h = 1.0 / 12.0;
+
+  std::vector<double> mort(static_cast<std::size_t>(B) * N);
+  std::vector<double> rate(N, 1200.0);
+  std::vector<double> disc(N);
+  std::vector<double> init0(static_cast<std::size_t>(B) * S, 0.0);
+  for (int b = 0; b < B; ++b) {
+    init0[static_cast<std::size_t>(b) * S + 0] = 1.0;
+    const double age0 = 30.0 + 40.0 * (static_cast<double>(b) / static_cast<double>(B));
+    for (int n = 0; n < N; ++n) {
+      const double t = (n + 0.5) * h;
+      mort[static_cast<std::size_t>(b) * N + n] = 0.002 * std::exp(0.08 * (age0 + t - 30.0));
+    }
+  }
+  for (int n = 0; n < N; ++n)
+    disc[n] = std::exp(-0.03 * (n + 0.5) * h);
+
+  smflow::ModelSpec spec;
+  spec.B = B;
+  spec.S = S;
+  spec.Wt = 1;
+  spec.Kr = 1;
+  spec.N = N;
+  spec.h = h;
+  spec.whole = true;
+  spec.record_every = rec_every;
+  spec.rec_mask = 1 | 4;  // state prob + point mass
+  spec.point_init = init0.data();
+  spec.point_init_len = init0.size();
+  spec.init_sb = S;
+  spec.init_ss = 1;
+
+  spec.states.resize(S);
+  spec.states[0].has_point = true;
+  spec.states[0].incoming = false;
+  smflow::ExitSpec ex;
+  ex.target = 1;
+  ex.point = single_table(mort, N, 1, 0);
+  spec.states[0].exits.push_back(ex);
+  spec.states[1].has_point = false;
+  spec.states[1].incoming = true;
+
+  smflow::TaskSpec tk;
+  tk.kind = 0;  // STATE_RATE
+  tk.state = 0;
+  tk.point = single_table(rate, 0, 1, 0);
+  spec.tasks.push_back(tk);
+
+  smflow::AttachmentSpec att;
+  att.task = 0;
+  spec.atts.push_back(att);
+
+  smflow::ViewSpec v_stream;
+  v_stream.terminal = false;
+  v_stream.sources = {{0}};
+  smflow::ViewSpec v_pv;
+  v_pv.terminal = true;
+  v_pv.w_mid = single_table(disc, 0, 1, 0);
+  v_pv.sources = {{0}};
+  spec.views = {v_stream, v_pv};
+
+  smflow::Solver s_cpu(spec), s_gpu(spec);
+  smflow::gpu::SolveOptions opt_cpu;
+  opt_cpu.preference = smflow::gpu::DevicePreference::Cpu;
+  const auto r_cpu = runner.solve(s_cpu, opt_cpu);
+
+  smflow::gpu::SolveOptions opt_gpu;
+  opt_gpu.preference = smflow::gpu::DevicePreference::Gpu;
+  opt_gpu.allow_cpu_fallback = false;
+  const auto r_gpu = runner.solve(s_gpu, opt_gpu);
+
+  const double err = compare_solvers(s_cpu, s_gpu);
+  std::printf(
+      "[Model 1: Point Annuity B=%d N=%d] CPU=%.2f ms | GPU-1D=%.2f ms (compile=%.2f h2d=%.2f "
+      "kern=%.2f d2h=%.2f) | rel_err=%.2e\n",
+      B, N, r_cpu.total_ms, r_gpu.total_ms, r_gpu.compile_ms, r_gpu.h2d_ms, r_gpu.kernel_ms,
+      r_gpu.d2h_ms, err);
+  assert_true(err < 1e-12, "Model 1 GPU 1D matches CPU within 1e-12");
+}
+
+// Model 2: 3-state cyclic scalar Markov (Healthy <-> Disabled -> Dead) with scheduled event
+void test_model2_cyclic_markov(smflow::gpu::Runner& runner) {
+  const int B = 1024;
+  const int S = 3;
+  const int N = 96;
+  const int rec_every = 8;
+  const double h = 1.0 / 12.0;
+
+  std::vector<double> h_hd(static_cast<std::size_t>(B) * N), h_hx(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_dh(N), h_dx(static_cast<std::size_t>(B) * N);
+  std::vector<double> prem(1, -1200.0), ben(1, 30000.0), lump(1, 100000.0), bonus(1, 5000.0);
+  std::vector<double> disc_mid(N), disc_left(N);
+  std::vector<double> init0(static_cast<std::size_t>(B) * S, 0.0);
+  std::vector<int> ev_idx(B);
+
+  for (int b = 0; b < B; ++b) {
+    init0[static_cast<std::size_t>(b) * S + 0] = 0.9;
+    init0[static_cast<std::size_t>(b) * S + 1] = 0.1;
+    ev_idx[b] = (b % 3 == 0) ? -1 : (12 + (b % 70));
+    const double shift = 0.001 * (b % 20);
+    for (int n = 0; n < N; ++n) {
+      const double t = (n + 0.5) * h;
+      h_hd[static_cast<std::size_t>(b) * N + n] = 0.015 + shift + 0.001 * t;
+      h_hx[static_cast<std::size_t>(b) * N + n] = 0.004 + 0.5 * shift + 0.0005 * t;
+      h_dx[static_cast<std::size_t>(b) * N + n] = 0.03 + shift + 0.002 * t;
+    }
+  }
+  for (int n = 0; n < N; ++n) {
+    h_dh[n] = 0.08 + 0.002 * (n * h);
+    disc_mid[n] = std::exp(-0.02 * (n + 0.5) * h);
+    disc_left[n] = std::exp(-0.02 * n * h);
+  }
+
+  smflow::ModelSpec spec;
+  spec.B = B;
+  spec.S = S;
+  spec.Wt = 1;
+  spec.Kr = 1;
+  spec.N = N;
+  spec.h = h;
+  spec.whole = true;
+  spec.record_every = rec_every;
+  spec.rec_mask = 1 | 2 | 4;  // state + marginal density + point mass
+  spec.point_init = init0.data();
+  spec.point_init_len = init0.size();
+  spec.init_sb = S;
+  spec.init_ss = 1;
+
+  spec.states.resize(S);
+  spec.states[0].has_point = true;
+  spec.states[0].incoming = true;
+  spec.states[0].exits.push_back({1, single_table(h_hd, N, 1, 0), single_table(h_hd, N, 1, 0)});
+  spec.states[0].exits.push_back({2, single_table(h_hx, N, 1, 0), single_table(h_hx, N, 1, 0)});
+  spec.states[1].has_point = true;
+  spec.states[1].incoming = true;
+  spec.states[1].exits.push_back({0, single_table(h_dh, 0, 1, 0), single_table(h_dh, 0, 1, 0)});
+  spec.states[1].exits.push_back({2, single_table(h_dx, N, 1, 0), single_table(h_dx, N, 1, 0)});
+  spec.states[2].has_point = false;
+  spec.states[2].incoming = true;
+
+  // Tasks: 0=healthy rate, 1=disabled rate, 2=death lump from healthy, 3=death lump from disabled, 4=scheduled bonus
+  smflow::TaskSpec t0;
+  t0.kind = 0;
+  t0.state = 0;
+  t0.grid = t0.point = t0.inflow = single_table(prem, 0, 0, 0);
+  smflow::TaskSpec t1;
+  t1.kind = 0;
+  t1.state = 1;
+  t1.grid = t1.point = t1.inflow = single_table(ben, 0, 0, 0);
+  smflow::TaskSpec t2;
+  t2.kind = 1;
+  t2.state = 0;
+  t2.exit = 1;
+  t2.grid = t2.point = t2.chain = single_table(lump, 0, 0, 0);
+  smflow::TaskSpec t3;
+  t3.kind = 1;
+  t3.state = 1;
+  t3.exit = 3;
+  t3.grid = t3.point = t3.chain = single_table(lump, 0, 0, 0);
+  smflow::TaskSpec t4;
+  t4.kind = 2;
+  t4.state = 0;
+  t4.grid = t4.point = single_table(bonus, 0, 0, 0);
+  t4.ev_idx = ev_idx;
+  spec.tasks = {t0, t1, t2, t3, t4};
+
+  for (int i = 0; i < 5; ++i) {
+    smflow::AttachmentSpec a;
+    a.task = i;
+    a.event = (i == 4);
+    spec.atts.push_back(a);
+  }
+  smflow::ViewSpec v_pv;
+  v_pv.terminal = true;
+  v_pv.w_mid = single_table(disc_mid, 0, 1, 0);
+  v_pv.w_left = single_table(disc_left, 0, 1, 0);
+  v_pv.sources = {{0, 1, 2, 3, 4}};
+  spec.views = {v_pv};
+
+  smflow::Solver s_cpu(spec), s_gpu(spec);
+  smflow::gpu::SolveOptions opt_cpu;
+  opt_cpu.preference = smflow::gpu::DevicePreference::Cpu;
+  const auto r_cpu = runner.solve(s_cpu, opt_cpu);
+
+  smflow::gpu::SolveOptions opt_gpu;
+  opt_gpu.preference = smflow::gpu::DevicePreference::Gpu;
+  opt_gpu.allow_cpu_fallback = false;
+  const auto r_gpu = runner.solve(s_gpu, opt_gpu);
+
+  const double err = compare_solvers(s_cpu, s_gpu);
+  std::printf(
+      "[Model 2: Cyclic Scalar Markov B=%d N=%d] CPU=%.2f ms | GPU-1D=%.2f ms (kern=%.2f) | "
+      "rel_err=%.2e\n",
+      B, N, r_cpu.total_ms, r_gpu.total_ms, r_gpu.kernel_ms, err);
+  assert_true(err < 1e-12, "Model 2 GPU 1D matches CPU within 1e-12");
+}
+
+// Model 3: Semi-Markov duration-dependent illness-death with tail limit,
+// duration event, full density recording -> tests 1D, 2D Coop, Chunking, Fallback.
+void test_model3_semimarkov_duration(smflow::gpu::Runner& runner) {
+  const int B = 384;
+  const int S = 3;
+  const int Kr = 48;
+  const int Wt = 49;
+  const int N = 96;
+  const int rec_every = 16;
+  const double h = 1.0 / 12.0;
+
+  std::vector<double> h_hd(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_hx(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_dx_base(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_dx_dur(Wt);
+  std::vector<double> h_dh_dur(Wt);
+  std::vector<double> pay_dis_dur(Wt);
+  std::vector<double> pay_inflow(1, 24000.0), pay_lump(1, 50000.0), pay_dur_ev(1, 10000.0);
+  std::vector<double> disc_mid(N), disc_left(N);
+  std::vector<double> init0(static_cast<std::size_t>(B) * S, 0.0);
+  std::vector<int> dur_cell(B), dur_trig(B, -1);
+
+  for (int k = 0; k < Wt; ++k) {
+    const double d = (k == Wt - 1) ? (Kr * h) : ((k + 0.5) * h);
+    h_dx_dur[k] = 0.05 * std::exp(-0.4 * d);
+    h_dh_dur[k] = 0.12 * std::exp(-0.6 * d);
+    pay_dis_dur[k] = 24000.0 * (1.0 + 0.05 * d);
+  }
+  for (int b = 0; b < B; ++b) {
+    init0[static_cast<std::size_t>(b) * S + 0] = 1.0;
+    dur_cell[b] = 6 + (b % 24);
+    const double age = 35.0 + 30.0 * (static_cast<double>(b) / static_cast<double>(B));
+    for (int n = 0; n < N; ++n) {
+      const double t = (n + 0.5) * h;
+      h_hd[static_cast<std::size_t>(b) * N + n] = 0.02 + 0.0012 * (age + t - 35.0);
+      h_hx[static_cast<std::size_t>(b) * N + n] = 0.005 + 0.0007 * (age + t - 35.0);
+      h_dx_base[static_cast<std::size_t>(b) * N + n] = 0.015 + 0.001 * (age + t - 35.0);
+    }
+  }
+  for (int n = 0; n < N; ++n) {
+    disc_mid[n] = std::exp(-0.025 * (n + 0.5) * h);
+    disc_left[n] = std::exp(-0.025 * n * h);
+  }
+
+  smflow::ModelSpec spec;
+  spec.B = B;
+  spec.S = S;
+  spec.Wt = Wt;
+  spec.Kr = Kr;
+  spec.N = N;
+  spec.has_tail = true;
+  spec.h = h;
+  spec.whole = true;
+  spec.record_every = rec_every;
+  spec.rec_mask = 1 | 8 | 16;  // state + tail + full density
+  spec.need_density = true;
+  spec.point_init = init0.data();
+  spec.point_init_len = init0.size();
+  spec.init_sb = S;
+  spec.init_ss = 1;
+
+  spec.states.resize(S);
+  // State 0: Healthy (point + incoming from recovery!)
+  spec.states[0].has_point = true;
+  spec.states[0].incoming = true;
+  spec.states[0].exits.push_back({1, single_table(h_hd, N, 1, 0), single_table(h_hd, N, 1, 0)});
+  spec.states[0].exits.push_back({2, single_table(h_hx, N, 1, 0), single_table(h_hx, N, 1, 0)});
+
+  // State 1: Disabled (duration-dependent recovery + duration-dependent mortality = sum of 2 terms!)
+  spec.states[1].has_point = false;
+  spec.states[1].incoming = true;
+  smflow::ExprSpec dx_expr;
+  dx_expr.terms.push_back({table_factor(h_dx_base, N, 1, 0)});
+  dx_expr.terms.push_back({table_factor(h_dx_dur, 0, 0, 1)});
+  spec.states[1].exits.push_back({0, single_table(h_dh_dur, 0, 0, 1), smflow::ExprSpec{}});
+  spec.states[1].exits.push_back({2, dx_expr, smflow::ExprSpec{}});
+
+  // State 2: Dead (absorbing)
+  spec.states[2].has_point = false;
+  spec.states[2].incoming = true;
+
+  smflow::TaskSpec t_rate;
+  t_rate.kind = 0;
+  t_rate.state = 1;
+  t_rate.grid = single_table(pay_dis_dur, 0, 0, 1);
+  t_rate.inflow = single_table(pay_inflow, 0, 0, 0);
+
+  smflow::TaskSpec t_lump;
+  t_lump.kind = 1;
+  t_lump.state = 1;
+  t_lump.exit = 3;
+  t_lump.grid = single_table(pay_lump, 0, 0, 0);
+  t_lump.chain = single_table(pay_lump, 0, 0, 0);
+
+  smflow::TaskSpec t_dur;
+  t_dur.kind = 3;
+  t_dur.state = 1;
+  t_dur.value = single_table(pay_dur_ev, 0, 0, 0);
+  t_dur.dur_cell = dur_cell;
+  t_dur.dur_trig = dur_trig;
+
+  spec.tasks = {t_rate, t_lump, t_dur};
+  for (int i = 0; i < 3; ++i) {
+    smflow::AttachmentSpec a;
+    a.task = i;
+    a.event = (i == 2);
+    spec.atts.push_back(a);
+  }
+  smflow::ViewSpec v_stream;
+  v_stream.terminal = false;
+  v_stream.sources = {{0}, {1, 2}};
+  smflow::ViewSpec v_pv;
+  v_pv.terminal = true;
+  v_pv.w_mid = single_table(disc_mid, 0, 1, 0);
+  v_pv.w_left = single_table(disc_left, 0, 1, 0);
+  v_pv.sources = {{0, 1, 2}};
+  spec.views = {v_stream, v_pv};
+
+  smflow::Solver s_cpu(spec), s_1d(spec), s_1d_warm(spec), s_2d(spec), s_chunk(spec), s_fb(spec);
+
+  smflow::gpu::SolveOptions o_cpu;
+  o_cpu.preference = smflow::gpu::DevicePreference::Cpu;
+  const auto r_cpu = runner.solve(s_cpu, o_cpu);
+
+  smflow::gpu::SolveOptions o_1d;
+  o_1d.preference = smflow::gpu::DevicePreference::Gpu;
+  o_1d.force_1d = true;
+  o_1d.allow_cpu_fallback = false;
+  const auto r_1d = runner.solve(s_1d, o_1d);
+  const auto r_1d_warm =
+      runner.solve(s_1d_warm, o_1d);  // verify program cache hit (compile_ms == 0)
+
+  smflow::gpu::SolveOptions o_2d;
+  o_2d.preference = smflow::gpu::DevicePreference::Gpu;
+  o_2d.force_2d = true;
+  o_2d.allow_cpu_fallback = false;
+  const auto r_2d = runner.solve(s_2d, o_2d);
+
+  smflow::gpu::SolveOptions o_chunk = o_1d;
+  o_chunk.max_chunk_B = 97;  // non-divisible chunking across B = 384 (4 chunks)
+  const auto r_chunk = runner.solve(s_chunk, o_chunk);
+
+  smflow::gpu::SolveOptions o_fb = o_1d;
+  o_fb.allow_cpu_fallback = true;
+  o_fb.simulate_gpu_failure = true;
+  const auto r_fb = runner.solve(s_fb, o_fb);
+
+  const double e_1d = compare_solvers(s_cpu, s_1d);
+  const double e_2d = compare_solvers(s_cpu, s_2d);
+  const double e_chunk = compare_solvers(s_cpu, s_chunk);
+  const double e_fb = compare_solvers(s_cpu, s_fb);
+
+  std::printf("[Model 3: Semi-Markov + Tail + FullDensity B=%d Kr=%d N=%d]\n", B, Kr, N);
+  std::printf("  CPU         : %.2f ms\n", r_cpu.total_ms);
+  std::printf(
+      "  GPU-1D cold : %.2f ms (compile=%.2f h2d=%.2f kern=%.2f d2h=%.2f local=%zu) | "
+      "rel_err=%.2e\n",
+      r_1d.total_ms, r_1d.compile_ms, r_1d.h2d_ms, r_1d.kernel_ms, r_1d.d2h_ms, r_1d.local_size,
+      e_1d);
+  std::printf("  GPU-1D warm : %.2f ms (compile=%.2f h2d=%.2f kern=%.2f d2h=%.2f)\n",
+              r_1d_warm.total_ms, r_1d_warm.compile_ms, r_1d_warm.h2d_ms, r_1d_warm.kernel_ms,
+              r_1d_warm.d2h_ms);
+  std::printf("  GPU-2D Coop : %.2f ms (h2d=%.2f kern=%.2f d2h=%.2f local=%zu) | rel_err=%.2e\n",
+              r_2d.total_ms, r_2d.h2d_ms, r_2d.kernel_ms, r_2d.d2h_ms, r_2d.local_size, e_2d);
+  std::printf("  GPU Chunked : %.2f ms (chunks=%d) | rel_err=%.2e\n", r_chunk.total_ms,
+              r_chunk.chunks, e_chunk);
+  std::printf("  CPU Fallback: fell_back=%d (%s) | rel_err=%.2e\n", r_fb.fell_back_to_cpu ? 1 : 0,
+              r_fb.fallback_reason.c_str(), e_fb);
+
+  assert_true(e_1d < 1e-12, "Model 3 GPU 1D matches CPU within 1e-12");
+  assert_true(r_1d_warm.compile_ms == 0.0, "Model 3 GPU warm run hits compiled binary cache");
+  assert_true(r_2d.executed_mode == smflow::gpu::LaunchMode::Gpu2DCoop,
+              "Model 3 2D ran in Gpu2DCoop mode");
+  assert_true(e_2d < 1e-12, "Model 3 GPU 2D Cooperative matches CPU within 1e-12");
+  assert_true(r_chunk.chunks == 4, "Model 3 chunked ran in 4 chunks");
+  assert_true(e_chunk < 1e-12, "Model 3 chunked GPU matches CPU within 1e-12");
+  assert_true(r_fb.fell_back_to_cpu && e_fb == 0.0,
+              "Simulated GPU failure falls back cleanly to CPU");
+}
+
+// Model 4: Heavy 3-axis compute-bound neural-net hazard f(t, d, x0, x1)
+// expressed as a real smflow::ir::Graph, executed inline on GPU (1D & 2D)
+// and verified < 1e-12 against CPU sm_row_fn.
+void mlp_hazard_cpu(double t, const double* d, int n, const double* x, const double* par,
+                    double* out) {
+  // 4 inputs -> 8 hidden (tanh) -> 1 output (exp), parameters in `par` (49 doubles)
+  const double x0 = x[0];
+  const double x1 = x[1];
+  for (int k = 0; k < n; ++k) {
+    const double dk = d[k];
+    double acc = par[48];
+    for (int h = 0; h < 8; ++h) {
+      const double z = par[h * 5 + 0] * t + par[h * 5 + 1] * dk + par[h * 5 + 2] * x0 +
+                       par[h * 5 + 3] * x1 + par[h * 5 + 4];
+      acc += par[40 + h] * std::tanh(z);
+    }
+    out[k] = std::exp(acc);
+  }
+}
+
+void test_model4_3axis_ir_neural_net(smflow::gpu::Runner& runner) {
+  const int B = 512;
+  const int S = 3;
+  const int Kr = 60;
+  const int Wt = 60;
+  const int N = 60;
+  const int rec_every = 15;
+  const double h = 1.0 / 12.0;
+
+  // Build exact smflow::ir::Graph for the 4->8->1 tanh MLP
+  smflow::ir::Graph g;
+  const int nt = g.add("leaf", {}, smflow::ir::missing_value(), "t");
+  const int nd = g.add("leaf", {}, smflow::ir::missing_value(), "d");
+  const int nx0 = g.add("leaf", {}, smflow::ir::missing_value(), "x0");
+  const int nx1 = g.add("leaf", {}, smflow::ir::missing_value(), "x1");
+
+  auto pnode = [&](int idx1) {
+    const std::string nm = "w[" + std::to_string(idx1) + "]";
+    return g.add("leaf", {}, smflow::ir::missing_value(), nm.c_str());
+  };
+
+  int acc = pnode(49);
+  for (int hi = 0; hi < 8; ++hi) {
+    const int base = hi * 5 + 1;
+    const int z0 = g.add("*", {pnode(base + 0), nt});
+    const int z1 = g.add("*", {pnode(base + 1), nd});
+    const int z2 = g.add("*", {pnode(base + 2), nx0});
+    const int z3 = g.add("*", {pnode(base + 3), nx1});
+    const int zb = pnode(base + 4);
+    const int z = g.add("sum", {z0, z1, z2, z3, zb});
+    const int th = g.add("tanh", {z});
+    const int term = g.add("*", {pnode(41 + hi), th});
+    acc = g.add("+", {acc, term});
+  }
+  const int out_node = g.add("exp", {acc});
+
+  smflow::gpu::GpuIrBinding bind;
+  bind.graph = g;
+  bind.out = out_node;
+  bind.data_col["x0"] = 0;
+  bind.data_col["x1"] = 1;
+  bind.par_off["w"] = 0;
+  bind.par_len = 49;
+  smflow::gpu::global_ir_registry().register_fn(&mlp_hazard_cpu, bind);
+
+  // Deterministic MLP weights
+  std::vector<double> par(49);
+  for (int i = 0; i < 40; ++i)
+    par[i] = 0.08 * std::sin(1.3 * (i + 1));
+  for (int i = 40; i < 48; ++i)
+    par[i] = 0.15 * std::cos(0.7 * (i + 1));
+  par[48] = -3.2;
+
+  std::vector<double> t_mid(N), d_mid(Wt), x_cov(static_cast<std::size_t>(B) * 2);
+  std::vector<double> h_hd(static_cast<std::size_t>(B) * N), h_hx(static_cast<std::size_t>(B) * N);
+  std::vector<double> init0(static_cast<std::size_t>(B) * S, 0.0);
+  for (int n = 0; n < N; ++n)
+    t_mid[n] = (n + 0.5) * h;
+  for (int k = 0; k < Wt; ++k)
+    d_mid[k] = (k + 0.5) * h;
+  for (int b = 0; b < B; ++b) {
+    init0[static_cast<std::size_t>(b) * S + 0] = 1.0;
+    const double u = static_cast<double>(b) / static_cast<double>(B);
+    x_cov[static_cast<std::size_t>(b) * 2 + 0] = -1.0 + 2.0 * u;
+    x_cov[static_cast<std::size_t>(b) * 2 + 1] = std::sin(6.0 * u);
+    for (int n = 0; n < N; ++n) {
+      h_hd[static_cast<std::size_t>(b) * N + n] = 0.025 + 0.01 * u;
+      h_hx[static_cast<std::size_t>(b) * N + n] = 0.005 + 0.004 * u;
+    }
+  }
+
+  smflow::ModelSpec spec;
+  spec.B = B;
+  spec.S = S;
+  spec.Wt = Wt;
+  spec.Kr = Kr;
+  spec.N = N;
+  spec.h = h;
+  spec.whole = true;
+  spec.record_every = rec_every;
+  spec.rec_mask = 1;
+  spec.point_init = init0.data();
+  spec.point_init_len = init0.size();
+  spec.init_sb = S;
+  spec.init_ss = 1;
+
+  spec.states.resize(S);
+  spec.states[0].has_point = true;
+  spec.states[0].incoming = false;
+  spec.states[0].exits.push_back({1, smflow::ExprSpec{}, single_table(h_hd, N, 1, 0)});
+  spec.states[0].exits.push_back({2, smflow::ExprSpec{}, single_table(h_hx, N, 1, 0)});
+
+  // State 1 -> Dead uses the 3-axis IR MLP row function!
+  spec.states[1].has_point = false;
+  spec.states[1].incoming = true;
+  smflow::FactorSpec mlp_f;
+  mlp_f.fn = &mlp_hazard_cpu;
+  mlp_f.t = {t_mid.data(), t_mid.size(), 0, 1, 0};
+  mlp_f.d = {d_mid.data(), d_mid.size(), 0, 0, 1};
+  mlp_f.x = x_cov.data();
+  mlp_f.x_len = x_cov.size();
+  mlp_f.nx = 2;
+  mlp_f.par = par.data();
+  mlp_f.par_len = par.size();
+  smflow::ExprSpec mlp_expr;
+  mlp_expr.terms.push_back({mlp_f});
+  spec.states[1].exits.push_back({2, mlp_expr, smflow::ExprSpec{}});
+
+  spec.states[2].has_point = false;
+  spec.states[2].incoming = true;
+
+  smflow::Solver s_cpu(spec), s_1d(spec), s_2d(spec), s_coh(spec), s_coh32(spec);
+  smflow::gpu::SolveOptions o_cpu;
+  o_cpu.preference = smflow::gpu::DevicePreference::Cpu;
+  const auto r_cpu = runner.solve(s_cpu, o_cpu);
+
+  smflow::gpu::SolveOptions o_1d;
+  o_1d.preference = smflow::gpu::DevicePreference::Gpu;
+  o_1d.force_1d = true;
+  o_1d.allow_cpu_fallback = false;
+  const auto r_1d = runner.solve(s_1d, o_1d);
+
+  smflow::gpu::SolveOptions o_2d;
+  o_2d.preference = smflow::gpu::DevicePreference::Gpu;
+  o_2d.force_2d = true;
+  o_2d.allow_cpu_fallback = false;
+  const auto r_2d = runner.solve(s_2d, o_2d);
+
+  smflow::gpu::SolveOptions o_coh;
+  o_coh.preference = smflow::gpu::DevicePreference::Gpu;
+  o_coh.force_cohort = true;
+  o_coh.allow_cpu_fallback = false;
+  const auto r_coh_cold = runner.solve(s_coh, o_coh);
+  const auto r_coh = runner.solve(s_coh, o_coh);
+
+  smflow::gpu::SolveOptions o_coh32 = o_coh;
+  o_coh32.precision = smflow::gpu::Precision::Float32;
+  const auto r_coh32_cold = runner.solve(s_coh32, o_coh32);
+  const auto r_coh32 = runner.solve(s_coh32, o_coh32);
+
+  const double e1 = compare_solvers(s_cpu, s_1d);
+  const double e2 = compare_solvers(s_cpu, s_2d);
+  const double ec = compare_solvers(s_cpu, s_coh);
+  const double ec32 = compare_solvers(s_cpu, s_coh32);
+  std::printf("[Model 4: 3-Axis IR Neural-Net Hazard B=%d Kr=%d N=%d]\n", B, Kr, N);
+  std::printf("  CPU            : %.2f ms\n", r_cpu.total_ms);
+  std::printf("  GPU-1D (f64)   : compile=%.2f h2d=%.2f kern=%.2f d2h=%.2f | rel_err=%.2e\n",
+              r_1d.compile_ms, r_1d.h2d_ms, r_1d.kernel_ms, r_1d.d2h_ms, e1);
+  std::printf("  GPU-2D (f64)   : compile=%.2f h2d=%.2f kern=%.2f d2h=%.2f | rel_err=%.2e\n",
+              r_2d.compile_ms, r_2d.h2d_ms, r_2d.kernel_ms, r_2d.d2h_ms, e2);
+  std::printf(
+      "  GPU-Coh (f64)  : cold_compile=%.2f warm(h2d=%.2f kern=%.2f d2h=%.2f tot=%.2f) | "
+      "rel_err=%.2e\n",
+      r_coh_cold.compile_ms, r_coh.h2d_ms, r_coh.kernel_ms, r_coh.d2h_ms, r_coh.total_ms, ec);
+  std::printf(
+      "  GPU-Coh (f32)  : cold_compile=%.2f warm(h2d=%.2f kern=%.2f d2h=%.2f tot=%.2f) | "
+      "rel_err=%.2e\n",
+      r_coh32_cold.compile_ms, r_coh32.h2d_ms, r_coh32.kernel_ms, r_coh32.d2h_ms, r_coh32.total_ms,
+      ec32);
+  assert_true(e1 < 1e-12, "Model 4 3-axis IR MLP GPU 1D matches CPU within 1e-12");
+  assert_true(e2 < 1e-12, "Model 4 3-axis IR MLP GPU 2D Cooperative matches CPU within 1e-12");
+  assert_true(r_coh.executed_mode == smflow::gpu::LaunchMode::GpuCohort, "Model 4 runs GpuCohort");
+  assert_true(r_coh.compile_ms == 0.0, "Model 4 warm GpuCohort hits program cache");
+  assert_true(ec < 1e-12, "Model 4 3-axis IR MLP GPU Cohort FP64 matches CPU within 1e-12");
+  assert_true(ec32 < 1e-5, "Model 4 3-axis IR MLP GPU Cohort FP32 matches CPU within 1e-5");
+}
+
+// Model 5: Acyclic illness-death portfolio (B=8192, N=180) with cashflows, streams,
+// terminal PV, scheduled bonus, and optional tail limit — verifies Cohort FP64,
+// Cohort FP32, and chunked Cohort against CPU.
+void test_model5_cohort_illness_death(smflow::gpu::Runner& runner) {
+  const int B = 8192;
+  const int S = 3;
+  const int N = 180;
+  const int rec_every = 12;
+  const int Kr = N;
+  const int Wt = N;
+  const double h = 1.0 / 12.0;
+
+  std::vector<double> h_hd(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_hx(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_dx_base(static_cast<std::size_t>(B) * N);
+  std::vector<double> h_dx_dur(Wt);
+  std::vector<double> w_mid(N), w_left(N);
+  std::vector<double> prem_rate(1, -1200.0), ben_rate(Wt), death_lump(1, 1e5), bonus_amt(1, 5000.0);
+  std::vector<int> ev_idx(B);
+  std::vector<double> init0(static_cast<std::size_t>(B) * S, 0.0);
+
+  for (int n = 0; n < N; ++n) {
+    w_mid[n] = std::exp(-0.03 * (n + 0.5) * h);
+    w_left[n] = std::exp(-0.03 * n * h);
+  }
+  for (int k = 0; k < Wt; ++k) {
+    const double d = (k + 0.5) * h;
+    h_dx_dur[k] = 0.05 * std::exp(-0.4 * d);
+    ben_rate[k] = 24000.0 * (1.0 + 0.02 * d);
+  }
+  for (int b = 0; b < B; ++b) {
+    init0[static_cast<std::size_t>(b) * S + 0] = 1.0;
+    const double age0 = 30.0 + 35.0 * (static_cast<double>(b) / static_cast<double>(B));
+    ev_idx[b] = 12 + (b % 120);
+    for (int n = 0; n < N; ++n) {
+      const double at = age0 - 50.0 + (n + 0.5) * h;
+      h_hd[static_cast<std::size_t>(b) * N + n] = std::max(0.0, 0.02 + 0.0015 * at);
+      h_hx[static_cast<std::size_t>(b) * N + n] = std::max(0.0, 0.005 + 0.0008 * at);
+      h_dx_base[static_cast<std::size_t>(b) * N + n] = std::max(0.0, 0.015 + 0.0012 * at);
+    }
+  }
+
+  smflow::ModelSpec spec;
+  spec.B = B;
+  spec.S = S;
+  spec.Wt = Wt;
+  spec.Kr = Kr;
+  spec.N = N;
+  spec.h = h;
+  spec.whole = true;
+  spec.record_every = rec_every;
+  spec.rec_mask = 1 | 2 | 4;  // state prob + density sum + point mass
+  spec.point_init = init0.data();
+  spec.point_init_len = init0.size();
+  spec.init_sb = S;
+  spec.init_ss = 1;
+
+  spec.states.resize(S);
+  spec.states[0].has_point = true;
+  spec.states[0].incoming = false;
+  spec.states[0].exits.push_back({1, smflow::ExprSpec{}, single_table(h_hd, N, 1, 0)});
+  spec.states[0].exits.push_back({2, smflow::ExprSpec{}, single_table(h_hx, N, 1, 0)});
+
+  spec.states[1].has_point = false;
+  spec.states[1].incoming = true;
+  smflow::ExprSpec e_dx;
+  e_dx.terms.push_back({table_factor(h_dx_base, N, 1, 0)});
+  e_dx.terms.push_back({table_factor(h_dx_dur, 0, 0, 1)});
+  spec.states[1].exits.push_back({2, e_dx, smflow::ExprSpec{}});
+
+  spec.states[2].has_point = false;
+  spec.states[2].incoming = true;
+
+  // Cashflows: premium (healthy rate), benefit (disabled duration-varying rate),
+  // death benefit (both transitions), scheduled bonus (healthy).
+  smflow::TaskSpec t_prem;
+  t_prem.kind = 0;
+  t_prem.state = 0;
+  t_prem.point = single_table(prem_rate, 0, 0, 0);
+
+  smflow::TaskSpec t_ben;
+  t_ben.kind = 0;
+  t_ben.state = 1;
+  t_ben.grid = single_table(ben_rate, 0, 0, 1);
+  t_ben.inflow = single_table(ben_rate, 0, 0, 0);
+
+  smflow::TaskSpec t_dh;
+  t_dh.kind = 1;
+  t_dh.state = 0;
+  t_dh.exit = 1;  // healthy -> dead
+  t_dh.point = single_table(death_lump, 0, 0, 0);
+
+  smflow::TaskSpec t_dd;
+  t_dd.kind = 1;
+  t_dd.state = 1;
+  t_dd.exit = 2;  // disabled -> dead
+  t_dd.grid = single_table(death_lump, 0, 0, 0);
+  t_dd.chain = single_table(death_lump, 0, 0, 0);
+
+  smflow::TaskSpec t_bonus;
+  t_bonus.kind = 2;
+  t_bonus.state = 0;
+  t_bonus.point = single_table(bonus_amt, 0, 0, 0);
+  t_bonus.ev_idx = ev_idx;
+
+  spec.tasks = {t_prem, t_ben, t_dh, t_dd, t_bonus};
+  spec.atts = {{0, false, {}}, {1, false, {}}, {2, false, {}}, {3, false, {}}, {4, true, {}}};
+
+  smflow::ViewSpec v_stream;
+  v_stream.terminal = false;
+  v_stream.sources = {{0}, {1}, {2, 3}, {4}};
+  smflow::ViewSpec v_pv;
+  v_pv.terminal = true;
+  v_pv.w_mid = single_table(w_mid, 0, 1, 0);
+  v_pv.w_left = single_table(w_left, 0, 1, 0);
+  v_pv.sources = {{0, 1, 2, 3, 4}};
+  spec.views = {v_stream, v_pv};
+
+  smflow::Solver s_cpu(spec), s_1d(spec), s_coh(spec), s_coh_chunk(spec), s_coh32(spec);
+
+  smflow::gpu::SolveOptions o_cpu;
+  o_cpu.preference = smflow::gpu::DevicePreference::Cpu;
+  const auto r_cpu = runner.solve(s_cpu, o_cpu);
+
+  smflow::gpu::SolveOptions o_1d;
+  o_1d.preference = smflow::gpu::DevicePreference::Gpu;
+  o_1d.force_1d = true;
+  o_1d.allow_cpu_fallback = false;
+  runner.solve(s_1d, o_1d);  // warm up JIT + buffer pool
+  const auto r_1d = runner.solve(s_1d, o_1d);
+
+  smflow::gpu::SolveOptions o_coh;
+  o_coh.preference = smflow::gpu::DevicePreference::Gpu;
+  o_coh.force_cohort = true;
+  o_coh.allow_cpu_fallback = false;
+  const auto r_coh_cold = runner.solve(s_coh, o_coh);
+  const auto r_coh = runner.solve(s_coh, o_coh);
+
+  smflow::gpu::SolveOptions o_coh_chunk = o_coh;
+  o_coh_chunk.max_chunk_B = 2000;
+  const auto r_coh_chunk = runner.solve(s_coh_chunk, o_coh_chunk);
+
+  smflow::gpu::SolveOptions o_coh32 = o_coh;
+  o_coh32.precision = smflow::gpu::Precision::Float32;
+  const auto r_coh32_cold = runner.solve(s_coh32, o_coh32);
+  const auto r_coh32 = runner.solve(s_coh32, o_coh32);
+
+  const double e1 = compare_solvers(s_cpu, s_1d);
+  const double ec = compare_solvers(s_cpu, s_coh);
+  const double ecc = compare_solvers(s_cpu, s_coh_chunk);
+  const double ec32_prob = max_rel_diff(s_cpu.rec[0], s_coh32.rec[0]);
+  const double ec32 = compare_solvers_scale(s_cpu, s_coh32);
+
+  std::printf("[Model 5: Illness-Death Cohort Portfolio B=%d N=%d (4 streams + PV)]\n", B, N);
+  std::printf("  CPU            : %.2f ms\n", r_cpu.total_ms);
+  std::printf("  GPU-1D  (f64)  : warm(h2d=%.2f kern=%.2f d2h=%.2f tot=%.2f) | rel_err=%.2e\n",
+              r_1d.h2d_ms, r_1d.kernel_ms, r_1d.d2h_ms, r_1d.total_ms, e1);
+  std::printf(
+      "  GPU-Coh (f64)  : compile=%.2f warm(h2d=%.2f kern=%.2f d2h=%.2f tot=%.2f, chunks=%d) | "
+      "rel_err=%.2e\n",
+      r_coh_cold.compile_ms, r_coh.h2d_ms, r_coh.kernel_ms, r_coh.d2h_ms, r_coh.total_ms,
+      r_coh.chunks, ec);
+  std::printf("  GPU-Coh chunk  : chunks=%d tot=%.2f | rel_err=%.2e\n", r_coh_chunk.chunks,
+              r_coh_chunk.total_ms, ecc);
+  std::printf(
+      "  GPU-Coh (f32)  : compile=%.2f warm(h2d=%.2f kern=%.2f d2h=%.2f tot=%.2f, chunks=%d) | "
+      "prob=%.2e scale=%.2e\n",
+      r_coh32_cold.compile_ms, r_coh32.h2d_ms, r_coh32.kernel_ms, r_coh32.d2h_ms, r_coh32.total_ms,
+      r_coh32.chunks, ec32_prob, ec32);
+  assert_true(e1 < 1e-12, "Model 5 GPU-1D FP64 matches CPU within 1e-12");
+  assert_true(ec < 1e-12, "Model 5 GPU-Cohort FP64 matches CPU within 1e-12");
+  assert_true(ecc < 1e-12 && r_coh_chunk.chunks > 1,
+              "Model 5 chunked GPU-Cohort FP64 matches CPU within 1e-12");
+  assert_true(ec32_prob < 1e-5 && ec32 < 1e-5,
+              "Model 5 GPU-Cohort FP32 matches CPU scale within 1e-5");
+}
+
+}  // namespace
+
+int main() {
+  check_packed_table_layout();
+  check_parameter_specific_ir();
+  run_planner_unit_tests();
+
+  smflow::gpu::Runner runner;
+  check_unavailable_device(runner);
+  const auto& devs = runner.devices();
+  const auto host = smflow::gpu::probe_host();
+  std::printf("Host CPU: %d threads, SIMD width=%d doubles, est=%.1f FP64 GFLOP/s\n",
+              host.cpu_threads, host.simd_doubles, host.est_cpu_fp64_gflops);
+  std::printf("Detected OpenCL devices: %zu\n", devs.size());
+  for (const auto& d : devs) {
+    std::printf(
+        "  [%d] %s | %s | CUs=%u | %s | warp/wave=%u | VRAM=%.2f GB | est=%.1f FP64 / %.0f FP32 "
+        "GFLOP/s | fp64=%s\n",
+        d.index, d.name.c_str(), smflow::gpu::vendor_label(d.vendor), d.compute_units,
+        smflow::gpu::fp64_tier_label(d.fp64_tier), d.subgroup_width,
+        static_cast<double>(d.global_mem_bytes) / (1024.0 * 1024.0 * 1024.0), d.est_fp64_gflops,
+        d.est_fp32_gflops, d.supports_fp64() ? "YES" : d.unavailable_reason.c_str());
+  }
+
+  if (!runner.has_fp64_gpu()) {
+    std::printf("No IEEE-754 FP64 GPU detected on this machine; skipping live GPU kernel tests.\n");
+    return 0;
+  }
+
+  // Verify GLM GPU device selection respects Runner::mark_device_blocked() and
+  // executes an OpenCL FP64 fit matching CPU within 1e-12.
+  {
+    smflow::gpu::DeviceInfo glm_dev;
+    std::string why;
+    assert_true(smflow::gpu::detail::pick_glm_gpu_device(-1, glm_dev, why),
+                "pick_glm_gpu_device finds available FP64 GPU");
+    runner.mark_device_blocked(glm_dev.fingerprint(), "blocked in test");
+    smflow::gpu::DeviceInfo blocked_dev;
+    const bool picked_while_blocked =
+        smflow::gpu::detail::pick_glm_gpu_device(glm_dev.index, blocked_dev, why);
+    assert_true(!picked_while_blocked && why == "blocked in test",
+                "pick_glm_gpu_device respects Runner::mark_device_blocked");
+    smflow::gpu::Runner retry;
+    assert_true(!retry.devices()[glm_dev.index].available,
+                "A new runner applies the shared device block");
+    std::string probe_reason;
+    assert_true(retry.probe_device(glm_dev.index, probe_reason),
+                "A safety probe can retry a blocked device");
+    retry.clear_blocked_devices();
+    assert_true(retry.devices()[glm_dev.index].available,
+                "Clearing a device block restores the original device capabilities");
+    runner.clear_blocked_devices();
+
+    const std::size_t n = 64;
+    std::vector<double> x0(n, 1.0);
+    std::vector<double> x1(n);
+    std::vector<double> y(n);
+    for (std::size_t i = 0; i < n; ++i) {
+      x1[i] = static_cast<double>(i) * 0.05;
+      y[i] = 1.5 + 2.25 * x1[i];
+    }
+    smflow::glm::DesignBlock blk;
+    blk.kind = smflow::glm::BlockKind::kDense;
+    blk.n_cols = 2;
+    blk.num_cols = {x0.data(), x1.data()};
+    smflow::glm::DesignMatrix dm;
+    dm.n_rows = n;
+    dm.n_cols = 2;
+    dm.blocks.push_back(blk);
+    smflow::glm::FamilySpec fspec;
+    smflow::glm::FitOptions fopt;
+    smflow::gpu::GlmGpuOptions gopt;
+    gopt.mode = smflow::gpu::GlmDeviceMode::kGpu;
+    gopt.allow_cpu_fallback = false;
+    smflow::gpu::GlmGpuReport grep;
+    const auto cpu_fit = smflow::glm::fit_glm(dm, y.data(), nullptr, nullptr, fspec, fopt);
+    const auto gpu_fit =
+        smflow::gpu::fit_glm_device(dm, y.data(), nullptr, nullptr, fspec, fopt, gopt, &grep);
+    assert_true(grep.used_gpu, "fit_glm_device ran on OpenCL FP64 GPU");
+    assert_true(max_rel_diff(cpu_fit.coefficients, gpu_fit.coefficients) < 1e-12,
+                "fit_glm_device OpenCL FP64 matches CPU within 1e-12");
+
+    fopt.keep_fitted = true;
+    const auto fit = [&](const std::vector<double>& response) {
+      smflow::gpu::GlmGpuReport report;
+      auto result = smflow::gpu::fit_glm_device(dm, response.data(), nullptr, nullptr, fspec, fopt,
+                                                gopt, &report);
+      if (!report.used_gpu) {
+        throw std::runtime_error("Expected a live OpenCL GLM fit");
+      }
+      return result;
+    };
+    std::vector<double> other_y(n);
+    for (std::size_t row = 0; row < n; ++row) {
+      other_y[row] = 4.0 - 0.75 * x1[row];
+    }
+    const auto expected = fit(y);
+    const auto other_expected = fit(other_y);
+    std::promise<void> start;
+    const auto ready = start.get_future().share();
+    const auto check_concurrent_fits = [&](const auto& response, const auto& reference) {
+      ready.wait();
+      for (int repeat = 0; repeat < 12; ++repeat) {
+        const auto actual = fit(response);
+        if (reference.coefficients != actual.coefficients ||
+            reference.fitted_values != actual.fitted_values) {
+          return false;
+        }
+      }
+      return true;
+    };
+    auto other = std::async(std::launch::async,
+                            [&] { return check_concurrent_fits(other_y, other_expected); });
+    start.set_value();
+    const bool first_matches = check_concurrent_fits(y, expected);
+    assert_true(other.get() && first_matches, "Concurrent OpenCL GLM fits preserve both results");
+  }
+
+  test_model1_point_annuity(runner);
+  test_model2_cyclic_markov(runner);
+  test_model3_semimarkov_duration(runner);
+  test_model4_3axis_ir_neural_net(runner);
+  test_model5_cohort_illness_death(runner);
+  std::printf("[ALL PASS] smflow GPU backend verified.\n");
+  return 0;
+}

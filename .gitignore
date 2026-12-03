@@ -1,0 +1,22 @@
+# R test output
+/frontends/r/tests/testthat/_problems/
+/frontends/r/tests/testthat/testthat-problems.rds
+
+# R package and documentation output
+/frontends/r/inst/doc/
+/frontends/r/docs/
+Rplots.pdf
+*.Rcheck/
+smflow_*.tar.gz
+smflow_*.zip
+/frontends/r/CRAN-RELEASE
+/frontends/r/CRAN-SUBMISSION
+*.o
+*.obj
+*.a
+*.so
+*.dll
+*.dylib
+
+# Native CMake builds
+/build*/

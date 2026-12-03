@@ -1,0 +1,145 @@
+# smflow C and C++ Engine
+
+The `core/` directory owns GLM fitting, model planning, and CPU solvers. The
+header-only C++17 implementation also includes `compiler/` for IR and code
+generation and `runtime/` for solve orchestration and OpenCL execution.
+`abi/` exposes the CPU pipeline in an optional versioned C shared library.
+
+See [docs/method.md](../docs/method.md) for the mathematical scheme and
+[docs/architecture.md](../docs/architecture.md) for the header layout and
+dependency graph. The [C and C++ guide](../examples/README.md) shows how to
+link the native targets and run the examples.
+
+The [native GLM interface](include/smflow/glm.h) fits structured designs on
+the threaded CPU. The [OpenCL GLM runtime](../runtime/include/smflow/gpu/glm_opencl.h)
+adds device dispatch. In R,
+[the fit-to-projection guide](../frontends/r/vignettes/from-data.Rmd) shows
+how `sm_glm()` and `glm_to_r()` connect fitted rates to the solver.
+
+## Interfaces
+
+| Interface | Build requirements | Entry point |
+|---|---|---|
+| **C++17 CPU** | C++17 compiler | [`smflow/solve.h`](../runtime/include/smflow/solve.h) · CMake target `smflow::core` |
+| **C++17 OpenCL GPU** | C++17 compiler and an OpenCL FP64 runtime | [`smflow/gpu.h`](../runtime/include/smflow/gpu.h) · CMake target `smflow::gpu` |
+| **Versioned C ABI** | C++17 compiler for `smflow_c` shared library and C compiler for client | [`smflow/c_api.h`](../abi/include/smflow/c_api.h) · CMake target `smflow_c` |
+
+### Header layout (`include/smflow/`)
+
+Each native layer contributes an `include/smflow/` tree to the same public
+namespace. Configure CMake from the repository root to compose the include
+paths. `smflow::numerics` exposes the numerical layer. `smflow::compiler`
+adds IR and code generation. `smflow::runtime` exposes the shared C++ API.
+Public headers include any private implementations from domain-specific
+`detail/` directories.
+
+## Planning and aggregation
+
+The [portfolio planner](include/smflow/portfolio_plan.h) classifies initial
+states from borrowed mass columns and uses those groups to bucket individual
+horizons before CPU or OpenCL execution. Each bucket keeps individuals in
+ascending horizon order and preserves their input order at equal horizons. The
+[portfolio planning test](../tests/core/portfolio_plan.cpp) checks state reachability, merged
+groups, and horizon partitions. The planner builds the state graph once for
+all starting states. The [aggregation API](include/smflow/aggregate.h)
+keeps opposite signed zeros distinct in floating-point group keys, since
+model functions can distinguish them.
+
+`plan::describe_grid()` validates the same inputs as `plan::make_grid()` and
+returns the grid sizes and limits. Its point arrays are empty. Use it for
+planning and use `make_grid()` before evaluating functions on grid points.
+
+The fused CPU solver reuses one SIMD result within a group when its initial
+masses, transition rates, payment inputs, event times, and output weights
+are identical. The [fused groups test](../tests/core/fused_groups.cpp)
+checks exact agreement with ordinary SIMD execution.
+
+## Optional OpenCL GPU execution
+
+Add the repository root in CMake and link `smflow::gpu`. The GPU runner consumes the
+same `ModelSpec`, loads the system OpenCL driver dynamically at run time (zero
+build-time GPU SDK), verifies strict IEEE-754 float64 (`cl_khr_fp64`), adapts
+CPU vs. GPU kernel layouts automatically, and falls back transparently to CPU
+when no compatible device is available. With `DevicePreference::Gpu` and
+`allow_cpu_fallback = false`, an unavailable or failed GPU raises `smflow::error`.
+An explicit `device_index` must identify an OpenCL GPU.
+Within a solve, the OpenCL planner and kernel generator share the table layout.
+Repeated uses of a table share one packed offset and use the largest required extent.
+The planner lowers each registered IR function once, and the kernel generator uses
+the same source.
+CPU and GPU use the same recording grid. A partial final interval flushes
+streamed cashflows through the policy's final step.
+Both cohort planners use the same downstream graph traversal to check for
+cycles and identify absorbing states. The
+[cohort topology test](../tests/compiler/cohort_topology.cpp) checks both
+planners without an OpenCL device.
+
+The [GPU test](../tests/runtime/gpu_solve.cpp) tests the device planner and,
+when a float64 OpenCL GPU is present, checks elementwise CPU/GPU agreement
+to `1e-12` and rejects non-finite results.
+
+## Versioned C ABI
+
+[`abi/include/smflow/c_api.h`](../abi/include/smflow/c_api.h) defines the stable v1
+pointer/count descriptors, status codes, cancellation hooks, and handle
+lifetimes. Returned array pointers borrow storage from the result handle until
+the result is freed. The v1 ABI also exposes language-agnostic IR v2 graph
+construction (`smflow_v1_ir_*`), in-process JIT compilation
+(`smflow_v1_ir_compile`), and zero-callback IR or native row-function bindings
+(`smflow_v1_bind_ir`, `smflow_v1_bind_native`, `smflow_v1_bound_function`),
+backed by built-in fused kernels inside `smflow_c`.
+
+Enable `SMFLOW_BUILD_C_API` to build `smflow_c`. See the
+[C quickstart](../examples/README.md#c-abi) for a complete client.
+
+## Portability and build flags
+
+- All public headers compile cleanly with `-std=c++17 -Wall -Wextra -pedantic`.
+- `smflow::numerics` links OpenMP when available and propagates the platform's C++
+  thread dependency otherwise. To exercise the fallback, configure CMake with
+  `-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON`.
+- `smflow/jit.h` compiles `smflow::ir::Graph` expressions in memory to
+  `sm_row_fn` / `sm_points_fn` pointers (x86-64 AVX2+FMA with W^X RX pages and
+  transparent fallback to a portable SIMD bytecode evaluator on ARM64,
+  `-DSMFLOW_NO_DISPATCH`, or restricted environments).
+- The CPU JIT and OpenCL share IR optimizations that preserve arithmetic
+  operand order and intermediate rounding. Write `expm1()` or `log1p()`
+  explicitly when the corresponding small-argument formulas are intended.
+- `smflow::table::IrTable` evaluates axis-table programs with up to 192
+  instructions.
+- Define `-DSMFLOW_NO_DISPATCH` to build without x86-64 runtime ISA dispatch
+  (portable scalar/auto-vectorized path).
+- For a SIMD-only OpenMP build, define `SMFLOW_OPENMP_SIMD` alongside the
+  compiler's SIMD-only flag. Full OpenMP builds enable the directives
+  through `_OPENMP`.
+- Do not enable `-ffast-math`: the engine relies on strict IEEE-754 handling
+  for `NaN`, `±Inf`, and `-0.0`.
+- Workers capture an exception within their parallel region and rethrow it on
+  the calling thread after the team finishes.
+- GLM fitting can report accepted iteration numbers and deviances through
+  `FitOptions::report_iteration` on the calling thread, on CPU and OpenCL.
+  Both backends share row validation, row compression, and result assembly.
+  Fit diagnostics use the original observations.
+- CPU group calibration tries each candidate thread count twice and retains
+  the count with the fastest observed solve. The calibration stores thread
+  counts and elapsed times.
+- Device calibration snapshots track new workload timings and changes to the
+  preferred GPU layout, including when a full cache replaces an entry.
+- The compiled-module cache tries the oldest artifacts first when it exceeds
+  its byte limit and stops once it reaches three quarters of the limit.
+  The in-memory module policy bounds the index by entry count and bytes.
+- `runtime/module_artifacts.h` handles disk hits, stale failure markers and
+  atomic publication of complete compiler artifacts; `runtime/module_runtime.h`
+  orchestrates content-addressed module builds, LRU disk pruning,
+  `SessionModuleCache`, and uniform `LoadedNativeFunction`/`LoadedFusedKernel`
+  handles across language bindings.
+- Portfolio planning accepts compact indices into the declared starting states.
+  The planner validates strides for compact factors. Core defines cashflow codes.
+  Runtime defines parameter-block layouts shared by the bindings.
+- `glm.h` uses the same knot and boundary setup to evaluate spline designs and produce
+  polynomial pieces for traceable expressions.
+- Runtime modules and optional OpenCL use the same platform loader. Binding
+  handles retain a module while any resolved symbol is in use.
+- Module fingerprints follow literal transitive includes of the installed
+  headers and hash their original bytes in the order supplied by the binding.
+  A quoted include can resolve beside its containing header.

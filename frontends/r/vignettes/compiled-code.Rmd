@@ -1,0 +1,444 @@
+---
+title: "Compiled intensities: sm_r(), sm_cpp() and your own package"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Compiled intensities: sm_r(), sm_cpp() and your own package}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache, and chunks that compile C++ are shown, not run.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+`solve_model()` compiles ordinary R functions automatically by lowering their
+arithmetic into the engine's expression IR and compiling in-process (no C++
+toolchain required on CPU or OpenCL GPU). Use `sm_r()` to require strict
+validation and `exp()`-of-sum splitting at model declaration time, and use
+`sm_cpp()` for hand-written C++ code you want to run directly inside the
+parallel solver. Compiling `sm_cpp()`, custom fused solver kernels, or
+`sm_precompile()` packages needs a C++ toolchain (Rtools on Windows); where
+this vignette was built without one, the chunks that compile C++ are shown
+without their output.
+
+```{r}
+library(smflow)
+ss <- state_space(c("disabled", "dead"), "disabled -> dead")
+```
+
+## `sm_r()`: an R function, compiled
+
+A function written in base R arithmetic does not have to be rewritten in C++.
+Wrap it in `sm_r()`, and `solve_model()` lowers it directly to the engine's
+expression IR and compiles it in-process (with no C++ toolchain needed). It
+also splits the function by the inputs its parts read, as `sm_product()` would:
+below, the part of `t` and `age` is evaluated once per individual and step, and
+the part of `d` once per duration, not the whole function at every point.
+Before the solve, each compiled part is checked against the same part in R at a
+few points.
+
+```{r, eval = compile}
+hazard_r <- sm_r(function(t, d, age, a, b, c, tau) {
+  level <- a * exp(b * (age + t - 50))
+  level * (1 + c * exp(-d / tau))
+})
+model_r <- build_model(ss, transitions = list("disabled -> dead" = hazard_r))
+res_r <- solve_model(
+  model_r,
+  "disabled",
+  horizon = 10,
+  steps_per_unit = 12,
+  data = data.frame(age = c(40, 60)),
+  record_interval = 1,
+  params = list(a = 0.002, b = 0.08, c = 0.5, tau = 2)
+)
+round(res_r$probability[,, "disabled"], 4)
+```
+
+What cannot be translated is an error when `sm_r()` is called, with the reason:
+
+```{r, error = TRUE}
+sm_r(function(d) max(d, 1)) # max() combines values; pmax() is meant
+```
+
+`?sm_r` lists what can be lowered: arithmetic, comparisons, `ifelse()`,
+`pmin()`, `pmax()`, the usual elementary functions, local variables, and
+elements of vector parameters such as `w[3]`. It runs in-process without a C++
+toolchain; only `options(smflow.ir_jit = "off")` or `sm_precompile()` invokes
+the external C++ compiler.
+
+Ordinary R functions also support automatic tracing of `poly()` with raw
+powers or fitted coefficients, one-dimensional `approx()`, and
+`cut(..., labels = FALSE)`. You can pass matrices and arrays in `params`.
+The tracer uses their dimensions and can follow computed vector and matrix
+indices such as `rates[cbind(i, j)]`.
+
+## Tables in ordinary R functions
+
+Use `sm_lookup()` for a step table and `sm_interp()` for linear interpolation.
+The first entry is at index zero and indices outside the table use its end
+positions. The table comes from `params`, so a new set of rates can use the
+same model.
+
+```{r}
+table_model <- build_model(
+  ss,
+  transitions = list(
+    "disabled -> dead" = function(t, age, rates) sm_interp(rates, age + t - 60)
+  )
+)
+table_res <- solve_model(
+  table_model,
+  "disabled",
+  horizon = 2,
+  steps_per_unit = 4,
+  data = data.frame(age = c(60, 61)),
+  params = list(rates = c(0.01, 0.012, 0.015, 0.017))
+)
+round(table_res$probability[,, "disabled"], 4)
+```
+
+```{r check-interpolated-rate, include = FALSE}
+# The integral of each linear segment is the average of its endpoints.
+integrated_rate <- c(
+  (0.01 + 0.012) / 2 + (0.012 + 0.015) / 2,
+  (0.012 + 0.015) / 2 + (0.015 + 0.017) / 2
+)
+survival <- table_res$probability[table_res$times == 2, , "disabled"]
+stopifnot(
+  "Survival under the interpolated rates agrees with the integrated hazard" =
+    length(survival) == length(integrated_rate) &&
+    max(abs(survival - exp(-integrated_rate))) < 1e-12
+)
+```
+
+For a traced intensity such as `time_rate(age + t) * duration_scale(d)`, the
+solver can tabulate the two parts over individual and time, and over duration,
+respectively. The same part evaluated on the same grid can serve several
+intensities or payments. `sm_report()` shows the axes of the compiled parts
+when `options(smflow.report = TRUE)` is set before the solve.
+
+Nested expressions can share a table too. For example, the solver can compute
+`log1p(age + t) + sin(age + t)` on the individual and time grid even when
+it is inside `exp(log1p(age + t) + sin(age + t) - d)`. The duration row reads
+that value once and evaluates the outer expression for its duration cells.
+Similarly, `log1p(age + d) + sin(age + d)` can use a table over individual
+and duration. The solver can reuse its entries at multiple calendar times.
+If a duration limit maps several cells to one duration, they share its entry.
+
+## An XGBoost model saved as JSON
+
+Pass a saved JSON model file to `sm_xgboost()`. In R, save the fitted booster
+with `xgboost::xgb.save(fit, "model.json")`. For a Cox model, give
+`sm_xgboost()` the baseline hazard fitted on the same scale as the booster's
+hazard ratios. This example uses a bundled Cox model and a constant baseline
+of 0.02 per year.
+
+```{r}
+if (requireNamespace("jsonlite", quietly = TRUE)) {
+  file <- system.file("examples", "xgboost-cox.json", package = "smflow")
+  hazard <- sm_xgboost(file, baseline = 0.02)
+  ss_cox <- state_space(c("healthy", "dead"), "healthy -> dead")
+  model_cox <- build_model(ss_cox, transitions = list("healthy -> dead" = hazard))
+  res_cox <- solve_model(
+    model_cox,
+    "healthy",
+    horizon = 2,
+    steps_per_unit = 12,
+    data = data.frame(age = c(45, 65)),
+    record_interval = 1
+  )
+  round(res_cox$probability[,, "healthy"], 4)
+}
+```
+
+Saved feature names match data columns, with `t` and `d` for time and duration.
+Supply `features = c("salary", "t", "d")` to bind an unnamed model whose
+features occur in that order. The solver follows each person's fixed
+covariate paths, such as salary splits, once per batch. It reuses those
+paths across all steps and duration cells. Identical subtrees share
+storage, and splits with identical outcomes are removed automatically.
+
+Adjacent cells reuse the prediction until they cross a threshold on the
+paths that produced it. For duration grids that also vary by time or
+individual, the fused solver can compile the booster's split functions
+on the first solve and cache the evaluator by its generated source.
+The bundled C++ evaluator also reuses predictions for larger forests and
+on systems without a compiler.
+
+`count:poisson` and `reg:squarederror` can supply the intensity directly when
+their response is a rate per unit of the solver's time. The importer supports
+single-output `gbtree` boosters with numeric splits. Missing values follow
+the saved default branches. Prediction uses all trees in the saved model.
+
+## `sm_cpp()`: C++ inside your script
+
+You write the value at **one point**: clock time `t` and duration `d`. The
+code can use the named data columns (one `double` per individual) and the
+named parameters (vector parameters are also available as arrays with a
+trailing underscore). A single expression needs no `return`.
+
+```{r, eval = compile}
+hazard <- sm_cpp(
+  "a * exp(b * (age + t - 50.0)) * (1.0 + c * exp(-d / tau))",
+  data = "age",
+  params = c("a", "b", "c", "tau")
+)
+
+model <- build_model(ss, transitions = list("disabled -> dead" = hazard))
+res <- solve_model(
+  model,
+  "disabled",
+  horizon = 10,
+  steps_per_unit = 12,
+  data = data.frame(age = c(40, 60)),
+  record_interval = 1,
+  params = list(a = 0.002, b = 0.08, c = 0.5, tau = 2)
+)
+round(res$probability[,, "disabled"], 4)
+```
+
+```{r check-compiled-r-and-cpp, include = FALSE, eval = compile}
+stopifnot(
+  "Compiled R and C++ agree for the same hazard" =
+    length(res$probability) > 0 &&
+    isTRUE(all.equal(res$probability, res_r$probability, tolerance = 1e-12))
+)
+```
+
+The function is compiled when it is created (about a second), so a typing
+mistake shows up immediately with the compiler's message. The machine code
+(never any results) is cached in `tools::R_user_dir("smflow", "cache")`;
+the next R session loads it in milliseconds. Set
+`options(smflow.cpp_cache_limit = bytes)` with a positive, finite number of
+bytes to adjust the disk budget. A live model keeps its compiled functions
+callable across session-cache eviction.
+
+Code that is a single expression, like `hazard` above, is split by the inputs
+its parts read: the factor of `age` and `t` and the factor of `d` are
+compiled separately, so each is computed on its own small grid instead of at
+every combination of individual, time and duration. Nothing changes in how
+you use the function, and each solve checks the parts against the code as
+written. `split = FALSE` keeps the code as one function; code with
+statements is always one function.
+
+## Writing fast code: `real` and `select()`
+
+`t` and `d` have the type `real`. The solver evaluates the function for
+several durations at a time with SIMD instructions, provided the code keeps
+to two rules:
+
+1. Declare every value that depends on `t` or `d` as `real` (or `auto`).
+   Covariates, parameters and loop counters stay `double` / `int`.
+2. Write `select(condition, a, b)` where you would write `condition ? a : b`
+   or an `if` on such a value.
+
+```{r, eval = compile}
+# an annuity that starts after a waiting period and is indexed over time
+annuity <- sm_cpp(
+  "
+  const real indexed = salary * exp(0.02 * t);
+  return select(d >= waiting, replacement * indexed, 0.0);",
+  data = "salary",
+  params = c(replacement = 1, waiting = 1)
+)
+```
+
+Code that does not follow the rules still works: `sm_cpp()` notices that it
+does not compile as SIMD code and compiles it as ordinary scalar code
+instead, which is typically two to four times slower. Pass `simd = TRUE` to
+get an error with the compiler's objection instead of the silent fallback.
+
+```{r, error = TRUE, eval = compile}
+sm_cpp("double v = d > 1.0 ? 0.02 : 0.01; return v;", simd = TRUE)
+```
+
+Available functions (accurate to about one unit in the last place, on `real`
+and `double`): `exp`, `expm1`, `log`, `log1p`, `tanh`, `sigmoid`, `softplus`,
+`sin`, `cos`, `sqrt`, `fabs`, `fmin`, `fmax`, `pow`.
+
+### Vector parameters, loops and dense layers
+
+Loops with fixed bounds and local arrays are fine. `sm_dot(x, w, n)` is the
+sum of `x[i] * w[i]`, and `sm_affine(y, x, w, b, n_in, n_out)` is a dense
+layer `y[j] = b[j] + sum_i x[i] * w[i * n_out + j]` (pass `nullptr` for `b`
+to leave the offset out). Declaring the length of a vector parameter lets
+`solve_model()` check it:
+
+```{r, eval = compile}
+# one dense layer on attained age and log duration, with a log link:
+# 2 inputs -> 8 sigmoid units -> exp(output)
+net <- sm_cpp(
+  "
+  const real in0 = (age + t - 50.0) / 15.0, in1 = log1p(d);
+  real h[8];
+  for (int j = 0; j < 8; ++j) h[j] = sigmoid(in0 * w1_[j] + in1 * w1_[8 + j] + b1_[j]);
+  return exp(b2 + sm_dot(h, w2_, 8));",
+  data = "age",
+  params = c(w1 = 16, b1 = 8, w2 = 8, b2 = 1)
+)
+```
+
+## Mistakes are rejected, not computed
+
+```{r, error = TRUE, eval = compile}
+# a parameter the code needs is missing
+solve_model(
+  model,
+  "disabled",
+  1,
+  4,
+  data = data.frame(age = 40),
+  params = list(a = 0.002, b = 0.08, c = 0.5)
+)
+```
+
+```{r, error = TRUE, eval = compile}
+# a function that returns NaN for some individual is rejected before the solve
+bad <- sm_cpp("log(age - 50.0) + 0.0 * d", data = "age")
+solve_model(
+  build_model(ss, transitions = list("disabled -> dead" = bad)),
+  "disabled",
+  1,
+  4,
+  data = data.frame(age = c(60, 40))
+)
+```
+
+```{r, error = TRUE, eval = compile}
+# a vector parameter of the wrong length
+set.seed(1)
+solve_model(
+  build_model(ss, transitions = list("disabled -> dead" = net)),
+  "disabled",
+  1,
+  4,
+  data = data.frame(age = 40),
+  params = list(w1 = rnorm(12), b1 = rnorm(8), w2 = rnorm(8), b2 = -4)
+)
+```
+
+The parameter block is followed by a guard of `NaN` values, so code that reads
+past the end of a vector parameter whose length was not declared is also
+rejected before the solve instead of computing with unrelated memory. A C++
+exception thrown inside the function is caught and reported in the same way.
+
+## Compiled intensities in your own package
+
+For production, put the C++ in your own package's `src/`: it is compiled once
+when the package is installed (end users of a binary build need no compiler)
+and checked by the compiler. A complete example package ships with
+smflow:
+
+```{r}
+example_dir <- system.file("examples", "disabilityhazards", package = "smflow")
+list.files(example_dir, recursive = TRUE)
+```
+
+Three things are needed.
+
+**1. `DESCRIPTION`**
+
+```
+Imports: Rcpp, smflow
+LinkingTo: Rcpp, smflow
+```
+
+**2. `src/*.cpp`** — the same point functions as in `sm_cpp()`, with the
+numbers of data columns and parameters declared. Use `SM_POINT_SOURCE()` so the
+pointer carries its C++ source text (tier `A-opaque` in `sm_report()`), or
+`SM_POINT_FUNCTION()` for a pointer-only function (tier `B`):
+
+```cpp
+#include <Rcpp.h>
+#include <smflow_plugin.h>
+
+// 1 data column (age), 3 parameters
+SM_POINT_SOURCE(disabled_mortality, 1, 3,
+  SM_USING_MATH;
+  const double age = in.x<0>();
+  const double a = in.par<0>(), b = in.par<1>(), c = in.par<2>();
+  return a * exp(b * (age + t - 20.0)) * (1.0 + c * exp(-d));
+);
+
+// [[Rcpp::export(.disabled_mortality_pointer)]]
+SEXP disabled_mortality_pointer() {
+  return smflow::sm_point<disabled_mortality>("age", "mort_a", "mort_b", "mort_c");
+}
+```
+
+**3. `R/*.R`**
+
+```r
+#' @export
+disabled_mortality <- function() smflow::sm_native(.disabled_mortality_pointer())
+```
+
+That is all. The header evaluates each function several durations at a time
+and, on x86-64, also builds an AVX2 version that is chosen when the CPU that
+runs the code supports it, so a binary package is both portable and fast. On
+Windows one line in `src/Makevars.win` enables that version:
+
+```{r}
+sm_package_flags()
+```
+
+What is checked for you:
+
+* `in.x<I>()` / `in.par<I>()` outside the declared range does not compile;
+* the names given to `sm_point<...>("age", "a", ...)` must be exactly one per
+  input, or it does not compile;
+* `sm_native()` rejects pointers that were not created by smflow's plugin
+  interface, pointers built against another interface version, and
+  mismatching data or parameter counts;
+* every compiled function is called for every individual before the solve and
+  rejected if it returns `NaN` or infinite values.
+
+```r
+library(disabilityhazards)
+model <- build_model(ss, transitions = list(
+  "healthy -> disabled" = function(t, age) 0.0004 * exp(0.06 * (age + t - 20)),
+  "healthy -> dead"     = function(t, age) 0.00005 * exp(0.09 * (age + t - 20)),
+  "disabled -> healthy" = recovery(),
+  "disabled -> dead"    = disabled_mortality()
+))
+res <- solve_model(model, "healthy", 30, 12, data = portfolio,
+                   params = default_parameters(), cashflows = cf)
+```
+
+## Precompile a model written in R
+
+`sm_precompile()` turns the other way round: the model stays written in R
+(plain R functions, `sm_r()` and `sm_cpp()`), and the C++ that
+`solve_model()` would compile for it goes into your package's `src/`. It is
+then compiled once, when the package is installed: users need no C++
+compiler, and the first solve does not wait for one. That code is every
+compiled part of the intensities and payments and the kernel compiled for
+the model's structure, exactly as `solve_model()` would build it at run time.
+
+Give it the package folder (a new or empty folder becomes a minimal package)
+and the solves your package makes, typically on a small portfolio:
+
+```r
+sm_precompile("mymodels", {
+  solve_model(model, "healthy", 5, 12, data = portfolio[1:2, ], cashflows = cf)
+})
+# R CMD INSTALL mymodels
+```
+
+Once the package is loaded, `solve_model()` takes the compiled code from it
+wherever it would otherwise compile the same code; the numbers are the same.
+What is compiled depends on the model, the cashflows, the views and the
+outputs, not on data, parameters, horizon or portfolio, so one solve per
+combination your package uses is enough. A solve that needs code that was
+not precompiled compiles it at run time, as before. Run `sm_precompile()`
+again after changing the model or installing another version of smflow;
+code compiled against other smflow headers is not used, with a message
+saying so.

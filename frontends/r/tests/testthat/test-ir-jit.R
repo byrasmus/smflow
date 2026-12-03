@@ -1,0 +1,510 @@
+test_that("the model graph shares live expressions and omits unreachable output work", {
+  ns <- asNamespace("smflow")
+  withr::local_options(smflow.reuse = TRUE, smflow.auto_r = TRUE, smflow.ir_axis_tables = TRUE)
+  ss <- state_space(c("a", "b", "side", "end"), c("a -> b", "a -> side", "b -> end", "side -> end"))
+  shared <- function(level) 0.001 * (level + 1)
+  dead <- function(dead_field) dead_field
+  m <- build_model(
+    ss,
+    transitions = list(
+      "a -> b" = shared,
+      "a -> side" = 0.02,
+      "b -> end" = shared,
+      "side -> end" = dead
+    ),
+    derived = list(
+      base = function(age) age / 2,
+      level = function(base) 1 + base,
+      dead_field = function(age) stop("dead field")
+    )
+  )
+  cf <- cashflows(
+    ss,
+    paid = cf_state_rate(b = shared),
+    scaled = cf_state_rate(b = cf_scaled("core", weight = shared)),
+    ignored = cf_scheduled_event(when = function(dead_field) dead_field, side = dead),
+    cores = list(core = 1)
+  )
+  views <- list(
+    paid = view_raw("paid"),
+    scaled = view_raw("scaled"),
+    weighted = view_group("paid", weight = shared)
+  )
+  data <- data.frame(age = c(40, 50))
+  plan <- ns$prepare_plan(
+    m,
+    "a",
+    2,
+    4,
+    data,
+    list(),
+    0,
+    NULL,
+    cf,
+    views,
+    list(record_every = 1L, limits = duration_limits()),
+    NULL,
+    1L
+  )
+  ir <- plan$ir
+  expect_identical(vapply(ir$exits[[1L]], `[[`, "", "key"), c("a -> b", "a -> side"))
+  expect_identical(ir$exits[[3L]], list())
+  expect_length(ir$cf$tasks, 2L)
+  expect_identical(names(ir$fields), c("base", "level"))
+  root <- ir$exits[[1L]][[1L]]$spec$id
+  expect_identical(ir$cf$tasks[[1L]]$spec$id, root)
+  expect_identical(ir$cf$atts[[2L]]$weight$id, root)
+  expect_identical(ir$cf$views$weighted$weight$id, root)
+  product <- ir$nodes[[root]]$args[[1L]]
+  factor <- ir$nodes[[ir$nodes[[product]]$args[[1L]]]]
+  expect_match(ir$programs[[factor$program]], "leaf(level)", fixed = TRUE)
+  ctx <- ns$new_context("test", c(b = 2L, n = 8L, k = 8L))
+  ev <- ns$new_evaluator(as.list(data), list(), ir$fields, 2L, new.env(parent = emptyenv()))
+  expect_identical(ns$ir_factor_axes(factor$leaf, ctx, ev), "b")
+  run <- function() {
+    solve_model(
+      m,
+      "a",
+      2,
+      4,
+      data = data,
+      cashflows = cf,
+      views = views,
+      probability = NULL,
+      batch_size = 1L
+    )
+  }
+  used <- run()
+  independent <- withr::with_options(list(smflow.reuse = FALSE), run())
+  expect_identical(used$cashflows, independent$cashflows)
+})
+
+test_that("normalized programs keep independent bindings and preserve operand order", {
+  ns <- asNamespace("smflow")
+  withr::local_options(smflow.reuse = TRUE, smflow.auto_r = TRUE, smflow.ir_axis_tables = TRUE)
+  f <- function(t) t + 0.01
+  g <- function(t) ((t + 0.01))
+  h <- function(t) 0.01 + t
+  specs <- list(f, g, h, 0, -0, sm_product(f, h), sm_product(h, f))
+  graph <- ns$ir_bind_model(list(
+    exits = list(lapply(specs, function(x) list(spec = ns$as_spec(x))))
+  ))
+  roots <- vapply(graph$exits[[1L]], function(e) e$spec$id, 0L)
+  factors <- function(root) graph$nodes[[graph$nodes[[root]]$args[[1L]]]]$args
+  program <- function(i) graph$nodes[[factors(roots[i])]]$program
+  expect_identical(program(1L), program(2L))
+  expect_false(identical(program(1L), program(3L)))
+  expect_false(identical(factors(roots[1L]), factors(roots[2L])))
+  expect_false(identical(roots[4L], roots[5L]))
+  expect_identical(factors(roots[6L]), rev(factors(roots[7L])))
+})
+
+test_that("scheduled and duration targets can reference the same live input", {
+  ns <- asNamespace("smflow")
+  withr::local_options(smflow.reuse = TRUE)
+  ss <- state_space(c("a", "b"), "a -> b")
+  model <- build_model(ss, transitions = list("a -> b" = 0.05))
+  event <- function(target) target
+  cf <- cashflows(
+    ss,
+    calendar = cf_scheduled_event(event, a = 2),
+    waiting = cf_duration_event(at = list(a = event), a = 3)
+  )
+  data <- data.frame(age = c(40, 60))
+  derived <- list(target = function(age) age / 40)
+  views <- list(raw = view_raw())
+  plan <- ns$prepare_plan(
+    model,
+    "a",
+    2,
+    4,
+    data,
+    list(),
+    0,
+    NULL,
+    cf,
+    views,
+    list(record_every = 1L, limits = duration_limits()),
+    derived,
+    1L
+  )
+  ir <- plan$ir
+  inputs <- vapply(ir$cf$tasks, `[[`, 0L, "input")
+  expect_identical(inputs[[1L]], inputs[[2L]])
+  expect_identical(ir$nodes[[inputs[[1L]]]]$input, event)
+  expect_identical(names(ir$fields), "target")
+  run <- function() {
+    solve_model(
+      model,
+      "a",
+      2,
+      4,
+      data = data,
+      cashflows = cf,
+      views = views,
+      probability = NULL,
+      derived = derived,
+      batch_size = 1L
+    )
+  }
+  expect_identical(
+    run()$cashflows,
+    withr::with_options(list(smflow.reuse = FALSE), run())$cashflows
+  )
+})
+
+test_that("axis tables handle captures, indexed params and scalar tables without N02", {
+  withr::local_options(smflow.report = TRUE, smflow.hints = FALSE)
+  ss <- state_space(c("a", "b"), "a -> b")
+
+  e <- new.env(parent = baseenv())
+  e$b0 <- 0.005
+  f1 <- function(d, w) {
+    u <- d^2 + w[1]
+    z <- floor(d) + ceiling(d) + trunc(d)
+    cond <- !(d < 1) & ((d %% 2) > 0.5 | (d %/% 2) >= 1)
+    pmin(0.1, 0.08, ifelse(cond, b0 + 0.001 * u + 1e-4 * pi, 0.002 + 1e-4 * z))
+  }
+  environment(f1) <- e
+
+  m1 <- build_model(ss, transitions = list("a -> b" = f1))
+  r1 <- solve_model(m1, "a", 3, 4, params = list(w = c(0.1, 0.2)))
+  r1_ref <- withr::with_options(
+    list(smflow.auto_r = FALSE),
+    solve_model(m1, "a", 3, 4, params = list(w = c(0.1, 0.2)))
+  )
+  expect_false(any(sm_report(r1)$findings$code == "N02"))
+  expect_tree_equal(r1$probability, r1_ref$probability, tol = 1e-12)
+
+  # Updated environment binding takes effect on rebuild
+  e$b0 <- 0.04
+  m1b <- build_model(ss, transitions = list("a -> b" = f1))
+  r1b <- solve_model(m1b, "a", 3, 4, params = list(w = c(0.1, 0.2)))
+  expect_gt(
+    r1b$probability[dim(r1b$probability)[1], 1, "b"],
+    r1$probability[dim(r1$probability)[1], 1, "b"] + 0.01
+  )
+
+  # 0/2-axis plain R with unused arguments stays native
+  m0 <- build_model(ss, transitions = list("a -> b" = function(t, d, age) 0.01))
+  r0 <- solve_model(m0, "a", 2, 4, params = list(age = 40))
+  expect_false(any(sm_report(r0)$findings$code == "N02"))
+
+  # Length-1 parameter table in sm_interp stays native
+  m_len1 <- build_model(ss, transitions = list("a -> b" = function(d, tab) sm_interp(tab, d)))
+  r_len1 <- solve_model(m_len1, "a", 2, 4, params = list(tab = 0.02))
+  r_len1_ref <- solve_model(build_model(ss, transitions = list("a -> b" = 0.02)), "a", 2, 4)
+  expect_false(any(sm_report(r_len1)$findings$code == "N02"))
+  expect_tree_equal(r_len1$probability, r_len1_ref$probability, tol = 1e-12)
+})
+
+test_that("in-process IR JIT compiles 2-axis and 3-axis R functions without a C++ compiler", {
+  withr::local_options(
+    smflow.kernel = "generic",
+    smflow.auto_r = TRUE,
+    smflow.report = TRUE,
+    smflow.hints = FALSE
+  )
+  local_mocked_bindings(
+    build_module = function(...) stop("external compiler must not be called"),
+    .package = "smflow"
+  )
+  ss <- state_space(
+    c("active", "disabled", "dead"),
+    c("active -> disabled", "disabled -> active", "disabled -> dead", "active -> dead")
+  )
+  shift <- 45
+  rate_2d <- function(t, age) 0.002 * exp(0.04 * pmax(0, age + t - shift))
+  rate_3d <- function(t, d, age, w, q) {
+    lin <- as.vector(cbind(age / 50, t / 10, d) %*% w)
+    0.01 * exp(tanh(lin)) + sm_interp(q, d * 2) + ifelse(age > 50 & d >= 0.5, 0.005, 0)
+  }
+  pay_3d <- function(t, d, age) {
+    100 *
+      (1 + 0.01 * ((age + t) %% 5) + 0.02 * (d %/% 0.5) + 0.005 * pmin(d^2, 4)) *
+      ifelse(!(d < 0.25) | age >= 60, 1, 0.5)
+  }
+  m <- build_model(
+    ss,
+    transitions = list(
+      "active -> disabled" = rate_2d,
+      "disabled -> active" = 0.05,
+      "disabled -> dead" = rate_3d,
+      "active -> dead" = 0.01
+    )
+  )
+  cf <- cashflows(ss, benefit = cf_state_rate(disabled = pay_3d))
+  dat <- data.frame(age = c(38, 46, 54, 62, 70))
+  par <- list(w = c(0.2, 0.1, -0.3), q = c(0.002, 0.004, 0.008, 0.012))
+  run_mode <- function(mode, auto = TRUE) {
+    withr::with_options(
+      list(smflow.ir_jit = mode, smflow.auto_r = auto),
+      solve_model(
+        m,
+        "active",
+        3,
+        6,
+        data = dat,
+        params = par,
+        cashflows = cf,
+        batch_size = 3L,
+        threads = 2L,
+        duration_limits = duration_limits(intensity = 1.5)
+      )
+    )
+  }
+  ref <- run_mode("off", auto = FALSE)
+  res_jit <- run_mode("jit")
+  res_int <- run_mode("interpret")
+  expect_true(all(sm_report(res_jit)$table$tier == "A"))
+  expect_true(all(sm_report(res_int)$table$tier == "A"))
+  expect_equal(res_jit$probability, ref$probability, tolerance = 1e-12)
+  expect_equal(res_int$probability, ref$probability, tolerance = 1e-12)
+  expect_equal(res_jit$cashflows, ref$cashflows, tolerance = 1e-12)
+  expect_equal(res_int$cashflows, ref$cashflows, tolerance = 1e-12)
+  expect_equal(res_jit$probability, res_int$probability, tolerance = 1e-12)
+  expect_error(run_mode("bogus"), "smflow.ir_jit")
+})
+
+test_that("in-process JIT stages 3-axis subexpressions and re-specializes static control flow", {
+  withr::local_options(
+    smflow.kernel = "generic",
+    smflow.auto_r = TRUE,
+    smflow.report = TRUE,
+    smflow.hints = FALSE
+  )
+  local_mocked_bindings(
+    build_module = function(...) stop("external compiler must not be called"),
+    .package = "smflow"
+  )
+
+  # (a) 3-axis function with staged (b,n) and (b,k) subexpressions (Wt >= 16)
+  ss <- state_space(c("active", "disabled", "dead"), c("active -> disabled", "disabled -> dead"))
+  rate_staged <- function(t, d, age) {
+    bn <- 0.005 * exp(0.03 * (age + t)) + 0.001 * log1p(age + t)
+    bk <- 0.002 * (sin(cos(d)) + log1p(d)) * (age / 50)
+    bn + bk + 0.001 * (t * d / 100)
+  }
+  m_st <- build_model(
+    ss,
+    transitions = list("active -> disabled" = 0.08, "disabled -> dead" = rate_staged)
+  )
+  dat <- data.frame(age = c(40, 50, 60, 70))
+  run_st <- function(mode, auto = TRUE) {
+    withr::with_options(
+      list(smflow.ir_jit = mode, smflow.auto_r = auto),
+      solve_model(m_st, "active", 2, 10, data = dat, threads = 2L)
+    )
+  }
+  ref_st <- run_st("off", auto = FALSE)
+  jit_st <- run_st("jit")
+  int_st <- run_st("interpret")
+  expect_true(all(sm_report(jit_st)$table$tier == "A"))
+  expect_true(all(sm_report(int_st)$table$tier == "A"))
+  expect_equal(jit_st$probability, ref_st$probability, tolerance = 1e-12)
+  expect_equal(int_st$probability, ref_st$probability, tolerance = 1e-12)
+  expect_equal(jit_st$probability, int_st$probability, tolerance = 1e-12)
+
+  # (b) Automatic static specialization for captured loop bounds & parameter flags
+  env <- new.env(parent = asNamespace("stats"))
+  env$n_layers <- 2L
+  rate_ctrl <- function(t, d, age, flag, scale) {
+    s <- 0.01 * (age + t) + 0.05 * d
+    for (i in seq_len(n_layers)) {
+      s <- tanh(s + 0.1 * i)
+    }
+    if (flag > 0L) scale * (1 + plogis(s)) else 0.01 * (1 + s * s)
+  }
+  environment(rate_ctrl) <- env
+  m_ctrl <- build_model(
+    ss,
+    transitions = list("active -> disabled" = 0.06, "disabled -> dead" = rate_ctrl)
+  )
+  run_ctrl <- function(par, auto = TRUE) {
+    withr::with_options(
+      list(smflow.ir_jit = "jit", smflow.auto_r = auto),
+      solve_model(m_ctrl, "active", 2, 4, data = dat, params = par)
+    )
+  }
+  r_a <- run_ctrl(list(flag = 1L, scale = 0.04))
+  r_a_ref <- run_ctrl(list(flag = 1L, scale = 0.04), auto = FALSE)
+  expect_true(all(sm_report(r_a)$table$tier == "A"))
+  expect_equal(r_a$probability, r_a_ref$probability, tolerance = 1e-12)
+
+  # Changing static capture + static param flag re-traces and re-JITs automatically
+  env$n_layers <- 3L
+  r_b <- run_ctrl(list(flag = 0L, scale = 0.04))
+  r_b_ref <- run_ctrl(list(flag = 0L, scale = 0.04), auto = FALSE)
+  expect_true(all(sm_report(r_b)$table$tier == "A"))
+  expect_equal(r_b$probability, r_b_ref$probability, tolerance = 1e-12)
+  expect_false(isTRUE(all.equal(r_a$probability, r_b$probability)))
+
+  # Changing continuous param `scale` reuses the specialized trace without failing
+  r_c <- run_ctrl(list(flag = 1L, scale = 0.09))
+  r_c_ref <- run_ctrl(list(flag = 1L, scale = 0.09), auto = FALSE)
+  expect_equal(r_c$probability, r_c_ref$probability, tolerance = 1e-12)
+})
+
+test_that("CSE does not hoist branch-only subexpressions out of a lazy if condition", {
+  skip_on_cran()
+  withr::local_options(smflow.kernel_counters = TRUE, smflow.hints = FALSE)
+  ss <- state_space(c("a", "b"), "a -> b")
+  f <- sm_r(function(t, d, flag) {
+    if (flag > 0) log1p(t + d) + log1p(t + d) else 0.01 + 0 * t + 0 * d
+  })
+  m <- build_model(ss, transitions = list("a -> b" = f))
+  r0 <- solve_model(m, "a", 2, 4, params = list(flag = 0))
+  r1 <- solve_model(m, "a", 2, 4, params = list(flag = 1))
+  r0_ref <- solve_model(build_model(ss, transitions = list("a -> b" = 0.01)), "a", 2, 4)
+  expect_tree_equal(r0$probability, r0_ref$probability, tol = 1e-12)
+  expect_gt(
+    r1$probability[dim(r1$probability)[1], 1, "b"],
+    r0$probability[dim(r0$probability)[1], 1, "b"]
+  )
+})
+
+test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instant warm solves", {
+  withr::local_options(
+    smflow.kernel = "generic",
+    smflow.auto_r = TRUE,
+    smflow.report = TRUE,
+    smflow.hints = FALSE,
+    smflow.ir_jit = "auto"
+  )
+  ss <- state_space(
+    c("healthy", "disabled", "dead"),
+    c("healthy -> disabled", "healthy -> dead", "disabled -> healthy", "disabled -> dead")
+  )
+  exits_h <- function(t, age, w) {
+    base <- 0.002 * exp(0.03 * (age + t - 35))
+    cbind(base * (1 + w[1]), base * (0.3 + w[2]))
+  }
+  dis_mort <- function(t, d, age, w, mode) {
+    s <- sum(w * seq_along(w)) * 0.001
+    opt_part <- ifelse(d < 0, sin(cos(d)), (d + 1)^0.5) +
+      (exp(0.1 * d) - 1) +
+      log(1 + d) +
+      (age + t) / 50 +
+      (t + age) / 50
+    if (mode > 0L) 0.005 * opt_part + s else 0.002 * opt_part + 2 * s
+  }
+  pay_dis <- function(t, d, age, w) {
+    100 * (1 + 0.01 * (age + t) / 50 + 0.05 * (d + 1)^0.5 + w[1])
+  }
+  m <- build_model(
+    ss,
+    exits = list(healthy = exits_h),
+    transitions = list(
+      "disabled -> healthy" = function(d) 0.2 * exp(-0.5 * d),
+      "disabled -> dead" = dis_mort
+    )
+  )
+  cf <- cashflows(
+    ss,
+    annuity = cf_state_rate(disabled = pay_dis),
+    scaled = cf_state_rate(
+      disabled = cf_scaled("elig", weight = function(t, age) 1 + 0.01 * (age + t))
+    ),
+    cores = list(elig = function(t, d, age) as.numeric(d >= 0.25) * (1 + 0.001 * (age + t)))
+  )
+  dat <- data.frame(age = c(35, 48, 60))
+  par <- list(w = c(0.2, 0.3, 0.4), mode = 1L)
+
+  m_warm <- sm_warm(m, data = dat, params = par)
+  cf_warm <- sm_warm(cf, data = dat, params = par)
+
+  # Simulate loading serialized warmed objects in a fresh R session (empty caches)
+  m_fresh <- unserialize(serialize(m_warm, NULL))
+  cf_fresh <- unserialize(serialize(cf_warm, NULL))
+  env <- asNamespace("smflow")$.sm_env
+  old_caches <- list(
+    traced = env$traced,
+    multi_traced = env$multi_traced,
+    lowered_ir = env$lowered_ir,
+    ir_jit = env$ir_jit
+  )
+  on.exit(
+    {
+      env$traced <- old_caches$traced
+      env$multi_traced <- old_caches$multi_traced
+      env$lowered_ir <- old_caches$lowered_ir
+      env$ir_jit <- old_caches$ir_jit
+    },
+    add = TRUE
+  )
+  env$traced <- list()
+  env$multi_traced <- list()
+  env$lowered_ir <- list()
+  env$ir_jit <- new.env(parent = emptyenv())
+  asNamespace("smflow")$.sm_ir_jit_cache_clear()
+
+  ref <- withr::with_options(
+    list(smflow.auto_r = FALSE),
+    solve_model(m, "healthy", 2, 6, data = dat, params = par, cashflows = cf, threads = 2L)
+  )
+
+  # Zero R tracing and zero external C++ compiler calls on warmed objects
+  local({
+    local_mocked_bindings(
+      trace_function = function(...) stop("trace_function must not be called on warmed model"),
+      build_module = function(...) stop("external compiler must not be called"),
+      .package = "smflow"
+    )
+    res_fresh <- solve_model(
+      m_fresh,
+      "healthy",
+      2,
+      6,
+      data = dat,
+      params = par,
+      cashflows = cf_fresh,
+      threads = 2L
+    )
+    expect_true(all(sm_report(res_fresh)$table$tier == "A"))
+    expect_equal(res_fresh$probability, ref$probability, tolerance = 1e-12)
+    expect_equal(res_fresh$cashflows, ref$cashflows, tolerance = 1e-12)
+
+    # Different numeric parameter values reuse the warmed IR & JIT without re-tracing
+    par2 <- list(w = c(0.5, 0.1, 0.8), mode = 1L)
+    res2 <- solve_model(
+      m_fresh,
+      "healthy",
+      2,
+      6,
+      data = dat,
+      params = par2,
+      cashflows = cf_fresh,
+      threads = 2L
+    )
+    ref2 <- withr::with_options(
+      list(smflow.auto_r = FALSE),
+      solve_model(m, "healthy", 2, 6, data = dat, params = par2, cashflows = cf, threads = 2L)
+    )
+    expect_equal(res2$probability, ref2$probability, tolerance = 1e-12)
+    expect_equal(res2$cashflows, ref2$cashflows, tolerance = 1e-12)
+  })
+
+  # Changed parameter length or static control-flow flag re-traces transparently
+  local_mocked_bindings(
+    build_module = function(...) stop("external compiler must not be called"),
+    .package = "smflow"
+  )
+  par_changed <- list(w = c(0.2, 0.3, 0.4, 0.5), mode = 0L)
+  res_chg <- solve_model(
+    m_fresh,
+    "healthy",
+    2,
+    6,
+    data = dat,
+    params = par_changed,
+    cashflows = cf_fresh,
+    threads = 2L
+  )
+  ref_chg <- withr::with_options(
+    list(smflow.auto_r = FALSE),
+    solve_model(m, "healthy", 2, 6, data = dat, params = par_changed, cashflows = cf, threads = 2L)
+  )
+  expect_true(all(sm_report(res_chg)$table$tier == "A"))
+  expect_equal(res_chg$probability, ref_chg$probability, tolerance = 1e-12)
+  expect_equal(res_chg$cashflows, ref_chg$cashflows, tolerance = 1e-12)
+})

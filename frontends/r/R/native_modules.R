@@ -1,0 +1,402 @@
+# Directory for compiled modules (sm_cpp() functions and kernels compiled for
+# a model, R/kernel_cache.R). Modules are keyed by a hash of their generated
+# source, so later sessions load them without recompiling. Under R CMD check
+# the default is a directory in the session's temporary folder, so examples
+# and tests leave nothing in the user's cache.
+cpp_cache_dir <- function() {
+  default <- if (nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
+    file.path(tempdir(), "smflow-cache")
+  } else {
+    tools::R_user_dir("smflow", "cache")
+  }
+  dir <- getOption("smflow.cpp_cache", default)
+  if (!dir.exists(dir)) {
+    dir.create(dir, recursive = TRUE, showWarnings = FALSE)
+  }
+  if (!dir.exists(dir)) {
+    sm_abort("Cannot create the sm_cpp() cache directory '", dir, "'.")
+  }
+  normalizePath(dir, winslash = "/", mustWork = TRUE)
+}
+
+source_hash <- function(source) {
+  .sm_md5_lines(as.character(source))
+}
+
+# Collect all headers under `inc` transitively included by `roots`.
+header_deps <- function(inc, roots) {
+  # Keep the existing R collation order in persisted module fingerprints.
+  sort(.sm_header_dependencies(inc, roots))
+}
+
+# Hash of the contents of the installed headers used by a module scope. It is
+# written into every module's source, and so into its cache key: a module
+# compiled against changed headers it includes is never loaded from the cache,
+# while edits to unrelated headers leave cached modules valid. Computed once
+# per scope and session.
+headers_hash <- function(scope = c("all", "native", "fused", "compiled", "solver")) {
+  scope <- match.arg(scope)
+  if (
+    is.character(.sm_env$headers_hash) &&
+      length(.sm_env$headers_hash) == 1L &&
+      nzchar(.sm_env$headers_hash)
+  ) {
+    return(.sm_env$headers_hash)
+  }
+  if (!is.null(.sm_env$headers_hashes[[scope]])) {
+    return(.sm_env$headers_hashes[[scope]])
+  }
+  inc <- system.file("include", package = "smflow")
+  if (!nzchar(inc)) {
+    sm_abort("Cannot find the smflow headers; reinstall the package.")
+  }
+  rel <- if (scope == "all") {
+    sort(list.files(inc, pattern = "\\.h$", recursive = TRUE))
+  } else {
+    header_deps(inc, .sm_header_scope_roots(scope))
+  }
+  if (!length(rel)) {
+    sm_abort("Cannot find the smflow headers; reinstall the package.")
+  }
+  h <- .sm_header_fingerprint(inc, rel)
+  if (is.null(.sm_env$headers_hashes)) {
+    .sm_env$headers_hashes <- list()
+  }
+  .sm_env$headers_hashes[[scope]] <- h
+  h
+}
+
+# Compile directly with R's configured CXX17 compiler in a single process spawn
+# (skipping R CMD SHLIB -> sh -> make -> dlltool overhead, ~1.2 s faster on
+# Windows). Returns NULL to request a transparent fallback to R CMD SHLIB on
+# unusual toolchains or non-code build failures.
+build_module_direct <- function(src_file, out_dll, inc, flags) {
+  if (isFALSE(getOption("smflow.direct_compile", TRUE))) {
+    return(NULL)
+  }
+  cfg <- tryCatch(cpp_toolchain_config(), error = function(e) NULL)
+  if (is.null(cfg) || !nzchar(cfg$cxx_bin) || !length(cfg$shlib_ldflags)) {
+    return(NULL)
+  }
+  # Ensure MinGW toolchain bin dir is on PATH on Windows so g++ finds `as` and `ld`.
+  if (.Platform$OS.type == "windows") {
+    bdir <- dirname(cfg$cxx_bin)
+    old_path <- Sys.getenv("PATH")
+    if (!grepl(bdir, old_path, fixed = TRUE)) {
+      Sys.setenv(PATH = paste0(bdir, ";", old_path))
+      on.exit(Sys.setenv(PATH = old_path), add = TRUE)
+    }
+  }
+  ftoks <- if (nzchar(flags %||% "")) {
+    t <- strsplit(flags, "[[:space:]]+", perl = TRUE)[[1L]]
+    t[nzchar(t)]
+  } else {
+    character()
+  }
+  std_args <- if (any(grepl("^-std=", c(cfg$cxx_extra, cfg$cxx_flags)))) {
+    character()
+  } else {
+    if (length(cfg$cxx_std)) {
+      cfg$cxx_std
+    } else {
+      "-std=c++17"
+    }
+  }
+  r_inc <- normalizePath(R.home("include"), winslash = "/", mustWork = FALSE)
+  args <- c(
+    cfg$cxx_extra,
+    std_args,
+    cfg$cxx_flags,
+    cfg$pic_flags,
+    ftoks,
+    paste0("-I", shQuote(r_inc)),
+    paste0("-I", shQuote(inc)),
+    cfg$shlib_ldflags,
+    shQuote(src_file),
+    "-o",
+    shQuote(out_dll)
+  )
+  out <- tryCatch(
+    suppressWarnings(system2(cfg$cxx_bin, args, stdout = TRUE, stderr = TRUE)),
+    error = function(e) NULL
+  )
+  if (is.null(out)) {
+    return(NULL)
+  }
+  status <- attr(out, "status")
+  ok <- (is.null(status) || identical(as.integer(status), 0L)) && file.exists(out_dll)
+  action <- .sm_classify_direct_build(ok, as.character(out))
+  if (identical(action, "ok")) {
+    return(list(ok = TRUE, log = out))
+  }
+  if (identical(action, "error")) {
+    return(list(ok = FALSE, log = out))
+  }
+  NULL
+}
+
+# Build `source` into a shared library in the cache (unless it is there
+# already) and return list(ok, dll, log). With cached_only, skip the build.
+# Delegates hashing, disk cache lookup, negative failure caching, atomic
+# publication, and LRU eviction to smflow::runtime::build_module_artifact().
+build_module <- function(source, flags, verbose = FALSE, cached_only = FALSE) {
+  dir <- cpp_cache_dir()
+  source_text <- paste(as.character(source), collapse = "\n")
+  loaded_paths <- function() {
+    vapply(getLoadedDLLs(), function(dll) dll[["path"]], "")
+  }
+  compile_cb <- function(src_file, built, norm_flags) {
+    inc <- system.file("include", package = "smflow")
+    if (!nzchar(inc)) {
+      sm_abort("Cannot find the smflow headers; reinstall the package.")
+    }
+    inc_norm <- normalizePath(inc, winslash = "/")
+    direct <- build_module_direct(src_file, built, inc_norm, norm_flags)
+    if (!is.null(direct)) {
+      out <- direct$log
+      if (verbose) {
+        cat(out, sep = "\n")
+      }
+      return(list(ok = isTRUE(direct$ok), log = as.character(out)))
+    }
+    build_dir <- dirname(src_file)
+    old <- getwd()
+    on.exit(setwd(old), add = TRUE)
+    writeLines(
+      c(
+        "CXX_STD = CXX17",
+        paste0("PKG_CPPFLAGS = -I\"", inc_norm, "\""),
+        paste0("PKG_CXXFLAGS = ", norm_flags)
+      ),
+      file.path(build_dir, "Makevars")
+    )
+    setwd(build_dir)
+    out <- tryCatch(
+      suppressWarnings(system2(
+        file.path(R.home("bin"), "R"),
+        c("CMD", "SHLIB", "-o", basename(built), basename(src_file)),
+        stdout = TRUE,
+        stderr = TRUE
+      )),
+      error = function(e) structure(conditionMessage(e), status = 1L)
+    )
+    setwd(old)
+    if (verbose) {
+      cat(out, sep = "\n")
+    }
+    status <- attr(out, "status")
+    ok_build <- (is.null(status) || status == 0L) && file.exists(built)
+    list(ok = ok_build, log = as.character(out))
+  }
+  res <- .sm_build_module_artifact(
+    source_text,
+    as.character(flags %||% "")[1L],
+    dir,
+    .Platform$dynlib.ext,
+    system.file("DESCRIPTION", package = "smflow"),
+    .sm_plugin_abi(),
+    isTRUE(getOption("smflow.rebuild", FALSE)),
+    isTRUE(cached_only),
+    cpp_cache_limit(),
+    compile_cb,
+    loaded_paths
+  )
+  if (!isTRUE(res$ok) && identical(res$status, "publish_error")) {
+    sm_abort("Cannot write the compiled module to '", dir, "'.")
+  }
+  if (isTRUE(cached_only) && !isTRUE(res$ok)) {
+    return(list(ok = FALSE, no_toolchain = TRUE))
+  }
+  list(ok = isTRUE(res$ok), dll = res$dll, log = res$log)
+}
+
+# Largest size of the compile cache in bytes; the
+# option can only lower it in practice, a module is rarely above 1 MB.
+cpp_cache_limit <- function() {
+  x <- getOption("smflow.cpp_cache_limit", 1e9)
+  if (!is_scalar_number(x) || x <= 0) {
+    sm_abort("options(smflow.cpp_cache_limit = ) must be a positive number of bytes and finite.")
+  }
+  as.numeric(x)
+}
+
+compiler_errors <- function(log) {
+  .sm_compiler_errors(as.character(log))
+}
+
+# Toolchain absence has a specific diagnostic. Other failed attempts can be
+# specific to one module (for example a linker error or a killed compiler).
+cpp_toolchain_missing <- function(log) {
+  .sm_toolchain_missing(as.character(log))
+}
+
+# The compiler ran out of memory (GCC: "out of memory allocating", "virtual
+# memory exhausted"; Clang/LLVM: "out of memory"; a C++ allocation failure in
+# the compiler: "bad_alloc"). Only very large generated kernels get there.
+compiler_out_of_memory <- function(log) {
+  .sm_compiler_oom(as.character(log))
+}
+
+# A function traced from R keeps its C++ text unbuilt while the in-process JIT
+# serves it; anything that compiles or records the module needs the text.
+native_with_code <- function(native) {
+  if (!nzchar(native$code %||% "") && !is.null(native$ir_lazy_cpp)) {
+    lc <- native$ir_lazy_cpp
+    native$code <- .sm_ir_cpp(
+      lc$graph,
+      lc$out,
+      lc$ext_lengths,
+      lc$formals,
+      lc$part,
+      lc$cuts,
+      lc$duration_cuts
+    )$code
+  }
+  native
+}
+
+# Compile (or load from the cache, or take from a package built with
+# sm_precompile()) and return list(ptr, simd, points). A solve inside
+# sm_precompile() records the module it gets.
+native_module <- function(native, simd = NA, verbose = FALSE) {
+  native <- native_with_code(native)
+  if (is.null(native$flags)) {
+    native$flags <- cpp_compile_flags()
+  }
+  mod <- native_module_load(native, simd, verbose)
+  if (is.null(native$ir_nodes)) {
+    precompile_note_native(native, mod$simd)
+  }
+  mod
+}
+
+native_module_load <- function(native, simd, verbose) {
+  load_module <- function(use_simd) {
+    source <- native_source(native, use_simd)
+    # Modules loaded in this session are found by their source first: hashing
+    # writes a file, which costs milliseconds per function and solve (sm_r()
+    # functions are bound in every solve). Matched as strings, as in
+    # fused_lookup(), because a source can be longer than a variable name.
+    seen <- .sm_env$native_src
+    i <- if (is.null(seen)) {
+      NA_integer_
+    } else {
+      match(source, seen$keys)
+    }
+    if (!is.na(i)) {
+      if (precompiled_alive(seen$values[[i]]$pkg)) {
+        return(seen$values[[i]])
+      }
+    }
+    remember <- function(mod) {
+      .sm_env$native_src <- remember_compiled_module(.sm_env$native_src, source, mod)
+      mod
+    }
+    # the same code compiled when a loaded package was installed
+    pre <- if (is.null(native$ir_nodes)) {
+      precompiled_find("native", precompile_body(source))
+    }
+    if (!is.null(pre)) {
+      return(remember(list(
+        ok = TRUE,
+        ptr = pre$ptr,
+        simd = use_simd,
+        points = pre$points,
+        pkg = pre$pkg
+      )))
+    }
+    res <- build_module(source, native$flags, verbose)
+    if (!res$ok) {
+      return(res)
+    }
+    entries <- c(ptr = "sm_user_row", points = "sm_user_points")
+    if (!is.null(native$ir_nodes)) {
+      entries <- c(entries, control = "sm_user_ir_control")
+    }
+    symbols <- tryCatch(runtime_symbols(res$dll, entries), error = function(e) {
+      sm_abort("Loading the compiled sm_cpp() module failed: ", conditionMessage(e))
+    })
+    out <- list(ok = TRUE, ptr = symbols$ptr, simd = use_simd, points = symbols$points)
+    if (!is.null(native$ir_nodes)) {
+      out$ir_counter <- list(
+        key = basename(res$dll),
+        nodes = native$ir_nodes,
+        ptr = symbols$control
+      )
+    }
+    attr(out, "compiled_bytes") <- attr(symbols, "compiled_bytes", exact = TRUE)
+    remember(out)
+  }
+  fail <- function(log, what) {
+    if (cpp_toolchain_missing(log)) {
+      msg <- paste0(
+        "sm_cpp() could not run the C++ compiler; it needs a working toolchain ",
+        "(Rtools on Windows). Output:\n",
+        paste(utils::tail(log, 8L), collapse = "\n")
+      )
+      stop(errorCondition(msg, class = "sm_cpp_toolchain"))
+    }
+    sm_abort("Compiling the sm_cpp() function", what, " failed:\n", compiler_errors(log))
+  }
+  if (!isFALSE(simd) && .sm_simd_available()) {
+    mod <- load_module(TRUE)
+    if (isTRUE(mod$ok)) {
+      return(mod)
+    }
+    if (isTRUE(simd)) {
+      fail(
+        mod$log,
+        paste0(
+          " as SIMD code (declare values that depend on `t` or `d` as `real` ",
+          "and use select(cond, a, b) instead of ?: and if)"
+        )
+      )
+    }
+    # Without a compiler the scalar form is still looked up: a package may
+    # hold it precompiled. If not, building it fails with the same message.
+  } else if (isTRUE(simd)) {
+    sm_abort("SIMD code is not available with this compiler; use simd = NA.")
+  }
+  mod <- load_module(FALSE)
+  if (!isTRUE(mod$ok)) {
+    fail(mod$log, "")
+  }
+  mod
+}
+
+# list(ptr, points): the row function and, if there is one, its companion for
+# lists of (t, d) points.
+native_pointer <- function(native) {
+  if (isTRUE(native$table)) {
+    return(.sm_table_pointers())
+  }
+  if (isTRUE(native$xgboost)) {
+    return(.sm_xgboost_pointers())
+  }
+  if (!is.null(native$ptr) && .sm_ptr_valid(native$ptr) && precompiled_alive(native$pkg)) {
+    if (is.null(native$ir_nodes)) {
+      precompile_note_native(native, native$simd)
+    }
+    pts <- native$points
+    if (is.null(pts) || !.sm_ptr_valid(pts)) {
+      pts <- NULL
+    }
+    return(list(ptr = native$ptr, points = pts, ir_counter = native$ir_counter))
+  }
+  if (isTRUE(native$module)) {
+    # e.g. a model saved in one session and loaded in another: load the module again
+    mod <- native_module(
+      native,
+      if (isTRUE(native$simd)) {
+        NA
+      } else {
+        FALSE
+      }
+    )
+    return(list(ptr = mod$ptr, points = mod$points, ir_counter = mod$ir_counter))
+  }
+  sm_abort(
+    "The sm_native() pointer is no longer valid (e.g. after saving and reloading); ",
+    "create it again in this session."
+  )
+}
