@@ -39,6 +39,7 @@ head(as.data.frame(res, what = "cashflows", portfolio = TRUE))
 | Request multiple cashflow views and export data frames | [Cashflows and views](https://byrasmus.github.io/smflow/articles/valuation.html) |
 | Share predictors across transitions and payments | [Shared calculations](https://byrasmus.github.io/smflow/articles/shared-calculations.html) |
 | Compare CPU and GPU, aggregate, or reuse a solve plan | [Performance](https://byrasmus.github.io/smflow/articles/performance.html) |
+| Model surrender and paid-up policies with rho-modified probabilities | [Policyholder behaviour](https://byrasmus.github.io/smflow/articles/policyholder-behaviour.html) |
 | Choose duration cutoffs and check their effect | [Duration limits](https://byrasmus.github.io/smflow/articles/long-horizons.html) |
 | Trace models, use XGBoost, or precompile custom rates | [Compiled code](https://byrasmus.github.io/smflow/articles/compiled-code.html) |
 | Check accuracy against closed forms | [Validation](https://byrasmus.github.io/smflow/articles/validation.html) |

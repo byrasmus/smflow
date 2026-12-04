@@ -104,6 +104,7 @@ articles:
       - shared-calculations
   - title: Modeling & performance
     contents:
+      - policyholder-behaviour
       - compiled-code
       - long-horizons
       - performance

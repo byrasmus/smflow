@@ -174,6 +174,28 @@ The occupancy probability combines the initial mass with the continuous density.
 
 Tracking $m_i(t)$ explicitly preserves exact starting durations $d_0$.
 
+### Factors locked in at a transition
+
+A payment after a transition can be scaled by a factor $\rho(\tau)$ that is
+fixed at the time $\tau$ of that transition, such as the reduction of the
+benefits when a life insurance policy is made paid-up. The expected payments
+then need the $\rho$-modified probability (Buchardt, Møller & Schmidt, 2015),
+
+```math
+p^{\rho}_j(t) = \mathbb{E} \bigl[ \mathbf{1}_{\lbrace Z_t = j \rbrace} \rho(\tau) \bigr],
+```
+
+where $j$ is a state reached after the conversion and $\tau$ is the time of the
+latest conversion. This needs no separate
+scheme. Copy the states reached by the transition, and split its intensity
+$\mu$ into $\rho \mu$ to the first copy and $(1 - \rho) \mu$ to the second, with
+$0 \le \rho \le 1$. The first copy has occupancy $p^{\rho}_j$, and the two copies
+add up to the occupancy without the split. This follows from the forward
+equations being linear. The copies must have identical outgoing rates. If
+both copies return to the same original state, a later conversion applies
+the factor for that new conversion. See the
+[worked example](../frontends/r/vignettes/policyholder-behaviour.Rmd).
+
 ## 3. Second-order midpoint discretization
 
 Divide the horizon $H$ into $N = H / h$ uniform steps of length $h$, the

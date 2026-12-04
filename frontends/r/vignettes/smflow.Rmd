@@ -417,6 +417,8 @@ evaluating your functions, and you control it:
   tables, XGBoost models and compiled intensities in your own package.
 * `vignette("valuation", package = "smflow")`: every component
   kind, event timing, several valuations in one solve, tables out.
+* `vignette("policyholder-behaviour", package = "smflow")`: surrender, paid-up
+  policies and rho-modified probabilities.
 * `vignette("long-horizons", package = "smflow")`: trading accuracy for
   speed on long horizons.
 * `vignette("performance", package = "smflow")`: what costs, and how to see
