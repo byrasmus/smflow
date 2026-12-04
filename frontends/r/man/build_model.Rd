@@ -38,7 +38,7 @@ exit of \code{from}, ordered as \code{\link[=ss_targets]{ss_targets()}}; a matri
 multi-output function to an arbitrary set of transitions.
 }
 
-Intensity functions follow the conventions in \link{smflow-package}: their
+Intensity functions follow the conventions in \link{smkov-package}: their
 argument names (\code{t}, \code{d}, data columns, \code{params} entries, derived fields)
 declare their inputs, and they are evaluated on aligned vectors. Negative
 values returned by a function are clamped to zero by the solver; a negative

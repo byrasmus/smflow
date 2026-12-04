@@ -1,7 +1,7 @@
 // The standalone portfolio planner and output assembly, without a solver backend.
 
-#include <smflow/aggregate.h>
-#include <smflow/portfolio_plan.h>
+#include <smkov/aggregate.h>
+#include <smkov/portfolio_plan.h>
 
 #include <algorithm>
 #include <cmath>
@@ -24,14 +24,14 @@ template <class F>
 bool throws(F f) {
   try {
     f();
-  } catch (const smflow::error&) {
+  } catch (const smkov::error&) {
     return true;
   }
   return false;
 }
 
 void check_portfolio_planner() {
-  using namespace smflow::portfolio;
+  using namespace smkov::portfolio;
   PlanInput in;
   // 2400 policies across 2 initial groups and bimodal horizons (short 12..36 vs long 360..450)
   for (int i = 0; i < 2400; ++i) {
@@ -113,7 +113,7 @@ void check_portfolio_initial_groups() {
   const double equivalent[] = {0, 1, 0, 0, 0};
   const double separate[] = {0, 0, 1, 1, 0};
   std::vector<int> groups(5);
-  const auto mixed = smflow::portfolio::classify_initial_groups(
+  const auto mixed = smkov::portfolio::classify_initial_groups(
       4, from, to, {3, 2, 1}, {{first, 5}, {equivalent, 5}, {separate, 5}}, groups.data(),
       groups.size());
   check(mixed.all_states == std::vector<int>{1, 2, 3, 0} &&
@@ -127,7 +127,7 @@ void check_portfolio_initial_groups() {
         "each group keeps exactly the declarations that its bucket may need");
 
   const double zero = 0;
-  const auto equal = smflow::portfolio::classify_initial_groups(
+  const auto equal = smkov::portfolio::classify_initial_groups(
       4, from, to, {3, 2}, {{first, 5}, {&zero, 1}}, groups.data(), groups.size());
   check(equal.groups.size() == 1 && equal.groups[0].states == std::vector<int>{3, 2} &&
             groups == std::vector<int>(5, 0) && !equal.can_prune,
@@ -135,27 +135,27 @@ void check_portfolio_initial_groups() {
 
   const double infinite = std::numeric_limits<double>::infinity();
   check(throws([&] {
-          smflow::portfolio::classify_initial_groups(
+          smkov::portfolio::classify_initial_groups(
               4, from, to, {3, 2}, {{first, 5}, {&infinite, 1}}, groups.data(), groups.size());
         }) &&
             groups == std::vector<int>(5, 0),
         "invalid mass above the first column leaves the caller's group IDs intact");
 
   const int indexed[] = {0, 1, 2, 2, 0};
-  const auto compact = smflow::portfolio::classify_indexed_initial_groups(
+  const auto compact = smkov::portfolio::classify_indexed_initial_groups(
       4, from, to, {3, 2, 1}, indexed, groups.data(), groups.size());
   check(compact.can_prune && groups == std::vector<int>{0, 0, 1, 1, 0},
         "compact initial indices select the same reachability groups as pure masses");
   const int invalid[] = {0, 1, 2, 3, 0};
   check(throws([&] {
-          smflow::portfolio::classify_indexed_initial_groups(4, from, to, {3, 2, 1}, invalid,
+          smkov::portfolio::classify_indexed_initial_groups(4, from, to, {3, 2, 1}, invalid,
                                                              groups.data(), groups.size());
         }) &&
             groups == std::vector<int>{0, 0, 1, 1, 0},
         "invalid compact indices leave the output untouched");
 
   check(throws([&] {
-          smflow::portfolio::classify_indexed_initial_groups(4, {1}, {4}, {3, 2, 0}, indexed,
+          smkov::portfolio::classify_indexed_initial_groups(4, {1}, {4}, {3, 2, 0}, indexed,
                                                              groups.data(), groups.size());
         }) &&
             groups == std::vector<int>{0, 0, 1, 1, 0},
@@ -166,7 +166,7 @@ void check_portfolio_initial_groups() {
   const double weights[] = {2, 3, 4, 5, 6};
   const int lengths[] = {5, 5, 5};
   const auto aggregated =
-      smflow::aggregate::group_individuals(5, nullptr, 0, nullptr, 0, weights, 5, nullptr, nullptr,
+      smkov::aggregate::group_individuals(5, nullptr, 0, nullptr, 0, weights, 5, nullptr, nullptr,
                                            shared_durations, lengths, 3, indexed);
   check(aggregated.n_groups == 2 &&
             aggregated.agg_mass == std::vector<std::vector<double>>{{8, 0}, {3, 0}, {0, 9}},
@@ -174,7 +174,7 @@ void check_portfolio_initial_groups() {
 }
 
 void check_portfolio_index_limits() {
-  using namespace smflow::portfolio;
+  using namespace smkov::portfolio;
   constexpr int kMaxIndex = std::numeric_limits<int>::max();
   PlanInput input;
   input.n_steps = {1, 2};
@@ -208,13 +208,13 @@ void check_portfolio_probability_assembly() {
   const int smap1[1] = {0};
   const double d0[6] = {1.0, 0.8, 0.6, 0.0, 0.2, 0.4};
   const double d1[2] = {1.0, 0.7};
-  std::vector<smflow::portfolio::ProbabilityBucketView> views(2);
+  std::vector<smkov::portfolio::ProbabilityBucketView> views(2);
   views[0] = {d0, idx0, 1, 3, smap0, 2, 1};
   views[1] = {d1, idx1, 1, 2, smap1, 1, 1};
   const double qnan = std::numeric_limits<double>::quiet_NaN();
   double out[12] = {};
   const bool ok =
-      smflow::portfolio::assemble_probability_cm(views, n_steps, 2, 2, 3, 2, 1, qnan, out);
+      smkov::portfolio::assemble_probability_cm(views, n_steps, 2, 2, 3, 2, 1, qnan, out);
   check(ok, "assemble_probability_cm finite");
   check(out[0] == 1.0 && out[2] == 0.6, "assemble ind 0 state 0");
   check(out[3] == 1.0 && out[4] == 0.7 && std::isnan(out[5]),

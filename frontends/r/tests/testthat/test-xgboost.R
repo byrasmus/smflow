@@ -1,6 +1,6 @@
 test_that("a saved Cox booster gives XGBoost predictions on the hazard-ratio scale", {
   skip_if_not_installed("jsonlite")
-  file <- system.file("examples", "xgboost-cox.json", package = "smflow")
+  file <- system.file("examples", "xgboost-cox.json", package = "smkov")
   expect_error(sm_xgboost(file), "Supply its baseline hazard")
   hazard <- sm_xgboost(file, features = "entry_age", baseline = 0.02)
   ss <- state_space(c("healthy", "dead"), "healthy -> dead")
@@ -14,7 +14,7 @@ test_that("a saved Cox booster gives XGBoost predictions on the hazard-ratio sca
     record_interval = 2
   )$probability[2, , "healthy"]
   # XGBoost 3.1.3 predict() evaluates expf(float32_margin) (~1e-7 rounding),
-  # whereas smflow accumulates the margin in float32 and evaluates exp() in
+  # whereas smkov accumulates the margin in float32 and evaluates exp() in
   # IEEE-754 double across runtime CPU, specialized C++, and OpenCL FP64.
   xgb_expected <- c(0.4068605601787567, 0.6451597809791565, 2.3960206508636475, 2.3960206508636475)
   expect_equal(unname(forecast), exp(-2 * 0.02 * xgb_expected), tolerance = 1e-8)
@@ -108,7 +108,7 @@ xgb_test_model <- function() {
 
 test_that("covariate paths are fixed by structure and reused within a solve", {
   skip_if_not_installed("jsonlite")
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   file <- withr::local_tempfile(fileext = ".json")
   jsonlite::write_json(xgb_test_model(), file, auto_unbox = TRUE)
   spec <- sm_xgboost(file)
@@ -158,7 +158,7 @@ test_that("compiled boosters preserve split boundaries and distinguish changed t
   ss <- state_space(c("active", "disabled"), c("active -> disabled", "disabled -> active"))
   data <- data.frame(salary = c(40, 45, 50, NA), age = c(52, NA, 59, 70))
   run <- function(model, kernel) {
-    withr::with_options(list(smflow.kernel = kernel), {
+    withr::with_options(list(smkov.kernel = kernel), {
       solve_model(
         model,
         "disabled",
@@ -187,7 +187,7 @@ test_that("compiled boosters preserve split boundaries and distinguish changed t
     expect_identical(attr(fused, "kernel"), "fused")
     expect_equal(fused$probability, generic$probability, tolerance = 1e-14)
     native <- hazard$terms[[1L]][[1L]]$native
-    sources <- smflow:::.sm_env$native_src$keys
+    sources <- smkov:::.sm_env$native_src$keys
     expect_true(any(grepl(native$xgb_code, sources, fixed = TRUE)))
     if (cut == 0.75) {
       before <- fused$probability

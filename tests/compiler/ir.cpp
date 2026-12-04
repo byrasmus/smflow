@@ -1,17 +1,17 @@
-// The IR passes of the smflow engine, used directly from C++.
+// The IR passes of the smkov engine, used directly from C++.
 //
 // Builds the graph of 0.01 * exp(0.05 * age) * (1 + sin(d)) * log1p(t) by
 // hand, as a binding without R would, and checks its text form, axis sets,
 // split by axes, cut into smaller tables and the emitted C++ source; then
-// R's %% and %/% from smflow/r_ops.h.
+// R's %% and %/% from smkov/r_ops.h.
 //
 //   cmake -S . -B build
 //   cmake --build build && ctest --test-dir build
 
-#include <smflow/ir.h>
-#include <smflow/jit.h>
-#include <smflow/r_ops.h>
-#include <smflow/tabulate.h>
+#include <smkov/ir.h>
+#include <smkov/jit.h>
+#include <smkov/r_ops.h>
+#include <smkov/tabulate.h>
 
 #include <cmath>
 #include <cstdio>
@@ -37,7 +37,7 @@ bool contains(const std::string& s, const std::string& part) {
 }  // namespace
 
 int main() {
-  namespace ir = smflow::ir;
+  namespace ir = smkov::ir;
   ir::Trace tr;
   ir::Graph& g = tr.g;
   const double none = ir::missing_value();
@@ -200,9 +200,9 @@ int main() {
     check(tp.ok, "table_program supports ifelse, ^, floor, !, &, |, n-ary pmin");
     if (tp.ok) {
       std::vector<double> xs{0.5, 1.5, 3.0};
-      smflow::table::IrInput in{xs.data(), xs.size(), smflow::table::IR_COLS};
+      smkov::table::IrInput in{xs.data(), xs.size(), smkov::table::IR_COLS};
       std::vector<double> out_v(xs.size(), 0.0);
-      smflow::table::IrTable tbl(tp.op.data(), tp.x.data(), tp.y.data(),
+      smkov::table::IrTable tbl(tp.op.data(), tp.x.data(), tp.y.data(),
                                  static_cast<int>(tp.op.size()), tp.literals.data(), &in, 1,
                                  static_cast<int>(xs.size()));
       tbl.run<false>(out_v.data());
@@ -216,17 +216,17 @@ int main() {
     ir::Graph large_table;
     const int duration = large_table.add("leaf", {}, none, "d");
     int result = duration;
-    for (int i = 1; i < smflow::table::kIrMaxNodes; ++i) {
+    for (int i = 1; i < smkov::table::kIrMaxNodes; ++i) {
       result = large_table.add("neg", {result});
     }
     const auto at_capacity = ir::table_program(large_table, result, {"d"});
-    check(at_capacity.ok && at_capacity.op.size() == smflow::table::kIrMaxNodes,
+    check(at_capacity.ok && at_capacity.op.size() == smkov::table::kIrMaxNodes,
           "table lowering accepts a program at the interpreter capacity");
     if (at_capacity.ok) {
       const double input = 2.0;
-      const smflow::table::IrInput column{&input, 1, smflow::table::IR_COLS};
+      const smkov::table::IrInput column{&input, 1, smkov::table::IR_COLS};
       const int instructions = static_cast<int>(at_capacity.op.size());
-      smflow::table::IrTable table(at_capacity.op.data(), at_capacity.x.data(),
+      smkov::table::IrTable table(at_capacity.op.data(), at_capacity.x.data(),
                                    at_capacity.y.data(), instructions, at_capacity.literals.data(),
                                    &column, 1, 1);
       double output;
@@ -291,8 +291,8 @@ int main() {
                                   jg.add("+", {jg.add("const", {}, 0.5), s_flag})}),
                      jg.add("+", {d_part, q_part})});
 
-    auto m_jit = smflow::jit::compile(jg, jout, {"age"}, {"w", "q"}, true);
-    auto m_int = smflow::jit::compile(jg, jout, {"age"}, {"w", "q"}, false);
+    auto m_jit = smkov::jit::compile(jg, jout, {"age"}, {"w", "q"}, true);
+    auto m_int = smkov::jit::compile(jg, jout, {"age"}, {"w", "q"}, false);
     check(m_jit && m_jit->ok() && m_int && m_int->ok() && !m_int->is_jit(),
           "jit compiles 3-axis IR");
 
@@ -332,13 +332,13 @@ int main() {
       const int w0 = xg.add("leaf", {}, none, "w[1]");
       const int w1 = xg.add("leaf", {}, none, "w[2]");
       const int xout = xg.add("exp", {xg.add("tanh", {xg.add("dot", {x0, x1, w0, w1})})});
-      auto mx_jit = smflow::jit::compile(xg, xout, {"a", "b"}, {"w"}, true);
+      auto mx_jit = smkov::jit::compile(xg, xout, {"a", "b"}, {"w"}, true);
       check(mx_jit && mx_jit->ok(), "x-only IR compiles");
       if (mx_jit->is_jit()) {
         check(mx_jit->x_batch_fn() != nullptr, "x-only JIT emits x_batch_fn");
         const auto px = make_par({{0.3, -0.5}}, nullptr);
         const double z = 0.0;
-        const smflow::table::TableCoord tc{&z, 1, 0, 0, 0};
+        const smkov::table::TableCoord tc{&z, 1, 0, 0, 0};
         for (int nb : {1, 4, 7, 64, 73}) {
           std::vector<double> xs(static_cast<std::size_t>(nb) * 2);
           for (int b = 0; b < nb; ++b) {
@@ -346,10 +346,10 @@ int main() {
             xs[static_cast<std::size_t>(b) * 2 + 1] = 0.8 - 0.03 * b;
           }
           std::vector<double> o_ref(nb), o_bat(nb);
-          smflow::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
+          smkov::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
                                        xs.size(), 2, px.data(), px.size(), nb, 1, 1, 1,
                                        o_ref.data());
-          smflow::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
+          smkov::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
                                        xs.size(), 2, px.data(), px.size(), nb, 1, 1, 2,
                                        o_bat.data(), nullptr, 0, mx_jit->x_batch_fn());
           for (int b = 0; b < nb; ++b) {
@@ -373,8 +373,8 @@ int main() {
         {cond,
          sg.add("+", {sg.add("const", {}, 1.0), sg.add("*", {sg.add("const", {}, 0.01), pm})}),
          sg.add("const", {}, 0.0)});
-    auto sm_jit = smflow::jit::compile(sg, sout, {"age"}, {}, true);
-    auto sm_int = smflow::jit::compile(sg, sout, {"age"}, {}, false);
+    auto sm_jit = smkov::jit::compile(sg, sout, {"age"}, {}, true);
+    auto sm_int = smkov::jit::compile(sg, sout, {"age"}, {}, false);
     const auto spar_j = make_par({}, sm_jit->is_jit() ? nullptr : &sm_jit->bytecode());
     const auto spar_i = make_par({}, &sm_int->bytecode());
     double soj[5];
@@ -401,9 +401,9 @@ int main() {
       const double x_shared[2] = {0.7, -1.25};
       const double product_ref = 0.7 * -1.25;
       for (const bool use_jit : {true, false}) {
-        const auto module = smflow::jit::compile(shared, total, {"x", "y"}, {}, use_jit);
+        const auto module = smkov::jit::compile(shared, total, {"x", "y"}, {}, use_jit);
         const auto multi =
-            smflow::jit::compile_multi(shared, {total, wave}, {"x", "y"}, {}, use_jit);
+            smkov::jit::compile_multi(shared, {total, wave}, {"x", "y"}, {}, use_jit);
         const auto shared_par = make_par({}, module->is_jit() ? nullptr : &module->bytecode());
         double single_out[5];
         double multi_out[10];
@@ -437,7 +437,7 @@ int main() {
       const double d_many[5] = {0.0, 1.0, 2.5, 0.4, 2.0};
       const bool is_and = logical[0] == '&';
       for (const bool use_jit : {true, false}) {
-        const auto module = smflow::jit::compile(many, total, {}, {}, use_jit);
+        const auto module = smkov::jit::compile(many, total, {}, {}, use_jit);
         const auto many_par = make_par({}, module->is_jit() ? nullptr : &module->bytecode());
         double out[5];
         module->row_fn()(0.0, d_many, 5, nullptr, many_par.data(), out);
@@ -473,14 +473,14 @@ int main() {
           stg.add("+", {stg.add("+", {cut_bn, cut_bk}),
                         stg.add("+", {stg.add("*", {stg.add("const", {}, 0.1), st_t}),
                                       stg.add("*", {stg.add("const", {}, 0.05), st_d})})});
-      smflow::jit::StageConfig cfg;
+      smkov::jit::StageConfig cfg;
       cfg.active = true;
       cfg.stage_par_start = 0;
       cfg.b_data_col = 1;
       cfg.cuts = {cut_bn, cut_bk};
       cfg.cut_varies_d = {0, 1};
-      auto st_jit = smflow::jit::compile(stg, st_out, {"age"}, {}, true, cfg);
-      auto st_int = smflow::jit::compile(stg, st_out, {"age"}, {}, false, cfg);
+      auto st_jit = smkov::jit::compile(stg, st_out, {"age"}, {}, true, cfg);
+      auto st_int = smkov::jit::compile(stg, st_out, {"age"}, {}, false, cfg);
       check(st_jit && st_jit->ok() && st_int && st_int->ok(), "staged row compiles");
       const std::vector<double> t_grid{0.0, 1.0, 2.0};
       const std::vector<double> d_grid{0.0, 0.5, 1.0, 1.5, 2.0};
@@ -518,11 +518,11 @@ int main() {
       const int tr_v = mg.add("tanh", {mg.add("+", {md, tr_s})});
       const int mo0 = mg.add("*", {mg.add("const", {}, 0.01), tr_s});
       const int mo1 = mg.add("+", {tr_v, mg.add("*", {mg.add("const", {}, 0.2), md})});
-      auto mm_jit = smflow::jit::compile_multi(mg, {mo0, mo1}, {"age"}, {}, true);
-      auto mm_int = smflow::jit::compile_multi(mg, {mo0, mo1}, {"age"}, {}, false);
+      auto mm_jit = smkov::jit::compile_multi(mg, {mo0, mo1}, {"age"}, {}, true);
+      auto mm_int = smkov::jit::compile_multi(mg, {mo0, mo1}, {"age"}, {}, false);
       check(mm_jit && mm_jit->ok() && mm_int && mm_int->ok(), "multi-output compiles");
       const auto mpar = make_par({}, nullptr);
-      const int points = 2 * smflow::jit::detail::kEvalTile + 5;
+      const int points = 2 * smkov::jit::detail::kEvalTile + 5;
       const int stride = points + 2;
       std::vector<double> durations(points);
       for (int k = 0; k < points; ++k)
@@ -571,8 +571,8 @@ int main() {
                 opt_cut.g.op[static_cast<std::size_t>(opt_cut.cuts[1])] == "leaf",
             "ir::optimize eliminates dead cuts and preserves live cut barriers");
 
-      auto oj = smflow::jit::compile(og, oout, {"age"}, {}, true);
-      auto oi = smflow::jit::compile(og, oout, {"age"}, {}, false);
+      auto oj = smkov::jit::compile(og, oout, {"age"}, {}, true);
+      auto oi = smkov::jit::compile(og, oout, {"age"}, {}, false);
       check(oj && oj->ok() && oi && oi->ok(), "optimized IR compiles in JIT and interp");
       const auto opj = make_par({}, oj->is_jit() ? nullptr : &oj->bytecode());
       const auto opi = make_par({}, &oi->bytecode());
@@ -609,7 +609,7 @@ int main() {
       const double age_value = -1e16;
       const int stride = 4;
       for (bool prefer_jit : {false, true}) {
-        const auto module = smflow::jit::compile_multi(graph, outputs, {"age"}, {}, prefer_jit);
+        const auto module = smkov::jit::compile_multi(graph, outputs, {"age"}, {}, prefer_jit);
         check(module && module->ok(), "IEEE-754 regression graph compiles");
         if (!module || !module->ok())
           continue;
@@ -630,8 +630,8 @@ int main() {
       ir::Graph eg;
       const int ed = eg.add("leaf", {}, none, "d");
       const int eout = eg.add("exp", {ed});
-      auto ej = smflow::jit::compile(eg, eout, {}, {}, true);
-      auto ei = smflow::jit::compile(eg, eout, {}, {}, false);
+      auto ej = smkov::jit::compile(eg, eout, {}, {}, true);
+      auto ei = smkov::jit::compile(eg, eout, {}, {}, false);
       check(ej && ej->ok() && ei && ei->ok(), "exp edge-case graph compiles");
       const auto pj = make_par({}, ej->is_jit() ? nullptr : &ej->bytecode());
       const auto pi = make_par({}, &ei->bytecode());
@@ -711,8 +711,8 @@ int main() {
         ir::Graph zg;
         const int zd = zg.add("leaf", {}, none, "d");
         const int zout = zg.add(op, {zd});
-        auto zj = smflow::jit::compile(zg, zout, {}, {}, true);
-        auto zi = smflow::jit::compile(zg, zout, {}, {}, false);
+        auto zj = smkov::jit::compile(zg, zout, {}, {}, true);
+        auto zi = smkov::jit::compile(zg, zout, {}, {}, false);
         check(zj && zj->ok() && zi && zi->ok(), "signed-zero unary graph compiles");
         const auto pj = make_par({}, zj->is_jit() ? nullptr : &zj->bytecode());
         const auto pi = make_par({}, &zi->bytecode());
@@ -747,7 +747,7 @@ int main() {
       const double durations[] = {1.0, 1e155};
       const double dummy = 0.0;
       for (bool prefer_jit : {false, true}) {
-        const auto program = smflow::jit::compile(polynomial, result, {}, {}, prefer_jit);
+        const auto program = smkov::jit::compile(polynomial, result, {}, {}, prefer_jit);
         check(program && program->ok(), "polynomial with potentially overflowing powers compiles");
         if (program && program->ok()) {
           const auto params = make_par({}, program->is_jit() ? nullptr : &program->bytecode());

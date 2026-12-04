@@ -67,7 +67,7 @@ solve_settings <- function(horizon, steps_per_unit, record_interval, duration_li
   settings
 }
 
-# Recording intervals covering `n_steps` steps (smflow::plan::recording_intervals()).
+# Recording intervals covering `n_steps` steps (smkov::plan::recording_intervals()).
 recording_intervals <- function(n_steps, record_every) {
   .sm_recording_intervals(n_steps, record_every)
 }
@@ -377,7 +377,7 @@ prepare_plan <- function(
     ))
   }
 
-  # The plan by name (smflow::model::plan_model()): the reduced states, the
+  # The plan by name (smkov::model::plan_model()): the reduced states, the
   # exits the outputs need in solver order, the cashflow tasks and
   # attachments, and the views. R names the payments and views; the engine
   # plans; R attaches its functions to the result.

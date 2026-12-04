@@ -10,13 +10,13 @@
 #include <utility>
 #include <vector>
 
-#include "../inst/include/smflow/runtime/compiled_module_cache.h"
-#include "../inst/include/smflow/runtime/compiler_diagnostics.h"
-#include "../inst/include/smflow/runtime/cpp_split.h"
-#include "../inst/include/smflow/runtime/header_dependencies.h"
-#include "../inst/include/smflow/runtime/module_runtime.h"
-#include "../inst/include/smflow/runtime/module_source.h"
-#include "../inst/include/smflow/runtime/shared_library.h"
+#include "../inst/include/smkov/runtime/compiled_module_cache.h"
+#include "../inst/include/smkov/runtime/compiler_diagnostics.h"
+#include "../inst/include/smkov/runtime/cpp_split.h"
+#include "../inst/include/smkov/runtime/header_dependencies.h"
+#include "../inst/include/smkov/runtime/module_runtime.h"
+#include "../inst/include/smkov/runtime/module_source.h"
+#include "../inst/include/smkov/runtime/shared_library.h"
 #include "owned_external_pointer.h"
 #include "r_errors.h"
 
@@ -28,9 +28,9 @@ auto loaded_module_check(Rcpp::Function& loaded_paths) {
           protected_paths = ProtectedPaths{}](const std::filesystem::path& path) mutable {
     if (!protected_paths) {
       protected_paths =
-          smflow::runtime::canonicalize_paths(Rcpp::as<std::vector<std::string>>(loaded_paths()));
+          smkov::runtime::canonicalize_paths(Rcpp::as<std::vector<std::string>>(loaded_paths()));
     }
-    return smflow::runtime::path_in_set(path, *protected_paths);
+    return smkov::runtime::path_in_set(path, *protected_paths);
   };
 }
 
@@ -42,7 +42,7 @@ Rcpp::List sm_build_module_artifact(std::string source, std::string flags, std::
                                     int plugin_abi, bool rebuild, bool cached_only,
                                     double cache_limit, Rcpp::Function compile_cb,
                                     Rcpp::Function loaded_paths) {
-  smflow::runtime::ModuleBuildConfig cfg;
+  smkov::runtime::ModuleBuildConfig cfg;
   cfg.cache_dir = std::filesystem::u8path(cache_dir);
   cfg.version_file =
       version_file.empty() ? std::filesystem::path{} : std::filesystem::u8path(version_file);
@@ -59,17 +59,17 @@ Rcpp::List sm_build_module_artifact(std::string source, std::string flags, std::
                             const std::string& norm_flags) {
     const Rcpp::List out =
         compile_cb(src_path.generic_u8string(), built_path.generic_u8string(), norm_flags);
-    smflow::runtime::CompileInvocationResult res;
+    smkov::runtime::CompileInvocationResult res;
     res.ok = Rcpp::as<bool>(out["ok"]);
     res.log = Rcpp::as<std::vector<std::string>>(out["log"]);
     return res;
   };
 
-  smflow::runtime::ModuleArtifactResult res;
+  smkov::runtime::ModuleArtifactResult res;
   SM_R_ERRORS(
-      res = smflow::runtime::build_module_artifact(source, flags, cfg, compiler, is_protected);)
+      res = smkov::runtime::build_module_artifact(source, flags, cfg, compiler, is_protected);)
   return Rcpp::List::create(Rcpp::Named("ok") = res.ok, Rcpp::Named("from_cache") = res.from_cache,
-                            Rcpp::Named("status") = smflow::runtime::module_status_name(res.status),
+                            Rcpp::Named("status") = smkov::runtime::module_status_name(res.status),
                             Rcpp::Named("dll") = res.module_path.generic_u8string(),
                             Rcpp::Named("log") = res.log);
 }
@@ -77,7 +77,7 @@ Rcpp::List sm_build_module_artifact(std::string source, std::string flags, std::
 // [[Rcpp::export(.sm_retained_module_count, rng = false)]]
 int sm_retained_module_count(Rcpp::NumericVector costs) {
   return static_cast<int>(
-      smflow::cache::retained_module_count(REAL(costs), static_cast<std::size_t>(costs.size())));
+      smkov::cache::retained_module_count(REAL(costs), static_cast<std::size_t>(costs.size())));
 }
 
 // [[Rcpp::export(.sm_load_runtime_symbols, rng = false)]]
@@ -90,7 +90,7 @@ Rcpp::List sm_load_runtime_symbols(Rcpp::String path, Rcpp::CharacterVector name
 #else
   const std::filesystem::path native_path(Rf_translateChar(path.get_sexp()));
 #endif
-  auto library = std::make_unique<smflow::runtime::SharedLibrary>(native_path);
+  auto library = std::make_unique<smkov::runtime::SharedLibrary>(native_path);
   if (!*library)
     Rcpp::stop("Cannot open compiled module '%s'. Check the cached file and its dependencies.",
                utf8_path.c_str());
@@ -106,7 +106,7 @@ Rcpp::List sm_load_runtime_symbols(Rcpp::String path, Rcpp::CharacterVector name
                  utf8_path.c_str(), symbol);
     functions.push_back(function);
   }
-  const auto owner = smflow_r::owned_external_pointer(std::move(library));
+  const auto owner = smkov_r::owned_external_pointer(std::move(library));
   Rcpp::List symbols(names.size());
   for (R_xlen_t index = 0; index < names.size(); ++index) {
     // A live function pointer pins its library even after cache eviction.
@@ -120,22 +120,22 @@ Rcpp::List sm_load_runtime_symbols(Rcpp::String path, Rcpp::CharacterVector name
 // [[Rcpp::export(.sm_header_dependencies, rng = false)]]
 std::vector<std::string> sm_header_dependencies(std::string root, std::vector<std::string> roots) {
   SM_R_ERRORS(
-      return smflow::cache::installed_header_dependencies(std::filesystem::u8path(root), roots);)
+      return smkov::cache::installed_header_dependencies(std::filesystem::u8path(root), roots);)
 }
 
 // [[Rcpp::export(.sm_header_fingerprint, rng = false)]]
 std::string sm_header_fingerprint(std::string root, std::vector<std::string> paths) {
-  SM_R_ERRORS(return smflow::cache::header_fingerprint(std::filesystem::u8path(root), paths);)
+  SM_R_ERRORS(return smkov::cache::header_fingerprint(std::filesystem::u8path(root), paths);)
 }
 
 // [[Rcpp::export(.sm_cpp_identifiers, rng = false)]]
 std::vector<std::string> sm_cpp_identifiers(std::string code) {
-  return smflow::runtime::cpp_identifiers(code);
+  return smkov::runtime::cpp_identifiers(code);
 }
 
 // [[Rcpp::export(.sm_cpp_split, rng = false)]]
 SEXP sm_cpp_split(std::string code, std::vector<std::string> data) {
-  const auto split = smflow::runtime::split_cpp_expression(code, data);
+  const auto split = smkov::runtime::split_cpp_expression(code, data);
   if (!split) {
     return R_NilValue;
   }
@@ -158,8 +158,8 @@ SEXP sm_cpp_split(std::string code, std::vector<std::string> data) {
 
 namespace {
 
-smflow::runtime::NativeModuleSpec native_spec_from_list(const Rcpp::List& in) {
-  smflow::runtime::NativeModuleSpec spec;
+smkov::runtime::NativeModuleSpec native_spec_from_list(const Rcpp::List& in) {
+  smkov::runtime::NativeModuleSpec spec;
   spec.code = Rcpp::as<std::string>(in["code"]);
   spec.data_names = Rcpp::as<std::vector<std::string>>(in["data_names"]);
   spec.param_names = Rcpp::as<std::vector<std::string>>(in["param_names"]);
@@ -184,55 +184,55 @@ smflow::runtime::NativeModuleSpec native_spec_from_list(const Rcpp::List& in) {
 
 // [[Rcpp::export(.sm_emit_native_module, rng = false)]]
 std::string sm_emit_native_module(Rcpp::List spec, bool simd) {
-  return smflow::runtime::emit_native_module(native_spec_from_list(spec), simd);
+  return smkov::runtime::emit_native_module(native_spec_from_list(spec), simd);
 }
 
 // [[Rcpp::export(.sm_emit_precompiled_native_module, rng = false)]]
 std::string sm_emit_precompiled_native_module(std::string symbol_prefix, Rcpp::List spec, bool simd,
                                               std::string header_mark) {
-  return smflow::runtime::emit_precompiled_native_module(symbol_prefix, native_spec_from_list(spec),
+  return smkov::runtime::emit_precompiled_native_module(symbol_prefix, native_spec_from_list(spec),
                                                          simd, header_mark);
 }
 
 // [[Rcpp::export(.sm_emit_fused_module, rng = false)]]
 std::string sm_emit_fused_module(std::string structure, std::string flags,
                                  std::string headers_hash) {
-  return smflow::runtime::emit_fused_module(structure, flags, headers_hash);
+  return smkov::runtime::emit_fused_module(structure, flags, headers_hash);
 }
 
 // [[Rcpp::export(.sm_md5_lines, rng = false)]]
 std::string sm_md5_lines(std::vector<std::string> lines) {
-  return smflow::runtime::md5_lines_hex(lines);
+  return smkov::runtime::md5_lines_hex(lines);
 }
 
 // [[Rcpp::export(.sm_compiler_errors, rng = false)]]
 std::string sm_compiler_errors(std::vector<std::string> log) {
-  return smflow::runtime::extract_compiler_errors(log);
+  return smkov::runtime::extract_compiler_errors(log);
 }
 
 // [[Rcpp::export(.sm_toolchain_missing, rng = false)]]
 bool sm_toolchain_missing(std::vector<std::string> log) {
-  return smflow::runtime::is_toolchain_missing(log);
+  return smkov::runtime::is_toolchain_missing(log);
 }
 
 // [[Rcpp::export(.sm_compiler_oom, rng = false)]]
 bool sm_compiler_oom(std::vector<std::string> log) {
-  return smflow::runtime::is_compiler_oom(log);
+  return smkov::runtime::is_compiler_oom(log);
 }
 
 // [[Rcpp::export(.sm_is_reserved_cpp_name, rng = false)]]
 bool sm_is_reserved_cpp_name(std::string name) {
-  return smflow::runtime::is_reserved_cpp_name(name);
+  return smkov::runtime::is_reserved_cpp_name(name);
 }
 
 // [[Rcpp::export(.sm_unknown_flag_warning, rng = false)]]
 bool sm_unknown_flag_warning(std::vector<std::string> log) {
-  return smflow::runtime::is_unknown_flag_warning(log);
+  return smkov::runtime::is_unknown_flag_warning(log);
 }
 
 // [[Rcpp::export(.sm_resolve_compile_flags, rng = false)]]
 std::string sm_resolve_compile_flags(bool native_isa, bool is_windows, Rcpp::Function probe) {
-  return smflow::runtime::resolve_compile_flags(
+  return smkov::runtime::resolve_compile_flags(
       native_isa, is_windows, [&probe](const std::vector<std::string>& flags) {
         return Rf_asLogical(probe(Rcpp::wrap(flags))) == TRUE;
       });
@@ -240,17 +240,17 @@ std::string sm_resolve_compile_flags(bool native_isa, bool is_windows, Rcpp::Fun
 
 // [[Rcpp::export(.sm_header_scope_roots, rng = false)]]
 std::vector<std::string> sm_header_scope_roots(std::string scope) {
-  return smflow::runtime::header_scope_roots(scope, "smflow_plugin.h");
+  return smkov::runtime::header_scope_roots(scope, "smkov_plugin.h");
 }
 
 // [[Rcpp::export(.sm_classify_direct_build, rng = false)]]
 std::string sm_classify_direct_build(bool ok, std::vector<std::string> log) {
-  switch (smflow::runtime::classify_direct_build(ok, log)) {
-    case smflow::runtime::DirectBuildAction::kOk:
+  switch (smkov::runtime::classify_direct_build(ok, log)) {
+    case smkov::runtime::DirectBuildAction::kOk:
       return "ok";
-    case smflow::runtime::DirectBuildAction::kError:
+    case smkov::runtime::DirectBuildAction::kError:
       return "error";
-    case smflow::runtime::DirectBuildAction::kFallback:
+    case smkov::runtime::DirectBuildAction::kFallback:
     default:
       return "fallback";
   }

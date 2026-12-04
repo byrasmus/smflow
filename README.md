@@ -1,15 +1,15 @@
-# smflow
+# smkov
 
-![Workflow: fit transition rates with a native GLM or supply your own rates, project on CPU or OpenCL GPU, and return probabilities and cashflow tables.](.github/assets/smflow-hero.svg)
+![Workflow: fit transition rates with a native GLM or supply your own rates, project on CPU or OpenCL GPU, and return probabilities and cashflow tables.](.github/assets/smkov-hero.svg)
 
 **Fit transition rates from data and project state probabilities, time in
 state, and expected cashflows in one solve.** Start in R with a formula, a
 fitted model, a rate table, or a function. The declarative interface and
 approach to the semi-Markov forward equations were inspired by [JACT](https://github.com/stojl/jact).
-smflow adds native GLM fitting and a C++17 engine shared by R, C++, and C
+smkov adds native GLM fitting and a C++17 engine shared by R, C++, and C
 on multicore CPUs and OpenCL GPUs.
 
-[Quickstart](#quickstart-in-r) · [Documentation](https://byrasmus.github.io/smflow/) · [CPU and GPU](#cpu-and-gpu) · [Benchmarks](#performance-at-a-glance) · [C and C++](examples/README.md)
+[Quickstart](#quickstart-in-r) · [Documentation](https://byrasmus.github.io/smkov/) · [CPU and GPU](#cpu-and-gpu) · [Benchmarks](#performance-at-a-glance) · [C and C++](examples/README.md)
 
 ## From observed transitions to decisions
 
@@ -21,7 +21,7 @@ on multicore CPUs and OpenCL GPUs.
 - **Project a population.** A semi-Markov model can let recovery depend on
   time since onset and can pay for care after a waiting period. Rates and
   cashflows can depend on projection time, duration in the current state,
-  and each person's covariates. [Projection guide](frontends/r/vignettes/smflow.Rmd)
+  and each person's covariates. [Projection guide](frontends/r/vignettes/smkov.Rmd)
 - **Get several views in one solve.** Combine cashflow components with formulas
   in `view_table()` and calculate present values with `view_pv()`. Select
   intervals and individuals when requesting a table, or use `as.data.frame()`
@@ -30,7 +30,7 @@ on multicore CPUs and OpenCL GPUs.
 
 ## Quickstart in R
 
-Install with `remotes::install_github("byrasmus/smflow", subdir = "frontends/r")`.
+Install with `remotes::install_github("byrasmus/smkov", subdir = "frontends/r")`.
 Building the package requires R ≥ 4.3 and a C++17 toolchain (Rtools on Windows).
 
 ### Fit a rate and project
@@ -40,10 +40,10 @@ Fit a disability onset rate from simulated event counts and person-years at risk
 The solve returns state occupancy, annual costs, and present values. Use
 `as.data.frame()` to select the year-five disability probabilities directly,
 or request `prob_full(as_df = TRUE)` for probabilities filtered by time,
-duration, state, or individual. [Probability outputs](frontends/r/vignettes/smflow.Rmd)
+duration, state, or individual. [Probability outputs](frontends/r/vignettes/smkov.Rmd)
 
 ```r
-library(smflow)
+library(smkov)
 
 set.seed(42)
 training <- data.frame(
@@ -111,7 +111,7 @@ year_five <- as.data.frame(
 year_five
 ```
 
-![Results from the quickstart: fitted annual disability onset by age and duration, projected state occupancy, and expected annual care and onset costs for a member starting at age 55.](.github/assets/smflow-quickstart-output.png)
+![Results from the quickstart: fitted annual disability onset by age and duration, projected state occupancy, and expected annual care and onset costs for a member starting at age 55.](.github/assets/smkov-quickstart-output.png)
 
 For the member starting at age 55, the fitted model gives a 7.1% probability
 of being disabled at year five.
@@ -149,7 +149,7 @@ The live notebook measures the installed release and checks numerical agreement.
 | What you want to do | Read |
 |---|---|
 | Fit counts and exposure, map predictors, or use existing rates | [From transition data to projections](frontends/r/vignettes/from-data.Rmd) |
-| Define starting states, durations, and per-person horizons | [Getting started in R](frontends/r/vignettes/smflow.Rmd) |
+| Define starting states, durations, and per-person horizons | [Getting started in R](frontends/r/vignettes/smkov.Rmd) |
 | Export tables, group cashflows, or compare discount curves | [Cashflows and views](frontends/r/vignettes/valuation.Rmd) |
 | Choose a device, batch large runs, or inspect speed | [Performance guide](frontends/r/vignettes/performance.Rmd) |
 | Check accuracy and understand the numerical scheme | [Validation](frontends/r/vignettes/validation.Rmd) · [Method](docs/method.md) |

@@ -11,7 +11,7 @@ The x86-64 flags, invisibly; the \code{Makevars.win} lines are printed.
 }
 \description{
 Prints the lines to put in \code{src/Makevars.win} of a package that provides
-compiled intensities through \verb{<smflow_plugin.h>} (see \code{\link[=sm_native]{sm_native()}}).
+compiled intensities through \verb{<smkov_plugin.h>} (see \code{\link[=sm_native]{sm_native()}}).
 They let the header build its run-time selected AVX2 code on Windows
 x86-64, where the assembler has to be told to use unaligned moves for
 256-bit values. The lines add the flags only when the compiler targets

@@ -1,8 +1,8 @@
-// R binding of the solver (smflow/solver.h).
+// R binding of the solver (smkov/solver.h).
 //
 // Reads the answers R gives to a batch's requests (R/solve.R) into a
-// smflow::ModelSpec that points into the R vectors themselves, keeps those
-// vectors alive next to the solver, and turns smflow::error into R errors and
+// smkov::ModelSpec that points into the R vectors themselves, keeps those
+// vectors alive next to the solver, and turns smkov::error into R errors and
 // R's interrupt check into the solver's interrupt callback. Every numerical
 // step lives in the shared engine.
 
@@ -18,13 +18,13 @@
 #include <string>
 #include <vector>
 
-#include "../inst/include/smflow/answer.h"
-#include "../inst/include/smflow/batch.h"
-#include "../inst/include/smflow/gpu.h"
-#include "../inst/include/smflow/runtime/prepared_plan.h"
-#include "../inst/include/smflow/solver.h"
-#include "../inst/include/smflow/tabulate.h"
-#include "../inst/include/smflow_plugin.h"
+#include "../inst/include/smkov/answer.h"
+#include "../inst/include/smkov/batch.h"
+#include "../inst/include/smkov/gpu.h"
+#include "../inst/include/smkov/runtime/prepared_plan.h"
+#include "../inst/include/smkov/solver.h"
+#include "../inst/include/smkov/tabulate.h"
+#include "../inst/include/smkov_plugin.h"
 #include "owned_external_pointer.h"
 #include "r_batch_inputs.h"
 #include "r_errors.h"
@@ -41,10 +41,10 @@ namespace {
 struct RSolver {
   List keep;
   List rec_keep;
-  std::unique_ptr<smflow::Solver> solver;
+  std::unique_ptr<smkov::Solver> solver;
 };
 
-smflow::Solver& solver_of(SEXP ptr) {
+smkov::Solver& solver_of(SEXP ptr) {
   XPtr<RSolver> p(ptr);
   if (p.get() == nullptr || !p->solver)
     stop("internal: solver handle is not valid");
@@ -107,8 +107,8 @@ const double* doubles(SEXP v, std::size_t& len, Keep& keep) {
   return REAL(v);
 }
 
-smflow::ArraySpec array_spec(SEXP c, Keep& keep) {
-  smflow::ArraySpec out;
+smkov::ArraySpec array_spec(SEXP c, Keep& keep) {
+  smkov::ArraySpec out;
   out.v = doubles(element(c, "v"), out.len, keep);
   out.sb = long_of(c, "sb");
   out.sn = long_of(c, "sn");
@@ -116,8 +116,8 @@ smflow::ArraySpec array_spec(SEXP c, Keep& keep) {
   return out;
 }
 
-smflow::FactorSpec factor_spec(SEXP f, Keep& keep) {
-  smflow::FactorSpec out;
+smkov::FactorSpec factor_spec(SEXP f, Keep& keep) {
+  smkov::FactorSpec out;
   out.sb = long_of(f, "sb");
   out.sn = long_of(f, "sn");
   out.sk = long_of(f, "sk");
@@ -127,7 +127,7 @@ smflow::FactorSpec factor_spec(SEXP f, Keep& keep) {
     SEXP ptr = element(nat, "ptr");
     if (TYPEOF(ptr) != EXTPTRSXP)
       stop("internal: a compiled factor has no function pointer");
-    out.fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
+    out.fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
     if (out.fn == nullptr)
       stop("compiled function pointer is no longer valid; rebuild with sm_cpp()");
     out.t = array_spec(element(nat, "t"), keep);
@@ -152,7 +152,7 @@ void check_interrupt() {
 
 // [[Rcpp::export(.sm_run)]]
 void sm_run(SEXP ptr, int n_from, int n_to, List dyn, int threads) {
-  smflow::Solver& s = solver_of(ptr);
+  smkov::Solver& s = solver_of(ptr);
   std::vector<const double*> p(dyn.size());
   std::vector<std::size_t> len(dyn.size());
   for (R_xlen_t i = 0; i < dyn.size(); ++i) {
@@ -160,23 +160,23 @@ void sm_run(SEXP ptr, int n_from, int n_to, List dyn, int threads) {
     p[i] = REAL(v);
     len[i] = static_cast<std::size_t>(v.size());
   }
-  SM_R_ERRORS(smflow::run_steps(s, n_from, n_to, p.data(), len.data(), static_cast<int>(dyn.size()),
+  SM_R_ERRORS(smkov::run_steps(s, n_from, n_to, p.data(), len.data(), static_cast<int>(dyn.size()),
                                 threads, check_interrupt);)
 }
 
 // Solve every individual of the batch over the whole horizon (see
-// smflow::solve_whole). `kernel` is NULL for the generic kernel, or a list of
+// smkov::solve_whole). `kernel` is NULL for the generic kernel, or a list of
 // the external pointers `solve`, `work` and `check` of a kernel that
 // implements the kernel interface for this model's structure (optionally
 // `counter_offset` and `lanes`), and `group`: TRUE lets the engine hand
 // individuals who share everything that drives the states to the kernel as
-// groups (R/kernel_cache.R sets it from smflow.reuse). Returns the wall time
+// groups (R/kernel_cache.R sets it from smkov.reuse). Returns the wall time
 // of the solve in seconds, which the R side uses to choose the thread count
 // for groups (thread_choice() in R/utils.R).
 namespace {
 
-smflow::gpu::SolveReport& last_gpu_report() {
-  static smflow::gpu::SolveReport rep;
+smkov::gpu::SolveReport& last_gpu_report() {
+  static smkov::gpu::SolveReport rep;
   return rep;
 }
 
@@ -203,9 +203,9 @@ int r_option_int(const char* name, int default_value, int minimum) {
   return static_cast<int>(value);
 }
 
-smflow::gpu::SimulatedFailure gpu_failure_option() {
-  using smflow::gpu::SimulatedFailure;
-  SEXP setting = Rf_GetOption1(Rf_install("smflow.gpu_simulate_failure"));
+smkov::gpu::SimulatedFailure gpu_failure_option() {
+  using smkov::gpu::SimulatedFailure;
+  SEXP setting = Rf_GetOption1(Rf_install("smkov.gpu_simulate_failure"));
   if (Rf_isNull(setting) || Rf_xlength(setting) != 1) {
     return SimulatedFailure::None;
   }
@@ -215,54 +215,54 @@ smflow::gpu::SimulatedFailure gpu_failure_option() {
   if (TYPEOF(setting) != STRSXP || STRING_ELT(setting, 0) == NA_STRING) {
     return SimulatedFailure::None;
   }
-  return smflow::gpu::parse_simulated_failure(CHAR(STRING_ELT(setting, 0)));
+  return smkov::gpu::parse_simulated_failure(CHAR(STRING_ELT(setting, 0)));
 }
 
-smflow::gpu::SolveOptions read_gpu_options(int threads, bool has_counters, SEXP dev_arg) {
-  using namespace smflow::gpu;
+smkov::gpu::SolveOptions read_gpu_options(int threads, bool has_counters, SEXP dev_arg) {
+  using namespace smkov::gpu;
   SolveOptions opt;
   opt.cpu_threads = threads > 0 ? threads : 0;
 
-  SEXP dev = Rf_isNull(dev_arg) ? Rf_GetOption1(Rf_install("smflow.device")) : dev_arg;
+  SEXP dev = Rf_isNull(dev_arg) ? Rf_GetOption1(Rf_install("smkov.device")) : dev_arg;
   if (!Rf_isNull(dev) &&
       (TYPEOF(dev) != STRSXP || Rf_xlength(dev) != 1 || STRING_ELT(dev, 0) == NA_STRING)) {
     stop(
-        "Option `smflow.device` must be one of \"auto\", \"cpu\", \"gpu\", \"gpu:1d\", \"gpu:2d\", "
+        "Option `smkov.device` must be one of \"auto\", \"cpu\", \"gpu\", \"gpu:1d\", \"gpu:2d\", "
         "or \"gpu:cohort\".");
   }
   const std::string mode = Rf_isNull(dev) ? "auto" : CHAR(STRING_ELT(dev, 0));
   if (!parse_device_mode(mode, opt, has_counters)) {
     stop(
-        "Unknown option `smflow.device` '%s'; use \"auto\", \"cpu\", \"gpu\", \"gpu:1d\", "
+        "Unknown option `smkov.device` '%s'; use \"auto\", \"cpu\", \"gpu\", \"gpu:1d\", "
         "\"gpu:2d\", or \"gpu:cohort\".",
         mode.c_str());
   }
   if (opt.preference != DevicePreference::Cpu) {
-    SEXP prec_opt = Rf_GetOption1(Rf_install("smflow.gpu_precision"));
+    SEXP prec_opt = Rf_GetOption1(Rf_install("smkov.gpu_precision"));
     if (!Rf_isNull(prec_opt)) {
       if (TYPEOF(prec_opt) != STRSXP || Rf_xlength(prec_opt) != 1 ||
           STRING_ELT(prec_opt, 0) == NA_STRING) {
-        stop("Option `smflow.gpu_precision` must be \"float64\", \"mixed\", or \"float32\".");
+        stop("Option `smkov.gpu_precision` must be \"float64\", \"mixed\", or \"float32\".");
       }
       const std::string pstr = CHAR(STRING_ELT(prec_opt, 0));
       if (!parse_precision(pstr, opt.precision)) {
         stop(
-            "Unknown option `smflow.gpu_precision` '%s'; use \"float64\", \"mixed\", or "
+            "Unknown option `smkov.gpu_precision` '%s'; use \"float64\", \"mixed\", or "
             "\"float32\".",
             pstr.c_str());
       }
     }
-    opt.device_index = r_option_int("smflow.gpu_device", -1, -1);
-    opt.max_chunk_B = r_option_int("smflow.gpu_max_chunk", 0, 0);
-    opt.allow_cpu_fallback = r_option_bool("smflow.gpu_fallback", true);
-    opt.simulate_unavailable = r_option_bool("smflow.gpu_simulate_unavailable", false);
+    opt.device_index = r_option_int("smkov.gpu_device", -1, -1);
+    opt.max_chunk_B = r_option_int("smkov.gpu_max_chunk", 0, 0);
+    opt.allow_cpu_fallback = r_option_bool("smkov.gpu_fallback", true);
+    opt.simulate_unavailable = r_option_bool("smkov.gpu_simulate_unavailable", false);
     opt.sim_failure = gpu_failure_option();
   }
   return opt;
 }
 
-double run_whole_solver(smflow::Solver& s, int threads, SEXP kernel, SEXP device) {
-  smflow::KernelEntry entry;
+double run_whole_solver(smkov::Solver& s, int threads, SEXP kernel, SEXP device) {
+  smkov::KernelEntry entry;
   bool has_counters = false;
   if (!Rf_isNull(kernel)) {
     List k(kernel);
@@ -273,28 +273,28 @@ double run_whole_solver(smflow::Solver& s, int threads, SEXP kernel, SEXP device
         stop("internal: kernel entry point `%s` is not valid", name);
       return f;
     };
-    entry.solve = smflow::sm_from_dl_func<sm_kernel_solve_fn>(fn("solve"));
-    entry.work = smflow::sm_from_dl_func<sm_kernel_work_fn>(fn("work"));
-    entry.check = smflow::sm_from_dl_func<sm_kernel_check_fn>(fn("check"));
+    entry.solve = smkov::sm_from_dl_func<sm_kernel_solve_fn>(fn("solve"));
+    entry.work = smkov::sm_from_dl_func<sm_kernel_work_fn>(fn("work"));
+    entry.check = smkov::sm_from_dl_func<sm_kernel_check_fn>(fn("check"));
     if (k.containsElementNamed("counter_offset")) {
-      entry.counter_offset = smflow::sm_from_dl_func<sm_kernel_work_fn>(fn("counter_offset"));
+      entry.counter_offset = smkov::sm_from_dl_func<sm_kernel_work_fn>(fn("counter_offset"));
       has_counters = true;
     }
     entry.group = k.containsElementNamed("group") && Rf_asLogical(k["group"]) == TRUE;
     if (k.containsElementNamed("lanes") && TYPEOF(SEXP(k["lanes"])) == EXTPTRSXP) {
-      entry.lanes = smflow::sm_from_dl_func<sm_kernel_lanes_fn>(fn("lanes"));
+      entry.lanes = smkov::sm_from_dl_func<sm_kernel_lanes_fn>(fn("lanes"));
     }
   }
-  has_counters = has_counters || r_option_bool("smflow.kernel_counters", false);
+  has_counters = has_counters || r_option_bool("smkov.kernel_counters", false);
 
-  const smflow::gpu::SolveOptions opt = read_gpu_options(threads, has_counters, device);
-  const smflow::KernelEntry* kptr = Rf_isNull(kernel) ? nullptr : &entry;
-  smflow::gpu::SolveReport& rep = last_gpu_report();
-  rep = smflow::gpu::SolveReport();
+  const smkov::gpu::SolveOptions opt = read_gpu_options(threads, has_counters, device);
+  const smkov::KernelEntry* kptr = Rf_isNull(kernel) ? nullptr : &entry;
+  smkov::gpu::SolveReport& rep = last_gpu_report();
+  rep = smkov::gpu::SolveReport();
   const auto run_cpu = [&](int budget) {
-    return smflow::solve_whole(s, budget, kptr, check_interrupt) * 1e3;
+    return smkov::solve_whole(s, budget, kptr, check_interrupt) * 1e3;
   };
-  SM_R_ERRORS(rep = smflow::gpu::execute_whole(s, opt, run_cpu, check_interrupt);)
+  SM_R_ERRORS(rep = smkov::gpu::execute_whole(s, opt, run_cpu, check_interrupt);)
   return rep.total_ms * 1e-3;
 }
 
@@ -309,7 +309,7 @@ double sm_run_whole(SEXP ptr, int threads, SEXP kernel, SEXP device = R_NilValue
 // OpenCL runtime is installed).
 // [[Rcpp::export(.sm_gpu_devices, rng = false)]]
 DataFrame sm_gpu_devices() {
-  const auto& devs = smflow::gpu::global_runner().devices();
+  const auto& devs = smkov::gpu::global_runner().devices();
   const R_xlen_t n =
       std::count_if(devs.begin(), devs.end(), [](const auto& device) { return device.is_gpu(); });
   IntegerVector index(n), compute_units(n), subgroup_width(n);
@@ -324,12 +324,12 @@ DataFrame sm_gpu_devices() {
     }
     index[i] = d.index;
     name[i] = d.name;
-    vendor[i] = smflow::gpu::vendor_label(d.vendor);
+    vendor[i] = smkov::gpu::vendor_label(d.vendor);
     platform[i] = d.platform;
     driver[i] = d.driver_version;
     compute_units[i] = static_cast<int>(d.compute_units);
     subgroup_width[i] = static_cast<int>(d.subgroup_width);
-    fp64_tier[i] = smflow::gpu::fp64_tier_label(d.fp64_tier);
+    fp64_tier[i] = smkov::gpu::fp64_tier_label(d.fp64_tier);
     vram_gb[i] = static_cast<double>(d.global_mem_bytes) / (1024.0 * 1024.0 * 1024.0);
     est_fp64_gflops[i] = d.est_fp64_gflops;
     fp64_ok[i] = d.supports_fp64();
@@ -348,51 +348,51 @@ DataFrame sm_gpu_devices() {
 // Host CPU SIMD instruction set label.
 // [[Rcpp::export(.sm_cpu_isa, rng = false)]]
 std::string sm_cpu_isa() {
-  return std::string(smflow::gpu::cpu_isa_label());
+  return std::string(smkov::gpu::cpu_isa_label());
 }
 
 // Minimal strict IEEE-754 FP64 OpenCL compile + run probe on one device.
 // [[Rcpp::export(.sm_gpu_probe_device, rng = false)]]
 List sm_gpu_probe_device(int index) {
   std::string reason;
-  const bool ok = smflow::gpu::global_runner().probe_device(index, reason);
+  const bool ok = smkov::gpu::global_runner().probe_device(index, reason);
   return List::create(_["ok"] = ok, _["reason"] = reason);
 }
 
 // Mark a GPU driver fingerprint blocked (e.g. after a failed subprocess probe).
 // [[Rcpp::export(.sm_gpu_block_device, rng = false)]]
 void sm_gpu_block_device(std::string fingerprint, std::string reason) {
-  smflow::gpu::global_runner().mark_device_blocked(fingerprint, reason);
+  smkov::gpu::global_runner().mark_device_blocked(fingerprint, reason);
 }
 
 // Restore all OpenCL devices to their unblocked state (for tests).
 // [[Rcpp::export(.sm_gpu_clear_blocked, rng = false)]]
 void sm_gpu_clear_blocked() {
-  smflow::gpu::global_runner().clear_blocked_devices();
+  smkov::gpu::global_runner().clear_blocked_devices();
 }
 
 // Configure the on-disk OpenCL binary cache directory (empty string disables).
 // [[Rcpp::export(.sm_gpu_set_cache_dir, rng = false)]]
 void sm_gpu_set_cache_dir(std::string dir) {
-  smflow::gpu::global_runner().set_binary_cache_dir(dir);
+  smkov::gpu::global_runner().set_binary_cache_dir(dir);
 }
 
 // Drop in-RAM compiled OpenCL programs (for tests verifying binary disk cache).
 // [[Rcpp::export(.sm_gpu_clear_programs, rng = false)]]
 void sm_gpu_clear_programs() {
-  smflow::gpu::global_runner().clear_program_cache();
+  smkov::gpu::global_runner().clear_program_cache();
 }
 
 // Changes that warrant a persistent calibration snapshot.
 // [[Rcpp::export(.sm_gpu_cache_revision, rng = false)]]
 double sm_gpu_cache_revision() {
-  return static_cast<double>(smflow::gpu::global_plan_cache().revision());
+  return static_cast<double>(smkov::gpu::global_plan_cache().revision());
 }
 
 // Load persisted device calibrations directly into the core plan cache.
 // [[Rcpp::export(.sm_gpu_cache_load, rng = false)]]
 double sm_gpu_cache_load(const std::string& path, const std::string& machine) {
-  return static_cast<double>(smflow::gpu::load_plan_cache_file(path, machine));
+  return static_cast<double>(smkov::gpu::load_plan_cache_file(path, machine));
 }
 
 // Persist the core plan cache directly to disk; returns the saved revision,
@@ -400,7 +400,7 @@ double sm_gpu_cache_load(const std::string& path, const std::string& machine) {
 // [[Rcpp::export(.sm_gpu_cache_save, rng = false)]]
 double sm_gpu_cache_save(const std::string& path, const std::string& machine) {
   std::uint64_t saved_revision = 0;
-  if (!smflow::gpu::save_plan_cache_file(path, machine, saved_revision)) {
+  if (!smkov::gpu::save_plan_cache_file(path, machine, saved_revision)) {
     return -1.0;
   }
   return static_cast<double>(saved_revision);
@@ -410,8 +410,8 @@ double sm_gpu_cache_save(const std::string& path, const std::string& machine) {
 // [[Rcpp::export(.sm_gpu_last_report, rng = false)]]
 List sm_gpu_last_report() {
   const auto& r = last_gpu_report();
-  return List::create(_["mode"] = smflow::gpu::launch_mode_label(r.executed_mode),
-                      _["precision"] = smflow::gpu::precision_label(r.precision),
+  return List::create(_["mode"] = smkov::gpu::launch_mode_label(r.executed_mode),
+                      _["precision"] = smkov::gpu::precision_label(r.precision),
                       _["device"] = r.device_name, _["plan_reason"] = r.plan_reason,
                       _["fell_back"] = r.fell_back_to_cpu, _["fallback_reason"] = r.fallback_reason,
                       _["chunks"] = r.chunks, _["local_size"] = static_cast<int>(r.local_size),
@@ -423,13 +423,13 @@ List sm_gpu_last_report() {
 // Clear the GPU/CPU runtime calibration cache.
 // [[Rcpp::export(.sm_gpu_reset_cache, rng = false)]]
 void sm_gpu_reset_cache() {
-  smflow::gpu::global_plan_cache().clear();
+  smkov::gpu::global_plan_cache().clear();
 }
 
 // Fast O(1) check whether an IEEE-754 float64 GPU is visible to the runtime.
 // [[Rcpp::export(.sm_gpu_has_fp64, rng = false)]]
 bool sm_gpu_has_fp64() {
-  return smflow::gpu::global_runner().has_fp64_gpu();
+  return smkov::gpu::global_runner().has_fp64_gpu();
 }
 
 // Register a traced IR graph for a compiled sm_row_fn pointer so the GPU
@@ -442,14 +442,14 @@ void sm_gpu_register_ir(SEXP fn_ptr, List graph, int out, CharacterVector data_c
                         SEXP par_key = R_NilValue, SEXP stage = R_NilValue) {
   if (TYPEOF(fn_ptr) != EXTPTRSXP)
     return;
-  auto fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(fn_ptr));
+  auto fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(fn_ptr));
   if (fn == nullptr)
     return;
   if (out < 1 || out > Rf_xlength(graph["op"]) || par_names.size() != par_offsets.size())
     return;
 
-  smflow::gpu::GpuIrBinding bind;
-  bind.graph = smflow_r::ir_graph_from_r(graph);
+  smkov::gpu::GpuIrBinding bind;
+  bind.graph = smkov_r::ir_graph_from_r(graph);
   bind.out = out - 1;
   for (R_xlen_t i = 0; i < data_cols.size(); ++i) {
     bind.data_col[std::string(data_cols[i])] = static_cast<int>(i);
@@ -460,12 +460,12 @@ void sm_gpu_register_ir(SEXP fn_ptr, List graph, int out, CharacterVector data_c
   bind.par_len = par_len > 0 ? static_cast<std::size_t>(par_len) : 0;
   if (!Rf_isNull(stage)) {
     const List config(stage);
-    bind.stage = smflow_r::ir_stage_from_r(config);
+    bind.stage = smkov_r::ir_stage_from_r(config);
     bind.par_head_base = as<int>(config["par_head_base"]);
   }
   const double* par_ptr =
       (!Rf_isNull(par_key) && TYPEOF(par_key) == REALSXP) ? REAL(par_key) : nullptr;
-  smflow::gpu::global_ir_registry().register_fn(fn, std::move(bind), par_ptr);
+  smkov::gpu::global_ir_registry().register_fn(fn, std::move(bind), par_ptr);
 }
 
 // Register a host-specialized XGBoost row function pointer so the OpenCL GPU
@@ -474,14 +474,14 @@ void sm_gpu_register_ir(SEXP fn_ptr, List graph, int out, CharacterVector data_c
 void sm_gpu_register_xgboost(SEXP fn_ptr) {
   if (TYPEOF(fn_ptr) != EXTPTRSXP)
     return;
-  auto fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(fn_ptr));
-  smflow::gpu::register_xgboost_fn(fn);
+  auto fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(fn_ptr));
+  smkov::gpu::register_xgboost_fn(fn);
 }
 
 // [[Rcpp::export(.sm_kernel_counts)]]
 SEXP sm_kernel_counts(SEXP ptr) {
-  using namespace smflow::scheme;
-  const smflow::Solver& s = solver_of(ptr);
+  using namespace smkov::scheme;
+  const smkov::Solver& s = solver_of(ptr);
   if (s.kernel_counts.empty())
     return R_NilValue;
   auto points = s.kernel_counts.cbegin();
@@ -521,7 +521,7 @@ int sm_kernel_lanes(SEXP kernel) {
   DL_FUNC f = TYPEOF(p) == EXTPTRSXP ? R_ExternalPtrAddrFn(p) : nullptr;
   if (f == nullptr)
     return 1;
-  return smflow::sm_from_dl_func<sm_kernel_lanes_fn>(f)();
+  return smkov::sm_from_dl_func<sm_kernel_lanes_fn>(f)();
 }
 
 // Do the individuals of this batch share everything that drives the states, so
@@ -529,7 +529,7 @@ int sm_kernel_lanes(SEXP kernel) {
 // of the structure.
 // [[Rcpp::export(.sm_shared_states)]]
 bool sm_shared_states(SEXP ptr) {
-  const smflow::Solver& s = solver_of(ptr);
+  const smkov::Solver& s = solver_of(ptr);
   if (!s.whole)
     stop("internal: solver is not in whole-horizon mode");
   return s.shared_states;
@@ -539,14 +539,14 @@ bool sm_shared_states(SEXP ptr) {
 // (sm_kernel_io::structure).
 // [[Rcpp::export(.sm_structure)]]
 std::string sm_structure(SEXP ptr) {
-  const smflow::Solver& s = solver_of(ptr);
+  const smkov::Solver& s = solver_of(ptr);
   if (!s.whole)
     stop("internal: solver is not in whole-horizon mode");
   return s.structure;
 }
 
 // Recorded probabilities of a whole-horizon solve as a (time, individual,
-// state[, cell]) array. `type` is a smflow::plan::Record. Moves ownership of
+// state[, cell]) array. `type` is a smkov::plan::Record. Moves ownership of
 // the pre-allocated R vector directly (zero copy) and attaches dimnames when
 // given.
 // [[Rcpp::export(.sm_records)]]
@@ -554,26 +554,26 @@ SEXP sm_records(SEXP ptr, int type, SEXP tnames = R_NilValue, SEXP states = R_Ni
   XPtr<RSolver> p(ptr);
   if (p.get() == nullptr || !p->solver)
     stop("internal: solver handle is not valid");
-  smflow::Solver& s = *p->solver;
-  if (type < 0 || type >= smflow::plan::kRecordCount || !s.whole || !(s.rec_mask & (1 << type))) {
+  smkov::Solver& s = *p->solver;
+  if (type < 0 || type >= smkov::plan::kRecordCount || !s.whole || !(s.rec_mask & (1 << type))) {
     stop("internal: probability output was not recorded");
   }
   RObject out = p->rec_keep[type];
   if (out.isNULL()) {
-    SM_R_ERRORS(out = smflow_r::copied_record(s, type);)
+    SM_R_ERRORS(out = smkov_r::copied_record(s, type);)
   } else {
     p->rec_keep[type] = R_NilValue;
     s.rec_ptr[type] = nullptr;
   }
-  smflow_r::set_record_dimnames(out, type, tnames, states);
+  smkov_r::set_record_dimnames(out, type, tnames, states);
   return out;
 }
 
 // Streamed cashflows of a whole-horizon solve: one (interval x individual)
-// matrix per leaf, named by `rows` (smflow_r::stream_matrices()).
+// matrix per leaf, named by `rows` (smkov_r::stream_matrices()).
 // [[Rcpp::export(.sm_streams)]]
 List sm_streams(SEXP ptr, CharacterVector rows, int threads) {
-  const smflow::Solver& s = solver_of(ptr);
+  const smkov::Solver& s = solver_of(ptr);
   if (!s.whole)
     stop("internal: solver is not in whole-horizon mode");
   if (threads < 1)
@@ -581,8 +581,8 @@ List sm_streams(SEXP ptr, CharacterVector rows, int threads) {
   if (rows.size() != s.R)
     stop("internal: one name per recording interval expected");
   std::vector<double*> values;
-  const List out = smflow_r::stream_matrices(s.n_stream, s.R, s.B, rows, values);
-  SM_R_ERRORS(smflow::stream_all(s, values.data(), threads);)
+  const List out = smkov_r::stream_matrices(s.n_stream, s.R, s.B, rows, values);
+  SM_R_ERRORS(smkov::stream_all(s, values.data(), threads);)
   return out;
 }
 
@@ -597,34 +597,34 @@ bool sm_all_finite(SEXP x, int threads) {
     return true;
   // Read-only access: REAL() on an ALTREP wrapper (what dimnames<- makes of a
   // shared array) would first copy the whole vector to make it writable.
-  return smflow::all_finite(REAL_RO(x), static_cast<std::size_t>(XLENGTH(x)), threads);
+  return smkov::all_finite(REAL_RO(x), static_cast<std::size_t>(XLENGTH(x)), threads);
 }
 
 // The current probabilities of a step-major solve, as a B x S matrix or a
-// B x S x Kr density array. `type` is a smflow::plan::Record.
+// B x S x Kr density array. `type` is a smkov::plan::Record.
 // [[Rcpp::export(.sm_probability)]]
 NumericVector sm_probability(SEXP ptr, int type) {
-  const smflow::Solver& s = solver_of(ptr);
+  const smkov::Solver& s = solver_of(ptr);
   if (s.whole)
     stop("internal: use the recorded probabilities in whole-horizon mode");
-  if (type == smflow::plan::RECORD_DENSITY) {
+  if (type == smkov::plan::RECORD_DENSITY) {
     NumericVector out(static_cast<R_xlen_t>(s.B) * s.S * s.Kr);
-    smflow::probability(s, type, out.begin());
+    smkov::probability(s, type, out.begin());
     out.attr("dim") = IntegerVector::create(s.B, s.S, s.Kr);
     return out;
   }
   NumericMatrix out(s.B, s.S);
-  smflow::probability(s, type, out.begin());
+  smkov::probability(s, type, out.begin());
   return out;
 }
 
 // [[Rcpp::export(.sm_take_cashflows)]]
 List sm_take_cashflows(SEXP ptr, bool reset_stream) {
-  smflow::Solver& s = solver_of(ptr);
+  smkov::Solver& s = solver_of(ptr);
   const int n_st = s.whole ? 0 : s.n_stream;
   SEXP st = PROTECT(Rf_allocMatrix(REALSXP, s.B, n_st));
   SEXP te = PROTECT(Rf_allocMatrix(REALSXP, s.B, s.n_terminal));
-  smflow::cashflows(s, REAL(st), REAL(te), reset_stream);
+  smkov::cashflows(s, REAL(st), REAL(te), reset_stream);
   List out = List::create(_["stream"] = st, _["terminal"] = te);
   UNPROTECT(2);
   return out;
@@ -632,37 +632,37 @@ List sm_take_cashflows(SEXP ptr, bool reset_stream) {
 
 // [[Rcpp::export(.sm_openmp_procs)]]
 int sm_openmp_procs() {
-  return smflow::openmp_procs();
+  return smkov::openmp_procs();
 }
 
 // [[Rcpp::export(.sm_openmp_threads)]]
 int sm_openmp_threads() {
-  return smflow::openmp_threads();
+  return smkov::openmp_threads();
 }
 
 // Whether a kernel generated for a model with `states` states compiles each
-// state's part of a pass as a function of its own (smflow::fused_outlined()).
+// state's part of a pass as a function of its own (smkov::fused_outlined()).
 // [[Rcpp::export(.sm_fused_outlined)]]
 bool sm_fused_outlined(int states) {
-  return smflow::fused_outlined(states);
+  return smkov::fused_outlined(states);
 }
 
-// ---- batches (smflow/batch.h) ------------------------------------------------
+// ---- batches (smkov/batch.h) ------------------------------------------------
 
 namespace {
 
 // The grid of R/solve.R (.sm_grid()) as the engine's type.
-smflow::plan::Grid grid_of(const List& g) {
-  smflow::plan::Grid out;
+smkov::plan::Grid grid_of(const List& g) {
+  smkov::plan::Grid out;
   out.N = as<int>(g["N"]);
   out.Kr = as<int>(g["Kr"]);
   out.Wt = as<int>(g["Wt"]);
   out.record_every = as<int>(g["record_every"]);
   out.h = as<double>(g["h"]);
   out.has_tail = as<bool>(g["has_tail"]);
-  out.probability = smflow_r::limit_from_r(g["P"]);
-  out.intensity = smflow_r::limit_from_r(g["Lint"]);
-  out.payment = smflow_r::limit_from_r(g["Lpay"]);
+  out.probability = smkov_r::limit_from_r(g["P"]);
+  out.intensity = smkov_r::limit_from_r(g["Lint"]);
+  out.payment = smkov_r::limit_from_r(g["Lpay"]);
   out.t_left = as<std::vector<double>>(g["t_left"]);
   out.t_mid = as<std::vector<double>>(g["t_mid"]);
   out.d_mid_haz = as<std::vector<double>>(g["d_mid_haz"]);
@@ -673,7 +673,7 @@ smflow::plan::Grid grid_of(const List& g) {
 }
 
 // The coordinate as R/evaluate.R's coord(): list(dims, v, key, inv, share).
-SEXP coord_list(const smflow::batch::Coordinate& c) {
+SEXP coord_list(const smkov::batch::Coordinate& c) {
   if (!c.present)
     return R_NilValue;
   const char* fields[] = {"dims", "v", "key", "inv", "share", ""};
@@ -694,8 +694,8 @@ SEXP coord_list(const smflow::batch::Coordinate& c) {
 }
 
 // Contexts from `from` on, as R/evaluate.R's new_context(), each with its
-// signature `sig` (smflow::batch::signature(); R/evaluate.R, recipe_key()).
-SEXP contexts_list(const smflow::batch::Batch& b, std::size_t from) {
+// signature `sig` (smkov::batch::signature(); R/evaluate.R, recipe_key()).
+SEXP contexts_list(const smkov::batch::Batch& b, std::size_t from) {
   const auto& cs = b.contexts();
   const R_xlen_t n = static_cast<R_xlen_t>(cs.size() - from);
   SEXP out = PROTECT(Rf_allocVector(VECSXP, n));
@@ -717,7 +717,7 @@ SEXP contexts_list(const smflow::batch::Batch& b, std::size_t from) {
     SET_VECTOR_ELT(item, 2, coord_list(c.t));
     SET_VECTOR_ELT(item, 3, coord_list(c.d));
     SET_VECTOR_ELT(item, 4, Rf_ScalarLogical(FALSE));
-    const std::string sig = smflow::batch::signature(c);
+    const std::string sig = smkov::batch::signature(c);
     SET_VECTOR_ELT(item, 5, Rf_mkString(sig.c_str()));
     SET_VECTOR_ELT(out, static_cast<R_xlen_t>(i - from), item);
     UNPROTECT(2);
@@ -727,7 +727,7 @@ SEXP contexts_list(const smflow::batch::Batch& b, std::size_t from) {
 }
 
 // Requests as columns (zero-based owner, index and context).
-SEXP requests_list(const std::vector<smflow::batch::Request>& rs) {
+SEXP requests_list(const std::vector<smkov::batch::Request>& rs) {
   const R_xlen_t n = static_cast<R_xlen_t>(rs.size());
   const char* fields[] = {"slot", "owner", "index", "context", "dynamic", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, fields));
@@ -757,8 +757,8 @@ SEXP requests_list(const std::vector<smflow::batch::Request>& rs) {
   return out;
 }
 
-smflow::batch::Batch& batch_of(SEXP ptr) {
-  XPtr<smflow::batch::Batch> p(ptr);
+smkov::batch::Batch& batch_of(SEXP ptr) {
+  XPtr<smkov::batch::Batch> p(ptr);
   if (p.get() == nullptr)
     stop("internal: batch handle is not valid");
   return *p;
@@ -766,19 +766,19 @@ smflow::batch::Batch& batch_of(SEXP ptr) {
 
 }  // namespace
 
-// A batch of B individuals (smflow::batch::Batch): `model` holds states
+// A batch of B individuals (smkov::batch::Batch): `model` holds states
 // (has_point, incoming, exit_target), tasks (kind, state, exit, input), atts
 // (task, event, weighted) and views (weighted, terminal, sources), zero-based;
 // `masses` and `durations` the initial values per state. Returns list(ptr,
 // contexts, requests, inputs).
 // [[Rcpp::export(.sm_batch)]]
 List sm_batch(List grid, List model, List masses, List durations, int B, bool reuse) {
-  smflow::batch::Model m = smflow_r::batch_model_from_r(model);
-  smflow_r::set_initial_values(m, masses, durations);
-  std::unique_ptr<smflow::batch::Batch> batch;
+  smkov::batch::Model m = smkov_r::batch_model_from_r(model);
+  smkov_r::set_initial_values(m, masses, durations);
+  std::unique_ptr<smkov::batch::Batch> batch;
   SM_R_ERRORS(batch =
-                  std::make_unique<smflow::batch::Batch>(grid_of(grid), std::move(m), B, reuse);)
-  const auto ptr = smflow_r::owned_external_pointer(std::move(batch));
+                  std::make_unique<smkov::batch::Batch>(grid_of(grid), std::move(m), B, reuse);)
+  const auto ptr = smkov_r::owned_external_pointer(std::move(batch));
   return List::create(_["ptr"] = ptr, _["contexts"] = contexts_list(*ptr, 0),
                       _["requests"] = requests_list(ptr->state_requests()),
                       _["inputs"] = wrap(ptr->event_inputs()));
@@ -788,7 +788,7 @@ List sm_batch(List grid, List model, List masses, List durations, int B, bool re
 // $inputs) and plan the rest. Returns list(contexts added, requests).
 // [[Rcpp::export(.sm_batch_place)]]
 List sm_batch_place(SEXP ptr, IntegerVector ids, List values) {
-  smflow::batch::Batch& b = batch_of(ptr);
+  smkov::batch::Batch& b = batch_of(ptr);
   std::map<int, std::vector<double>> inputs;
   for (R_xlen_t i = 0; i < ids.size(); ++i)
     inputs[ids[i]] = as<std::vector<double>>(values[i]);
@@ -798,7 +798,7 @@ List sm_batch_place(SEXP ptr, IntegerVector ids, List values) {
                       _["requests"] = requests_list(b.task_requests()));
 }
 
-// ---- the engine answers a batch's requests (smflow/answer.h) -----------------
+// ---- the engine answers a batch's requests (smkov/answer.h) -----------------
 
 namespace {
 
@@ -807,12 +807,12 @@ namespace {
 // answers of the batch being planned.
 struct RAnswers {
   RObject graph_ptr;
-  std::unique_ptr<smflow::answer::Answers> answers;
+  std::unique_ptr<smkov::answer::Answers> answers;
   std::vector<RObject> kept;  // every R vector an answer points into, for the solve
-  std::vector<smflow::ExprSpec> state;
-  std::vector<smflow::ExprSpec> task;
+  std::vector<smkov::ExprSpec> state;
+  std::vector<smkov::ExprSpec> task;
   Keep keep;
-  smflow_r::TableInputs inputs;      // the batch's data columns and parameters
+  smkov_r::TableInputs inputs;      // the batch's data columns and parameters
   RObject inputs_kept;               // the R vectors they point into
   std::map<int, RObject> reference;  // each ready leaf's R function in the batch, for the checks
 };
@@ -831,9 +831,9 @@ RAnswers& answers_of(SEXP ptr) {
   return *p;
 }
 
-// The binding's side of smflow::answer::Answers: R functions for a leaf's
+// The binding's side of smkov::answer::Answers: R functions for a leaf's
 // table in a context and for any other factor.
-struct RHost : smflow::answer::Host {
+struct RHost : smkov::answer::Host {
   RAnswers& a;
   Function table_fn;
   Function factor_fn;
@@ -851,15 +851,15 @@ struct RHost : smflow::answer::Host {
     return true;
   }
 
-  bool check(int leaf, const std::vector<smflow::table::IrInput>& in, const double* out,
+  bool check(int leaf, const std::vector<smkov::table::IrInput>& in, const double* out,
              std::size_t len, int rows, int cols, int block_rows) override {
     auto fn = a.reference.find(leaf);
     if (fn == a.reference.end())
       return false;
     const std::vector<char> logical = logical_arguments(leaf, in.size());
-    return smflow::table::check_table_blocks(
+    return smkov::table::check_table_blocks(
         rows, cols, block_rows, [&](std::size_t offset, const int* points, int count) {
-          return smflow_r::table_agrees(fn->second, in, logical, in.size(),
+          return smkov_r::table_agrees(fn->second, in, logical, in.size(),
                                         static_cast<std::size_t>(cols), out, len, offset, points,
                                         count, eval_or_null);
         });
@@ -867,9 +867,9 @@ struct RHost : smflow::answer::Host {
 
   // Which arguments of a leaf's table program are logical in R.
   std::vector<char> logical_arguments(int leaf, std::size_t size) const {
-    using smflow::answer::Arg;
+    using smkov::answer::Arg;
     std::vector<char> out(size, 0);
-    XPtr<smflow::answer::Graph> graph(SEXP(a.graph_ptr));
+    XPtr<smkov::answer::Graph> graph(SEXP(a.graph_ptr));
     const auto index = static_cast<std::size_t>(leaf);
     if (graph.get() == nullptr || leaf < 0 || index >= graph->leaves.size()) {
       return out;
@@ -909,7 +909,7 @@ struct RHost : smflow::answer::Host {
     return true;
   }
 
-  smflow::FactorSpec factor(int leaf, int context, int dynamic) override {
+  smkov::FactorSpec factor(int leaf, int context, int dynamic) override {
     SEXP out = factor_fn(leaf, context + 1, dynamic, request);
     a.kept.emplace_back(out);
     return factor_spec(out, a.keep);
@@ -919,25 +919,25 @@ struct RHost : smflow::answer::Host {
 }  // namespace
 
 // The bound model of a plan. Each node (1-based, as R's ir$nodes) has a kind
-// (smflow::answer::Leaf::Kind, NA when it is not a factor), a number, an
+// (smkov::answer::Leaf::Kind, NA when it is not a factor), a number, an
 // identity, whether it reads t, d and data, and whether its table is the log of
 // the factor. `roots` gives each expression root's terms as the factor nodes of
 // each product. `programs` gives, per node, NULL or a traced leaf's table
 // program: list(code (nodes x 3: operation, operands), literals, the kind
-// (smflow::answer::Arg::Kind) and zero-based index of each argument, duration:
+// (smkov::answer::Arg::Kind) and zero-based index of each argument, duration:
 // >= 0 when the table over durations alone may compute each distinct duration
 // once). Structure only: kept with the bound model.
 // [[Rcpp::export(.sm_answer_graph)]]
 SEXP sm_answer_graph(IntegerVector kind, NumericVector value, NumericVector uid, LogicalVector t,
                      LogicalVector d, LogicalVector b, LogicalVector exp_, List roots,
                      List programs) {
-  auto r = std::make_unique<smflow::answer::Graph>();
-  smflow::answer::Graph& graph = *r;
+  auto r = std::make_unique<smkov::answer::Graph>();
+  smkov::answer::Graph& graph = *r;
   const R_xlen_t n = kind.size();
   graph.leaves.resize(static_cast<std::size_t>(n) + 1);
   for (R_xlen_t i = 0; i < n; ++i) {
-    smflow::answer::Leaf& L = graph.leaves[static_cast<std::size_t>(i) + 1];
-    L.kind = kind[i] == NA_INTEGER ? smflow::answer::Leaf::OTHER : kind[i];
+    smkov::answer::Leaf& L = graph.leaves[static_cast<std::size_t>(i) + 1];
+    L.kind = kind[i] == NA_INTEGER ? smkov::answer::Leaf::OTHER : kind[i];
     L.value = value[i];
     L.uid = static_cast<long>(uid[i]);
     L.t = t[i] == TRUE;
@@ -951,7 +951,7 @@ SEXP sm_answer_graph(IntegerVector kind, NumericVector value, NumericVector uid,
     IntegerMatrix code = pl["code"];
     if (code.ncol() != 3)
       stop("internal: invalid table program");
-    smflow::answer::Program P;
+    smkov::answer::Program P;
     const int m = code.nrow();
     for (int r = 0; r < m; ++r) {
       P.op.push_back(code(r, 0));
@@ -979,22 +979,22 @@ SEXP sm_answer_graph(IntegerVector kind, NumericVector value, NumericVector uid,
       out.emplace_back(f.begin(), f.end());
     }
   }
-  return smflow_r::owned_external_pointer(std::move(r));
+  return smkov_r::owned_external_pointer(std::move(r));
 }
 
 // The answers of one solve on graph `graph` (.sm_answer_graph()).
 // [[Rcpp::export(.sm_answers)]]
 SEXP sm_answers(SEXP graph) {
-  XPtr<smflow::answer::Graph> g(graph);
+  XPtr<smkov::answer::Graph> g(graph);
   if (g.get() == nullptr)
     stop("internal: answer graph is not valid");
   auto r = std::make_unique<RAnswers>();
   r->graph_ptr = graph;
-  r->answers = std::make_unique<smflow::answer::Answers>(*g);
-  return smflow_r::owned_external_pointer(std::move(r));
+  r->answers = std::make_unique<smkov::answer::Answers>(*g);
+  return smkov_r::owned_external_pointer(std::move(r));
 }
 
-// A batch's inputs to the table programs (smflow::answer::Inputs): `data`
+// A batch's inputs to the table programs (smkov::answer::Inputs): `data`
 // holds each data column (NULL when it is not a plain double vector),
 // `params` each parameter (NULL when it is not one double); `block` points
 // between checks of a table against its R function; `engine` FALSE leaves
@@ -1004,7 +1004,7 @@ void sm_answer_inputs(SEXP answers, List data, List params, int block, bool engi
                       int threads = 1) {
   RAnswers& a = answers_of(answers);
   a.inputs.bind(data, params);
-  smflow::answer::Inputs& in = a.inputs.engine;
+  smkov::answer::Inputs& in = a.inputs.engine;
   in.block = block < 1 ? 1 : block;
   in.engine = engine;
   in.threads = threads < 1 ? 1 : threads;
@@ -1013,13 +1013,13 @@ void sm_answer_inputs(SEXP answers, List data, List params, int block, bool engi
 
 // Answer the batch's state requests ("state") or its task requests ("task",
 // after the events are placed): `roots` gives the expression root of every
-// place a request can name (smflow_r::roots_from_r()); `table`, `factor`, `ready`
-// and `reject` are the R side of smflow::answer::Host. The batch's inputs
+// place a request can name (smkov_r::roots_from_r()); `table`, `factor`, `ready`
+// and `reject` are the R side of smkov::answer::Host. The batch's inputs
 // are given first (sm_answer_inputs()).
 // [[Rcpp::export(.sm_answer)]]
 void sm_answer(SEXP ptr, SEXP answers, std::string which, List roots, Function table,
                Function factor, Function ready, Function reject, bool reuse) {
-  smflow::batch::Batch& b = batch_of(ptr);
+  smkov::batch::Batch& b = batch_of(ptr);
   RAnswers& a = answers_of(answers);
   const bool state = which == "state";
   if (state) {
@@ -1029,10 +1029,10 @@ void sm_answer(SEXP ptr, SEXP answers, std::string which, List roots, Function t
     a.task.clear();
     a.keep.converted = List();
   }
-  const std::vector<smflow::batch::Request>& req = state ? b.state_requests() : b.task_requests();
-  const smflow::prepared::Roots root_ids = smflow_r::roots_from_r(roots);
+  const std::vector<smkov::batch::Request>& req = state ? b.state_requests() : b.task_requests();
+  const smkov::prepared::Roots root_ids = smkov_r::roots_from_r(roots);
   RHost host(a, table, factor, ready, reject);
-  std::vector<smflow::ExprSpec>& out = state ? a.state : a.task;
+  std::vector<smkov::ExprSpec>& out = state ? a.state : a.task;
   out.clear();
   out.reserve(req.size());
   SM_R_ERRORS(for (std::size_t i = 0; i < req.size(); ++i) {
@@ -1045,7 +1045,7 @@ void sm_answer(SEXP ptr, SEXP answers, std::string which, List roots, Function t
 // The solver of a batch from the answers the engine built (sm_answer()).
 // [[Rcpp::export(.sm_create_batch_answered)]]
 SEXP sm_create_batch_answered(SEXP ptr, SEXP answers, List options) {
-  smflow::batch::Batch& b = batch_of(ptr);
+  smkov::batch::Batch& b = batch_of(ptr);
   RAnswers& a = answers_of(answers);
   const R_xlen_t n = static_cast<R_xlen_t>(a.kept.size());
   // every R vector the answers point into
@@ -1056,7 +1056,7 @@ SEXP sm_create_batch_answered(SEXP ptr, SEXP answers, List options) {
   keep[n + 1] = answers;  // the numbers and exp() tables of the solve
   keep[n + 2] = a.keep.converted;
 
-  smflow::batch::Options o;
+  smkov::batch::Options o;
   o.n_dyn = as<int>(options["n_dyn"]);
   o.n_cache = as<int>(options["n_cache"]);
   o.n_slots = as<int>(options["n_slots"]);
@@ -1070,12 +1070,12 @@ SEXP sm_create_batch_answered(SEXP ptr, SEXP answers, List options) {
 
   auto r = std::make_unique<RSolver>();
   r->keep = keep;
-  SM_R_ERRORS(smflow::ModelSpec m = b.assemble(a.state, a.task, o);
-              if (smflow_r::has_value(options, "stop_step")) {
+  SM_R_ERRORS(smkov::ModelSpec m = b.assemble(a.state, a.task, o);
+              if (smkov_r::has_value(options, "stop_step")) {
                 m.stop_step = as<std::vector<int>>(options["stop_step"]);
-              } r->rec_keep = smflow_r::record_arrays(m);
-              r->solver = std::make_unique<smflow::Solver>(m);)
-  return smflow_r::owned_external_pointer(std::move(r));
+              } r->rec_keep = smkov_r::record_arrays(m);
+              r->solver = std::make_unique<smkov::Solver>(m);)
+  return smkov_r::owned_external_pointer(std::move(r));
 }
 
 // ---- prepared zero-overhead C++ solve handle (sm_prepare()) ------------------
@@ -1083,8 +1083,8 @@ SEXP sm_create_batch_answered(SEXP ptr, SEXP answers, List options) {
 namespace {
 
 struct RPrepared {
-  smflow::prepared::Plan structure;
-  smflow::answer::detail::LeafTableCache leaf_cache;
+  smkov::prepared::Plan structure;
+  smkov::answer::detail::LeafTableCache leaf_cache;
   RObject graph_owner;
 };
 
@@ -1094,7 +1094,7 @@ struct RPrepared {
 // [[Rcpp::export(.sm_prepare_cpp, rng = false)]]
 SEXP sm_prepare_cpp(List grid, List model, SEXP graph, List roots, bool need_density, int rec_mask,
                     bool reuse) {
-  XPtr<smflow::answer::Graph> g(graph);
+  XPtr<smkov::answer::Graph> g(graph);
   if (g.get() == nullptr)
     stop("internal: answer graph is not valid");
   auto p = std::make_unique<RPrepared>();
@@ -1104,9 +1104,9 @@ SEXP sm_prepare_cpp(List grid, List model, SEXP graph, List roots, bool need_den
   structure.need_density = need_density;
   structure.record_mask = rec_mask;
   structure.reuse = reuse;
-  structure.model = smflow_r::batch_model_from_r(model);
-  structure.roots = smflow_r::roots_from_r(roots);
-  return smflow_r::owned_external_pointer(std::move(p));
+  structure.model = smkov_r::batch_model_from_r(model);
+  structure.roots = smkov_r::roots_from_r(roots);
+  return smkov_r::owned_external_pointer(std::move(p));
 }
 
 // Single-call C++ execution for a prepared model on fresh data, params and
@@ -1118,24 +1118,24 @@ SEXP sm_solve_prepared(SEXP prep_ptr, List data, List params, List init_masses, 
   XPtr<RPrepared> p(prep_ptr);
   if (p.get() == nullptr)
     stop("internal: prepared handle is not valid");
-  XPtr<smflow::answer::Graph> g(SEXP(p->graph_owner));
+  XPtr<smkov::answer::Graph> g(SEXP(p->graph_owner));
   if (g.get() == nullptr)
     stop("internal: answer graph is not valid");
 
   // Bind fresh input pointers (zero copy for doubles; convert plain logicals).
-  smflow_r::TableInputs inputs;
+  smkov_r::TableInputs inputs;
   inputs.bind(data, params);
   if (!inputs.every_column(B))
     return R_NilValue;
-  smflow::answer::Inputs& in = inputs.engine;
-  in.block = smflow::answer::Inputs::kUnboundedProbeBlock;
+  smkov::answer::Inputs& in = inputs.engine;
+  in.block = smkov::answer::Inputs::kUnboundedProbeBlock;
   in.engine = true;
   in.threads = threads < 1 ? 1 : threads;
   in.leaf_cache = &p->leaf_cache;
 
   // Fill fresh initial masses and durations into a copy of the structural model.
   const auto& structure = p->structure;
-  smflow::batch::Model m = structure.model;
+  smkov::batch::Model m = structure.model;
   const std::size_t S = m.states.size();
   for (std::size_t s = 0; s < S; ++s) {
     if (!m.states[s].has_point)
@@ -1150,38 +1150,38 @@ SEXP sm_solve_prepared(SEXP prep_ptr, List data, List params, List init_masses, 
     m.states[s].d0.assign(REAL(dv), REAL(dv) + dl);
   }
 
-  std::unique_ptr<smflow::prepared::BoundBatch> prepared;
-  SM_R_ERRORS(prepared = smflow::prepared::bind(structure, std::move(m), *g, in, B);)
+  std::unique_ptr<smkov::prepared::BoundBatch> prepared;
+  SM_R_ERRORS(prepared = smkov::prepared::bind(structure, std::move(m), *g, in, B);)
   if (!prepared)
     return R_NilValue;
 
   List records;
-  std::unique_ptr<smflow::Solver> solver;
-  SM_R_ERRORS(smflow::ModelSpec spec = prepared->assemble(structure, threads);
-              records = smflow_r::record_arrays(spec);
-              solver = std::make_unique<smflow::Solver>(spec);)
+  std::unique_ptr<smkov::Solver> solver;
+  SM_R_ERRORS(smkov::ModelSpec spec = prepared->assemble(structure, threads);
+              records = smkov_r::record_arrays(spec);
+              solver = std::make_unique<smkov::Solver>(spec);)
 
   const double secs = run_whole_solver(*solver, threads, kernel, device);
-  smflow::Solver& s = *solver;
-  for (int record = 0; record < smflow::plan::kRecordCount; ++record) {
+  smkov::Solver& s = *solver;
+  for (int record = 0; record < smkov::plan::kRecordCount; ++record) {
     if (!(s.rec_mask & (1 << record)))
       continue;
     RObject values = records[record];
     if (values.isNULL()) {
-      SM_R_ERRORS(values = smflow_r::copied_record(s, record);)
+      SM_R_ERRORS(values = smkov_r::copied_record(s, record);)
       records[record] = values;
     }
     // R cuts the point values into one matrix per state and names those.
-    if (record != smflow::plan::RECORD_POINT)
-      smflow_r::set_record_dimnames(values, record, tnames, states);
+    if (record != smkov::plan::RECORD_POINT)
+      smkov_r::set_record_dimnames(values, record, tnames, states);
   }
 
   SEXP stream_out = R_NilValue;
   List streams;
   if (s.n_stream > 0) {
     std::vector<double*> values;
-    streams = smflow_r::stream_matrices(s.n_stream, s.R, B, stream_rows, values);
-    SM_R_ERRORS(smflow::stream_all(s, values.data(), in.threads);)
+    streams = smkov_r::stream_matrices(s.n_stream, s.R, B, stream_rows, values);
+    SM_R_ERRORS(smkov::stream_all(s, values.data(), in.threads);)
     stream_out = streams;
   }
 
@@ -1197,13 +1197,13 @@ SEXP sm_solve_prepared(SEXP prep_ptr, List data, List params, List init_masses, 
       SET_VECTOR_ELT(tlist, j, v);
       UNPROTECT(1);
     }
-    smflow::terminal_all(s, ptrs.data());
+    smkov::terminal_all(s, ptrs.data());
     term_out = tlist;
   }
 
-  const smflow::gpu::SolveReport& rep = last_gpu_report();
+  const smkov::gpu::SolveReport& rep = last_gpu_report();
   return List::create(_["rec"] = records, _["stream_mats"] = stream_out,
                       _["terminal_list"] = term_out, _["seconds"] = secs,
-                      _["device"] = smflow::gpu::launch_mode_label(rep.executed_mode),
+                      _["device"] = smkov::gpu::launch_mode_label(rep.executed_mode),
                       _["device_name"] = rep.device_name);
 }

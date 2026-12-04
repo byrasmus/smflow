@@ -1,10 +1,10 @@
-// Standalone C++17 verification of smflow::glm (zero R dependency).
+// Standalone C++17 verification of smkov::glm (zero R dependency).
 // Checks closed-form OLS, Poisson+log (with offset compression parity),
 // Binomial+logit (including separation stability), Gamma+log, Tweedie,
 // Negative Binomial (fixed & estimated theta), rank-deficiency aliasing,
 // L2/L1 Elastic Net, and low-memory predict with standard errors.
 
-#include <smflow/glm.h>
+#include <smkov/glm.h>
 
 #include <cmath>
 #include <cstdint>
@@ -29,7 +29,7 @@ bool near(double a, double b, double tol) {
 }
 
 void test_fit_rejects_invalid_options() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const double predictor[] = {1.0, 2.0, 3.0};
   const double response[] = {2.0, 4.0, 6.0};
   DesignBlock block;
@@ -43,7 +43,7 @@ void test_fit_rejects_invalid_options() {
   const auto expect_invalid = [&](const FitOptions& options, const char* argument) {
     try {
       fit_glm(design, response, nullptr, nullptr, FamilySpec{}, options);
-    } catch (const smflow::error& error) {
+    } catch (const smkov::error& error) {
       check(std::string(error.what()).find(argument) != std::string::npos, argument);
       return;
     }
@@ -63,7 +63,7 @@ void test_fit_rejects_invalid_options() {
 }
 
 void test_prediction_rejects_invalid_term_and_qr_indices() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const double predictor[] = {1.0, 2.0};
   DesignBlock block;
   block.n_cols = 1;
@@ -87,7 +87,7 @@ void test_prediction_rejects_invalid_term_and_qr_indices() {
   const auto expect_invalid = [&](auto predict, const char* message) {
     try {
       predict();
-    } catch (const smflow::error& error) {
+    } catch (const smkov::error& error) {
       check(std::string(error.what()).find(message) != std::string::npos, message);
       check(fit[0] == -1.0 && se[0] == -1.0, "prediction validates before writing");
       return;
@@ -122,7 +122,7 @@ void test_prediction_rejects_invalid_term_and_qr_indices() {
 }
 
 void test_prediction_rejects_invalid_design_before_writing() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const double values[] = {1.0, 2.0};
   const double nonfinite[] = {1.0, std::numeric_limits<double>::infinity()};
   const std::int32_t invalid_codes[] = {1, 0};
@@ -143,7 +143,7 @@ void test_prediction_rejects_invalid_design_before_writing() {
     try {
       predict_glm(design, beta, offset, FamilySpec{}, false, nullptr, nullptr, 0, 1.0, 1, fit,
                   nullptr);
-    } catch (const smflow::error& error) {
+    } catch (const smkov::error& error) {
       check(std::string(error.what()).find(message) != std::string::npos, error.what());
       check(fit[0] == -1.0 && fit[1] == -1.0, "invalid design leaves predictions untouched");
       return;
@@ -173,7 +173,7 @@ void test_prediction_rejects_invalid_design_before_writing() {
 }
 
 void test_interaction_expansion() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   // x:f:z with x numeric, f a 3-level factor (level 1 dropped) and z two
   // numeric columns: 1 x 2 x 2 columns, x fastest, then f, then z.
   const double x[] = {2.0, 3.0, 5.0};
@@ -218,7 +218,7 @@ void test_interaction_expansion() {
   try {
     expand_interaction(parts, 3, nullptr, 3, out, 1);
     check(false, "interaction rejects an unseen factor code");
-  } catch (const smflow::error& error) {
+  } catch (const smkov::error& error) {
     check(std::string(error.what()).find("Factor code out of range [1, 3] at row 2") !=
               std::string::npos,
           error.what());
@@ -240,7 +240,7 @@ struct Rng {
 };
 
 void test_gaussian_exact_and_aliasing() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::size_t n = 400;
   std::vector<double> x1(n);
   std::vector<double> x2(n);
@@ -304,7 +304,7 @@ void test_gaussian_exact_and_aliasing() {
 }
 
 void test_poisson_compression_and_threads() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   // Repeated discrete grid with varying arbitrary offsets: exact compression
   // must match uncompressed fit to machine precision!
   const std::size_t n = 4000;
@@ -411,7 +411,7 @@ void test_poisson_compression_and_threads() {
 }
 
 void test_observation_starts_survive_compression_request() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   constexpr std::size_t kRowCount = 256;
   std::vector<double> predictor(kRowCount);
   std::vector<double> response(kRowCount);
@@ -445,7 +445,7 @@ void test_observation_starts_survive_compression_request() {
 }
 
 void test_binomial_separation_and_regularisation() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::size_t n = 200;
   std::vector<double> x(n);
   std::vector<double> y(n);
@@ -509,7 +509,7 @@ void test_binomial_separation_and_regularisation() {
 }
 
 void test_shifted_predictors_and_qr_uncentre() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::size_t n = 1000;
   std::vector<double> u(n);
   std::vector<double> x_shift(n);
@@ -590,7 +590,7 @@ void test_shifted_predictors_and_qr_uncentre() {
 }
 
 void test_borderline_rank_svd_fallback() {
-  using namespace smflow::glm::detail;
+  using namespace smkov::glm::detail;
   // Well-conditioned matrix must not trigger SVD fallback.
   const double h_good[9] = {
       4.0, 0.5, 0.2, 0.5, 3.0, -0.3, 0.2, -0.3, 2.5,
@@ -646,7 +646,7 @@ void test_borderline_rank_svd_fallback() {
 }
 
 void test_tweedie_and_negbin() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::size_t n = 500;
   std::vector<double> x(n);
   std::vector<double> y_tw(n);
@@ -697,7 +697,7 @@ void test_tweedie_and_negbin() {
 }
 
 void test_family_parser_and_contrast_classifier() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const FamilySpec tw = parse_family_spec("Tweedie(1.4)", "log");
   check(tw.family == FamilyKind::kTweedie && tw.link == LinkKind::kLog &&
             near(tw.var_power, 1.4, 1e-12),
@@ -715,7 +715,7 @@ void test_family_parser_and_contrast_classifier() {
 }
 
 void test_prep_and_structured_predict() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   // 1. Exact order-statistic quantiles, integer powers, log, and B-/natural splines.
   const std::size_t n_q = 5000;
   std::vector<double> vals(n_q);
@@ -916,7 +916,7 @@ void test_prep_and_structured_predict() {
 // level. In y ~ f - 1 and y ~ f:g - 1 with a Gaussian response, each
 // coefficient is a cell mean and its standard error is sqrt(dispersion / n_cell).
 void test_full_indicator_factor_prediction() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::size_t n = 120;
   const int n_a = 3;
   const int n_b = 2;
@@ -991,7 +991,7 @@ void test_full_indicator_factor_prediction() {
 // The centring constants of type = "terms" are plain column means of the training
 // rows, and a saturated fit reports unknown standard errors.
 void test_prediction_of_weighted_and_saturated_fits() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::vector<double> x = {0.0, 1.0, 2.0, 7.0};
   const std::vector<double> y = {1.0, 3.0, 2.0, 5.0};
   const std::vector<double> weights = {0.0, 1.0, 5.0, 2.0};
@@ -1039,7 +1039,7 @@ void test_prediction_of_weighted_and_saturated_fits() {
 }
 
 void test_tsqr_reconstructs_gram_in_original_column_order() {
-  using namespace smflow::glm::detail;
+  using namespace smkov::glm::detail;
   PivotedCholResult chol;
   chol.p = 3;
   chol.rank = 2;
@@ -1052,7 +1052,7 @@ void test_tsqr_reconstructs_gram_in_original_column_order() {
 }
 
 void test_tsqr_ill_conditioned_designs() {
-  using namespace smflow::glm;
+  using namespace smkov::glm;
   const std::size_t n = 1200;
   Rng rng;
 
@@ -1153,14 +1153,14 @@ void test_tsqr_ill_conditioned_designs() {
 }
 
 void test_spline_polynomial() {
-  const auto spline = smflow::glm::spline_polynomial({}, 0.0, 1.0, 3, false, false);
+  const auto spline = smkov::glm::spline_polynomial({}, 0.0, 1.0, 3, false, false);
   check(spline.breaks == std::vector<double>{0.0, 1.0} && spline.columns == 3 &&
             spline.pieces.size() == 3,
         "cubic spline has one interior piece and two exterior pieces");
   const double points[] = {-0.25, 0.4, 1.25};
-  const auto basis = smflow::glm::prepare_spline_basis({}, 0.0, 1.0, 3, false, false);
+  const auto basis = smkov::glm::prepare_spline_basis({}, 0.0, 1.0, 3, false, false);
   double evaluated[9];
-  smflow::glm::evaluate_spline_basis(basis, points, 3, true, 1, evaluated);
+  smkov::glm::evaluate_spline_basis(basis, points, 3, true, 1, evaluated);
   for (std::size_t i = 0; i < spline.pieces.size(); ++i) {
     const auto& piece = spline.pieces[i];
     const double x = points[i];

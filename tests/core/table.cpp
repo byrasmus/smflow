@@ -1,9 +1,9 @@
-// Standalone verification of smflow::interp_table: 1D/2D linear and constant
+// Standalone verification of smkov::interp_table: 1D/2D linear and constant
 // (right/left continuous) interpolation, regular vs irregular knots,
 // extrapolation rules, grouped deduplicated tabulation, and multi-column
 // group tuple matching.
 
-#include <smflow/table.h>
+#include <smkov/table.h>
 
 #include <cmath>
 #include <cstdio>
@@ -11,7 +11,7 @@
 #include <limits>
 #include <vector>
 
-namespace tbl = smflow::interp_table;
+namespace tbl = smkov::interp_table;
 
 static int failures = 0;
 
@@ -185,13 +185,13 @@ int main() {
     for (int b = 0; b < nb; ++b)
       gx[b] = static_cast<double>(b % 2);
 
-    smflow::table::TableCoord tc{ts.data(), ts.size(), 0.0, 1.0, 0.0};
-    smflow::table::TableCoord dc{&d0, 1u, 0.0, 0.0, 0.0};
+    smkov::table::TableCoord tc{ts.data(), ts.size(), 0.0, 1.0, 0.0};
+    smkov::table::TableCoord dc{&d0, 1u, 0.0, 0.0, 0.0};
     std::vector<double> out_dedup(static_cast<std::size_t>(nb) * nn, 0.0);
     std::vector<double> out_plain(static_cast<std::size_t>(nb) * nn, 0.0);
     tbl::tabulate_grouped(tc, dc, gx.data(), nb, par.data(), par.size(), nn, 1, 2,
                           out_dedup.data());
-    smflow::table::tabulate_rows(&tbl::table_row, &tbl::table_points, tc, dc, gx.data(), gx.size(),
+    smkov::table::tabulate_rows(&tbl::table_row, &tbl::table_points, tc, dc, gx.data(), gx.size(),
                                  1, par.data(), par.size(), nb, nn, 1, 2, out_plain.data());
     for (std::size_t i = 0; i < out_dedup.size(); ++i)
       check_near(out_dedup[i], out_plain[i], 0.0, "tabulate_grouped_exact");
@@ -249,7 +249,7 @@ int main() {
       const int s1[1] = {0};
       const int e1[1] = {4};
       (void)tbl::pack_grouped_rows(spec, 4, ord, s1, e1, 1, tv, bad_d, vv, {"g"});
-    } catch (const smflow::error&) {
+    } catch (const smkov::error&) {
       caught_dup = true;
     }
     check_true(caught_dup, "pack_grouped_rows_rejects_duplicate_cell");
@@ -278,7 +278,7 @@ int main() {
     const int* bad_cols[] = {bad};
     try {
       (void)tbl::group_table_rows(bad_cols, 1, 5, cards);
-    } catch (const smflow::error&) {
+    } catch (const smkov::error&) {
       caught_code = true;
     }
     check_true(caught_code, "group_rows_rejects_out_of_range_code");
@@ -294,19 +294,19 @@ int main() {
       for (int i = 0; i < n; ++i)
         dst[i] = t + d[i];
     };
-    const smflow::table::TableCoord time{values, 4, 0, 1, 0};
-    const smflow::table::TableCoord duration{values, 4, 0, 0, 2};
-    smflow::table::tabulate_rows(row_fn, nullptr, time, duration, &dummy, 1, 0, &dummy, 1, 1, 2, 2,
+    const smkov::table::TableCoord time{values, 4, 0, 1, 0};
+    const smkov::table::TableCoord duration{values, 4, 0, 0, 2};
+    smkov::table::tabulate_rows(row_fn, nullptr, time, duration, &dummy, 1, 0, &dummy, 1, 1, 2, 2,
                                  1, out);
     check_true(out[0] == 0.0 && out[1] == 2.0 && out[2] == 1.0 && out[3] == 3.0,
                "tabulate_rows_gathers_strided_durations");
 
-    const auto expect_bad_coord = [&](const smflow::table::TableCoord& bad, const char* label) {
+    const auto expect_bad_coord = [&](const smkov::table::TableCoord& bad, const char* label) {
       bool caught = false;
       try {
-        smflow::table::tabulate_rows(row_fn, nullptr, time, bad, &dummy, 1, 0, &dummy, 1, 2, 2, 1,
+        smkov::table::tabulate_rows(row_fn, nullptr, time, bad, &dummy, 1, 0, &dummy, 1, 2, 2, 1,
                                      1, out);
-      } catch (const smflow::error&) {
+      } catch (const smkov::error&) {
         caught = true;
       }
       check_true(caught, label);

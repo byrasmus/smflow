@@ -60,7 +60,7 @@ jobs:
       - name: Install documentation dependencies
         if: steps.docs.outputs.render == 'true'
         run: Rscript -e 'install.packages(c("knitr", "rmarkdown", "processx", "Rcpp", "jsonlite"))'
-      - name: Install smflow
+      - name: Install smkov
         if: steps.docs.outputs.render == 'true'
         run: R CMD INSTALL --no-multiarch frontends/r
       - name: Show cache use
@@ -70,7 +70,7 @@ jobs:
         if: steps.docs.outputs.render == 'true'
         env:
           R_DEFAULT_PACKAGES: "NULL"
-        run: Rscript --vanilla -e 'invisible(loadNamespace("smflow"))'
+        run: Rscript --vanilla -e 'invisible(loadNamespace("smkov"))'
       - name: Run README and skill examples and render documentation
         if: steps.docs.outputs.render == 'true'
         run: Rscript --vanilla tests/docs/render.R

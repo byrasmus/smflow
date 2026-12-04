@@ -1,5 +1,5 @@
-#ifndef SMFLOW_R_TABLE_PROBE_H
-#define SMFLOW_R_TABLE_PROBE_H
+#ifndef SMKOV_R_TABLE_PROBE_H
+#define SMKOV_R_TABLE_PROBE_H
 
 #include <Rcpp.h>
 
@@ -8,9 +8,9 @@
 #include <cstddef>
 #include <vector>
 
-#include "../inst/include/smflow/tabulate.h"
+#include "../inst/include/smkov/tabulate.h"
 
-namespace smflow_r {
+namespace smkov_r {
 
 // Table inputs converted from R logicals are passed back to R as logicals.
 inline int logical_from_input(double value) {
@@ -23,13 +23,13 @@ inline std::size_t probe_point(std::size_t offset, int point) {
 }
 
 // One argument of the reference call: the value itself, or `count` samples.
-inline SEXP probe_argument(const smflow::table::IrInput& input, bool logical, std::size_t cols,
+inline SEXP probe_argument(const smkov::table::IrInput& input, bool logical, std::size_t cols,
                            std::size_t offset, const int* points, int count) {
   if (input.len == 1) {
     return logical ? Rf_ScalarLogical(logical_from_input(input.v[0])) : Rf_ScalarReal(input.v[0]);
   }
   const auto value = [&](int i) {
-    return input.v[smflow::table::ir_input_index(input.axes, probe_point(offset, points[i]), cols)];
+    return input.v[smkov::table::ir_input_index(input.axes, probe_point(offset, points[i]), cols)];
   };
   SEXP sample = Rf_allocVector(logical ? LGLSXP : REALSXP, count);
   if (logical) {
@@ -51,7 +51,7 @@ inline SEXP probe_argument(const smflow::table::IrInput& input, bool logical, st
 // `evaluate` runs the call on the calling thread and returns nullptr when an
 // error in the function counts as a disagreement.
 template <class Evaluate>
-bool table_agrees(SEXP fn, const std::vector<smflow::table::IrInput>& inputs,
+bool table_agrees(SEXP fn, const std::vector<smkov::table::IrInput>& inputs,
                   const std::vector<char>& logical, std::size_t n_args, std::size_t cols,
                   const double* out, std::size_t out_len, std::size_t offset, const int* points,
                   int count, Evaluate evaluate) {
@@ -80,13 +80,13 @@ bool table_agrees(SEXP fn, const std::vector<smflow::table::IrInput>& inputs,
                                 ? NA_REAL
                                 : static_cast<double>(LOGICAL(reference)[j]);
     const double actual = out[out_len == 1 ? 0 : probe_point(offset, points[i])];
-    if (!smflow::table::probe_values_agree(expected, actual)) {
+    if (!smkov::table::probe_values_agree(expected, actual)) {
       return false;
     }
   }
   return true;
 }
 
-}  // namespace smflow_r
+}  // namespace smkov_r
 
-#endif  // SMFLOW_R_TABLE_PROBE_H
+#endif  // SMKOV_R_TABLE_PROBE_H

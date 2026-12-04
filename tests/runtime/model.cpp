@@ -5,11 +5,11 @@
 #include <thread>
 #include <vector>
 
-#include "smflow/prob_frame.h"
-#include "smflow/solve.h"
-#include "smflow/view_frame.h"
+#include "smkov/prob_frame.h"
+#include "smkov/solve.h"
+#include "smkov/view_frame.h"
 
-namespace model = smflow::model;
+namespace model = smkov::model;
 
 SM_POINT_FUNCTION(cpp_inseparable_hazard, 1, 1) {
   SM_USING_MATH;
@@ -30,7 +30,7 @@ void check_probability_frame() {
   const double point[] = {1.0, 0.4};
   const double tail[] = {0, 0.05};  // on the duration of the last cell
   for (const double start : {0.0, 0.75}) {
-    smflow::prob_frame::Source source;
+    smkov::prob_frame::Source source;
     source.times = 2;
     source.individuals = 1;
     source.states = 1;
@@ -45,7 +45,7 @@ void check_probability_frame() {
     source.start_count = {1};
     std::vector<double> durations;
     std::vector<double> values;
-    smflow::prob_frame::for_each_row(
+    smkov::prob_frame::for_each_row(
         source,
         [&](std::size_t, std::size_t, std::size_t, double duration, double value) {
           durations.push_back(duration);
@@ -60,15 +60,15 @@ void check_probability_frame() {
       check(values == std::vector<double>({1.0, 0.1, 0.2, 0.3 + 0.05, 0.4}),
             "frame point mass kept");
     }
-    check(smflow::prob_frame::count_rows(source, 100, [] {}) == values.size(), "frame row count");
+    check(smkov::prob_frame::count_rows(source, 100, [] {}) == values.size(), "frame row count");
 
     // Selected rows: the second recording, at the durations 0.5 and 1.25, one
     // of them computed with a rounding error.
     auto selected = source;
-    selected.recordings = smflow::prob_frame::recordings_at(times, 2, times + 1, 1, 2);
+    selected.recordings = smkov::prob_frame::recordings_at(times, 2, times + 1, 1, 2);
     selected.durations = {1.25, 0.1 * 3 + 0.2};
     std::vector<double> kept;
-    smflow::prob_frame::for_each_row(
+    smkov::prob_frame::for_each_row(
         selected,
         [&](std::size_t t, std::size_t, std::size_t, double duration, double) {
           check(t == 1, "frame selected recording");
@@ -79,8 +79,8 @@ void check_probability_frame() {
           "frame selected durations");
     bool too_long = false;
     try {
-      smflow::prob_frame::count_rows(source, 2, [] {});
-    } catch (const smflow::error&) {
+      smkov::prob_frame::count_rows(source, 2, [] {});
+    } catch (const smkov::error&) {
       too_long = true;
     }
     check(too_long, "probability rows beyond a column");
@@ -88,8 +88,8 @@ void check_probability_frame() {
   const double unrecorded = 0.25;
   bool refused = false;
   try {
-    smflow::prob_frame::recordings_at(times, 2, &unrecorded, 1, 2);
-  } catch (const smflow::error&) {
+    smkov::prob_frame::recordings_at(times, 2, &unrecorded, 1, 2);
+  } catch (const smkov::error&) {
     refused = true;
   }
   check(refused, "a time without a recording");
@@ -106,20 +106,20 @@ void check_probability_frame() {
     };
     const double pm_s0[] = {1.0, 0.5, 0.2, 1.0, 0.4, 0.1};
     const double weights[] = {10.0, 20.0};
-    smflow::prob_frame::StateSource ss;
+    smkov::prob_frame::StateSource ss;
     ss.times = 3;
     ss.individuals = 2;
     ss.states = 2;
     ss.time = t3;
     ss.values = occ;
     ss.point = {pm_s0, nullptr};
-    ss.recordings = smflow::prob_frame::recordings_at(t3, 3, t3 + 2, 1, 2);
+    ss.recordings = smkov::prob_frame::recordings_at(t3, 3, t3 + 2, 1, 2);
     ss.individuals_sel = {1};
     ss.states_sel = {1};
-    check(smflow::prob_frame::state_rows(ss, false, 100) == 1, "selected state rows");
+    check(smkov::prob_frame::state_rows(ss, false, 100) == 1, "selected state rows");
     std::vector<double> t_out(1), v_out(1), p_out(1);
     std::vector<std::size_t> b_out(1), s_out(1);
-    smflow::prob_frame::fill_state_frame(
+    smkov::prob_frame::fill_state_frame(
         ss, [&](std::size_t r, std::size_t b) { b_out[r] = b; },
         [&](std::size_t r, std::size_t s) { s_out[r] = s; }, t_out.data(), v_out.data(),
         p_out.data());
@@ -130,8 +130,8 @@ void check_probability_frame() {
     ss.individuals_sel.clear();
     ss.weights = weights;
     ss.weight_count = 2;
-    check(smflow::prob_frame::state_rows(ss, true, 100) == 1, "portfolio state rows");
-    smflow::prob_frame::fill_portfolio_state_frame(
+    check(smkov::prob_frame::state_rows(ss, true, 100) == 1, "portfolio state rows");
+    smkov::prob_frame::fill_portfolio_state_frame(
         ss, [&](std::size_t r, std::size_t s) { s_out[r] = s; }, t_out.data(), v_out.data());
     check(std::fabs(v_out[0] - (10.0 * 0.4 + 20.0 * 0.5)) < 1e-12, "portfolio state expected");
 
@@ -140,7 +140,7 @@ void check_probability_frame() {
         0.1, 0.2, 0.3, 0.4, 0.5, 0.6,  // s=0, cell=0
         0.0, 0.1, 0.2, 0.0, 0.3, 0.4   // s=1, cell=0
     };
-    smflow::prob_frame::Source ds;
+    smkov::prob_frame::Source ds;
     ds.times = 3;
     ds.individuals = 2;
     ds.states = 2;
@@ -153,7 +153,7 @@ void check_probability_frame() {
     ds.states_sel = {1};
     ds.durations = {0.0};
     std::vector<double> d_vals;
-    smflow::prob_frame::for_each_row(
+    smkov::prob_frame::for_each_row(
         ds,
         [&](std::size_t t, std::size_t b, std::size_t s, double d, double v) {
           check(t == 2 && b == 1 && s == 1 && d == 0.0, "duration selected indices");
@@ -166,11 +166,11 @@ void check_probability_frame() {
 
 void check_view_frame_selection() {
   const double times[] = {0.0, 1.0, 2.0, 3.0, 4.0};
-  const auto win = smflow::view_frame::select_intervals(times, 5, true, 1.0, true, 3.0, 12.0);
+  const auto win = smkov::view_frame::select_intervals(times, 5, true, 1.0, true, 3.0, 12.0);
   check(win.begin == 1 && win.end == 3 && win.count() == 2, "selected interval window");
   // Grid-snap tolerance: 3 * 0.1 matches 0.3.
   const double tenths[] = {0.0, 0.1, 0.2, 0.3, 0.4};
-  const auto snap = smflow::view_frame::select_intervals(tenths, 5, true, 0.1 * 3, true, 0.4, 10.0);
+  const auto snap = smkov::view_frame::select_intervals(tenths, 5, true, 0.1 * 3, true, 0.4, 10.0);
   check(snap.begin == 3 && snap.end == 4, "interval window grid snap");
   // Leaf slice copy for [4 intervals x 3 individuals].
   const double leaf[] = {
@@ -180,11 +180,11 @@ void check_view_frame_selection() {
   };
   const std::size_t sel_b[] = {1};
   std::vector<double> sliced(2);
-  smflow::view_frame::copy_selected_streamed_leaf(leaf, 4, win, 3, sel_b, 1, sliced.data());
+  smkov::view_frame::copy_selected_streamed_leaf(leaf, 4, win, 3, sel_b, 1, sliced.data());
   check(sliced == std::vector<double>({20.0, 30.0}), "selected streamed leaf copy");
 
   // Long cashflow extraction: per-individual window + portfolio weighted window.
-  smflow::view_frame::CashflowSelection cs;
+  smkov::view_frame::CashflowSelection cs;
   cs.times = times;
   cs.time_count = 5;
   const double horizons[] = {4.0};
@@ -200,10 +200,10 @@ void check_view_frame_selection() {
   cs.weights = weights;
   cs.weight_count = 3;
   cs.portfolio = true;
-  const std::size_t n_rows = smflow::view_frame::cashflow_leaf_rows(cs, true, win, 1.0, 100);
+  const std::size_t n_rows = smkov::view_frame::cashflow_leaf_rows(cs, true, win, 1.0, 100);
   check(n_rows == 2, "cashflow portfolio window rows");
   std::vector<double> f_out(2), t_out(2), v_out(2);
-  smflow::view_frame::fill_cashflow_leaf(cs, leaf, true, win, 1.0, 0, f_out.data(), t_out.data(),
+  smkov::view_frame::fill_cashflow_leaf(cs, leaf, true, win, 1.0, 0, f_out.data(), t_out.data(),
                                          v_out.data(), [](std::size_t, std::size_t) {});
   check(f_out == std::vector<double>({1.0, 2.0}) && t_out == std::vector<double>({2.0, 3.0}),
         "cashflow window bounds");
@@ -212,8 +212,8 @@ void check_view_frame_selection() {
 
   bool bad_bounds = false;
   try {
-    smflow::view_frame::select_intervals(times, 5, true, 3.0, true, 1.0, 1.0);
-  } catch (const smflow::error&) {
+    smkov::view_frame::select_intervals(times, 5, true, 3.0, true, 1.0, 1.0);
+  } catch (const smkov::error&) {
     bad_bounds = true;
   }
   check(bad_bounds, "reversed interval bounds rejected");
@@ -311,19 +311,19 @@ int main() {
   // individual together, so a leaf (interval x individual) is a value column
   // as it is and only the keys are written.
   const double times[] = {0.0, 0.5, 1.0};
-  const std::size_t rows = smflow::view_frame::streamed_rows(2, 3, 100);
+  const std::size_t rows = smkov::view_frame::streamed_rows(2, 3, 100);
   std::vector<int> ids(rows);
   std::vector<double> from(rows);
   std::vector<double> to(rows);
-  smflow::view_frame::fill_streamed_keys(
+  smkov::view_frame::fill_streamed_keys(
       2, 3, times, [&](std::size_t row, int b) { ids[row] = b; }, from.data(), to.data());
   check(ids == std::vector<int>({0, 0, 1, 1, 2, 2}), "frame ids");
   check(from == std::vector<double>({0, 0.5, 0, 0.5, 0, 0.5}), "frame interval starts");
   check(to == std::vector<double>({0.5, 1, 0.5, 1, 0.5, 1}), "frame interval ends");
   bool too_many = false;
   try {
-    smflow::view_frame::streamed_rows(20, 10, 100);
-  } catch (const smflow::error&) {
+    smkov::view_frame::streamed_rows(20, 10, 100);
+  } catch (const smkov::error&) {
     too_many = true;
   }
   check(too_many, "frame rows beyond a column");
@@ -335,7 +335,7 @@ int main() {
     request.outputs = {output};
     try {
       model::solve(disability, request, cashflows);
-    } catch (const smflow::error&) {
+    } catch (const smkov::error&) {
       return true;
     }
     return false;
@@ -353,7 +353,7 @@ int main() {
   // Verify IR (JIT + axis splitting, bytecode + inseparable native) and
   // compile-time specialized SM_POINT_FUNCTION agree with scalar callbacks to 1e-12.
   {
-    namespace ir = smflow::ir;
+    namespace ir = smkov::ir;
     const double none = ir::missing_value();
     const std::vector<double> ages{35.0, 48.0, 62.0, 71.0};
     const std::vector<double> scale{0.008};
@@ -416,7 +416,7 @@ int main() {
         F::from_ir(g_onset, o_out, {"age"}, {ages.data()}, n_ind, {}, {}, false, false),
         F::from_ir(g_dd, d_out, {"age"}, {ages.data()}, n_ind, {"scale"}, {scale}, false, false));
 
-    std::vector<double> par_guarded(1u + smflow::runtime::kParGuardSize,
+    std::vector<double> par_guarded(1u + smkov::runtime::kParGuardSize,
                                     std::numeric_limits<double>::quiet_NaN());
     par_guarded[0] = scale[0];
     const auto cpp_point =
@@ -447,7 +447,7 @@ int main() {
     bool caught = false;
     try {
       (void)F::from_ir(g_onset, o_out, {"age"}, {bad_age.data()}, 2);
-    } catch (const smflow::error&) {
+    } catch (const smkov::error&) {
       caught = true;
     }
     check(caught, "IR from_ir rejects non-finite covariate");

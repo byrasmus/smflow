@@ -2,7 +2,7 @@
 
 ## Scope
 
-`smflow` executes compiled C++17 code, optional runtime-compiled kernels, an
+`smkov` executes compiled C++17 code, optional runtime-compiled kernels, an
 optional C ABI shared library, and optional OpenCL GPU kernels. Reports
 involving memory safety (out-of-bounds access, use-after-free, integer
 overflow), unsafe code generation in `sm_r()` / `sm_cpp()`, or boundary
@@ -17,7 +17,7 @@ Security fixes are applied to the `main` branch and the latest release.
 
 Report suspected vulnerabilities privately on GitHub. If the repository
 offers **Report a vulnerability** under **Security → Advisories**, use that
-form. Otherwise, open a [GitHub issue](https://github.com/byrasmus/smflow/issues)
+form. Otherwise, open a [GitHub issue](https://github.com/byrasmus/smkov/issues)
 asking the maintainer for a private reporting channel. Keep vulnerability
 details, logs, and reproductions out of the issue.
 

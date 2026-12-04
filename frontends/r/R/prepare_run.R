@@ -189,10 +189,10 @@ solve_prepared <- function(
   } else {
     check_device(device)
   }
-  record_report <- isTRUE(getOption("smflow.report", FALSE))
-  strict <- isTRUE(getOption("smflow.strict", FALSE))
-  count_kernel <- isTRUE(getOption("smflow.kernel_counters", FALSE))
-  opts_match <- identical(getOption("smflow.kernel", "auto"), prep$kernel_opt) &&
+  record_report <- isTRUE(getOption("smkov.report", FALSE))
+  strict <- isTRUE(getOption("smkov.strict", FALSE))
+  count_kernel <- isTRUE(getOption("smkov.kernel_counters", FALSE))
+  opts_match <- identical(getOption("smkov.kernel", "auto"), prep$kernel_opt) &&
     identical(reuse_enabled(), prep$reuse_opt) &&
     identical(use_fast_math(), prep$fast_math_opt)
 

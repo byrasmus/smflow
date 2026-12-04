@@ -11,7 +11,7 @@
 #' * `groups`: a list of [intensity_group()] objects, each binding one
 #'   multi-output function to an arbitrary set of transitions.
 #'
-#' Intensity functions follow the conventions in [smflow-package]: their
+#' Intensity functions follow the conventions in [smkov-package]: their
 #' argument names (`t`, `d`, data columns, `params` entries, derived fields)
 #' declare their inputs, and they are evaluated on aligned vectors. Negative
 #' values returned by a function are clamped to zero by the solver; a negative

@@ -1,8 +1,8 @@
-// R binding of grouped 1D/2D interpolation tables (smflow/table.h):
+// R binding of grouped 1D/2D interpolation tables (smkov/table.h):
 // packing, pointer access, fast multi-column group matching, direct
 // evaluation (predict.sm_table), and group-deduplicated tabulation.
 
-#include "../inst/include/smflow/table.h"
+#include "../inst/include/smkov/table.h"
 
 #include <Rcpp.h>
 
@@ -10,12 +10,12 @@
 #include <string>
 #include <vector>
 
-#include "../inst/include/smflow_plugin.h"
+#include "../inst/include/smkov_plugin.h"
 #include "r_errors.h"
 #include "r_grid_inputs.h"
 
 using namespace Rcpp;
-namespace tbl = smflow::interp_table;
+namespace tbl = smkov::interp_table;
 
 // Validate, sort, and pack grouped rows directly from raw columns without
 // per-group R loops or intermediate group lists.
@@ -74,16 +74,16 @@ NumericVector sm_table_pack_rows(IntegerVector row_order, IntegerVector group_st
 // Return built-in sm_row_fn and sm_points_fn external pointers for sm_table.
 // [[Rcpp::export(.sm_table_pointers, rng = false)]]
 List sm_table_pointers() {
-  RObject row(R_MakeExternalPtrFn(smflow::sm_dl_func(&tbl::table_row), R_NilValue, R_NilValue));
+  RObject row(R_MakeExternalPtrFn(smkov::sm_dl_func(&tbl::table_row), R_NilValue, R_NilValue));
   RObject points(
-      R_MakeExternalPtrFn(smflow::sm_dl_func(&tbl::table_points), R_NilValue, R_NilValue));
+      R_MakeExternalPtrFn(smkov::sm_dl_func(&tbl::table_points), R_NilValue, R_NilValue));
   return List::create(_["ptr"] = row, _["points"] = points);
 }
 
 // Fast multi-column integer tuple lookup: maps each query row's 0-based column
 // codes to a 0-based group id (-1 if unmatched).
 // Groups of sm_table() rows by their 0-based `by` codes
-// (smflow::interp_table::group_table_rows()), with 0-based row order and
+// (smkov::interp_table::group_table_rows()), with 0-based row order and
 // group starts, exclusive group ends and each group's codes.
 // [[Rcpp::export(.sm_table_group_rows, rng = false)]]
 List sm_table_group_rows(List code_cols, IntegerVector cardinalities, int n_rows) {
@@ -195,10 +195,10 @@ NumericVector sm_table_tabulate_grouped(List tco, List dco, NumericVector group_
   const bool mapped = TYPEOF(k_map) == INTSXP;
   const int nk_out = mapped ? static_cast<int>(XLENGTH(k_map)) : nk;
   const double cells = static_cast<double>(nb) * nn * nk_out;
-  if (cells > smflow::table::kMaxTableCells)
+  if (cells > smkov::table::kMaxTableCells)
     stop("A table of %.0f values is too large; use a smaller `batch_size`.", cells);
-  const smflow_r::TableCoordinate t(tco);
-  const smflow_r::TableCoordinate d(dco);
+  const smkov_r::TableCoordinate t(tco);
+  const smkov_r::TableCoordinate d(dco);
   NumericVector out(no_init(static_cast<R_xlen_t>(cells)));
   SM_R_ERRORS(tbl::tabulate_grouped(t.view(), d.view(), group_x.begin(), nb, par.begin(),
                                     static_cast<std::size_t>(par.size()), nn, nk, threads,

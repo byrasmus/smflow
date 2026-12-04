@@ -52,7 +52,7 @@ ir_axis_calls <- function() {
 # package's own, one of stats' distributions or base R's (NULL for any other).
 expected_function <- function(nm) {
   if (nm %in% c("sm_exp", "sm_lookup", "sm_interp")) {
-    get(nm, envir = asNamespace("smflow"))
+    get(nm, envir = asNamespace("smkov"))
   } else if (nm %in% .ir_axis_stats_calls) {
     get(nm, envir = asNamespace("stats"))
   } else {
@@ -64,7 +64,7 @@ calls_expected_function <- function(nm, env) {
   identical(get0(nm, envir = env, mode = "function"), expected_function(nm))
 }
 
-ir_axis_enabled <- function() isTRUE(getOption("smflow.ir_axis_tables", TRUE))
+ir_axis_enabled <- function() isTRUE(getOption("smkov.ir_axis_tables", TRUE))
 
 ir_axis_fits <- function(bindings, env, consts = NULL) {
   if (length(bindings)) {
@@ -194,7 +194,7 @@ ir_axis_plan <- function(fn) {
   }
   program_inputs <- c(plain_args, extra_inputs)
   # The pointwise program for the engine's table interpreter
-  # (smflow::ir::table_program()).
+  # (smkov::ir::table_program()).
   p <- .sm_ir_table_program(ir_graph_data(tr$g), tr$out, program_inputs)
   if (is.null(p)) {
     return(NULL)
@@ -216,7 +216,7 @@ ir_axis_plan <- function(fn) {
 }
 
 # One call over the whole slow x fast grid. Each input stays on its own axes
-# (smflow::table::IrAxes), and each node is computed on the axes its inputs
+# (smkov::table::IrAxes), and each node is computed on the axes its inputs
 # vary over. The reference is probed in blocks of the R evaluation's size.
 ir_axis_grid <- function(plan, sources, sizes, need, reference, count, threads = 1L) {
   if (

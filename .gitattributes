@@ -13,7 +13,7 @@
 *.tar.gz binary
 
 # GitHub Linguist: avoid double-counting the core mirror and collapse generated files in PR diffs
-frontends/r/inst/include/smflow/** linguist-vendored
+frontends/r/inst/include/smkov/** linguist-vendored
 frontends/r/src/RcppExports.cpp linguist-generated=true
 frontends/r/R/RcppExports.R linguist-generated=true
 frontends/r/NAMESPACE linguist-generated=true

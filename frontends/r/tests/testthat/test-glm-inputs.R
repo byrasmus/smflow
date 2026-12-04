@@ -60,7 +60,7 @@ test_that("formula GLM keeps observation starts aligned with selected rows", {
 test_that("matrix GLM fits require one response, weight, offset, and start per row", {
   design <- cbind(1, c(-1, 0, 1, 2))
   response <- c(2, 5, 8, 11)
-  withr::local_options(smflow.gpu_fallback = FALSE)
+  withr::local_options(smkov.gpu_fallback = FALSE)
 
   for (device in c("cpu", "gpu")) {
     for (argument in c("y", "weights", "offset", "etastart", "mustart")) {
@@ -136,7 +136,7 @@ test_that("GLM rejects ambiguous or unsupported fitting controls", {
 })
 
 test_that("GLM trace reports accepted IRLS steps without changing the fit", {
-  withr::local_options(smflow.gpu_fallback = FALSE)
+  withr::local_options(smkov.gpu_fallback = FALSE)
   x <- seq(-1, 1, length.out = 32L)
   y <- rep(c(1, 3, 2, 5), times = 8L) + as.integer(x > 0)
   fit <- function(device, trace) {

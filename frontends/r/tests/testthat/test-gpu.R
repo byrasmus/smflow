@@ -1,9 +1,9 @@
 test_that("GPU 1D, 2D cooperative, chunked, and fallback paths match CPU within 1e-12", {
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
 
-  old <- options(smflow.hints = FALSE)
+  old <- options(smkov.hints = FALSE)
   on.exit(options(old), add = TRUE)
-  smflow:::.sm_gpu_reset_cache()
+  smkov:::.sm_gpu_reset_cache()
 
   # Semi-Markov 3-state model with duration-dependent recovery & mortality + cashflows.
   # Expressions split into (b, n) and (k) tables, so all factors are GPU-eligible.
@@ -41,14 +41,14 @@ test_that("GPU 1D, 2D cooperative, chunked, and fallback paths match CPU within 
       cashflows = cf,
       threads = 1
     )
-    list(res = res, rep = smflow:::.sm_gpu_last_report())
+    list(res = res, rep = smkov:::.sm_gpu_last_report())
   }
 
-  cpu <- run_with(smflow.device = "cpu")
+  cpu <- run_with(smkov.device = "cpu")
   expect_identical(cpu$rep$mode, "cpu")
 
   # GPU 1D (coalesced SoA)
-  g1d <- run_with(smflow.device = "gpu:1d", smflow.gpu_fallback = FALSE)
+  g1d <- run_with(smkov.device = "gpu:1d", smkov.gpu_fallback = FALSE)
   expect_identical(g1d$rep$mode, "gpu-1d")
   expect_false(g1d$rep$fell_back)
   expect_equal(g1d$res$probability$density, cpu$res$probability$density, tolerance = 1e-12)
@@ -56,11 +56,11 @@ test_that("GPU 1D, 2D cooperative, chunked, and fallback paths match CPU within 
   expect_equal(g1d$res$cashflows$raw, cpu$res$cashflows$raw, tolerance = 1e-12)
 
   # Warm run hits compiled GPU binary cache (0 ms compile time)
-  g1d_warm <- run_with(smflow.device = "gpu:1d", smflow.gpu_fallback = FALSE)
+  g1d_warm <- run_with(smkov.device = "gpu:1d", smkov.gpu_fallback = FALSE)
   expect_equal(g1d_warm$rep$compile_ms, 0)
 
   # GPU 2D Cooperative (__local duration-cell reduction)
-  g2d <- run_with(smflow.device = "gpu:2d", smflow.gpu_fallback = FALSE)
+  g2d <- run_with(smkov.device = "gpu:2d", smkov.gpu_fallback = FALSE)
   expect_identical(g2d$rep$mode, "gpu-2d-coop")
   expect_equal(g2d$res$probability$density, cpu$res$probability$density, tolerance = 1e-12)
   expect_equal(g2d$res$probability$point_mass, cpu$res$probability$point_mass, tolerance = 1e-12)
@@ -68,20 +68,20 @@ test_that("GPU 1D, 2D cooperative, chunked, and fallback paths match CPU within 
 
   # VRAM-chunked GPU (non-divisible chunk 37 across B = 100 -> 3 chunks)
   gchunk <- run_with(
-    smflow.device = "gpu:1d",
-    smflow.gpu_max_chunk = 37L,
-    smflow.gpu_fallback = FALSE
+    smkov.device = "gpu:1d",
+    smkov.gpu_max_chunk = 37L,
+    smkov.gpu_fallback = FALSE
   )
   expect_identical(gchunk$rep$chunks, 3L)
   expect_equal(gchunk$res$probability$density, cpu$res$probability$density, tolerance = 1e-12)
   expect_equal(gchunk$res$cashflows$raw, cpu$res$cashflows$raw, tolerance = 1e-12)
 
   # Simulated GPU failure -> transparent CPU fallback (warns once per reason)
-  smflow:::gpu_reset_probe_state()
+  smkov:::gpu_reset_probe_state()
   gfb <- suppressWarnings(run_with(
-    smflow.device = "gpu",
-    smflow.gpu_simulate_failure = TRUE,
-    smflow.gpu_fallback = TRUE
+    smkov.device = "gpu",
+    smkov.gpu_simulate_failure = TRUE,
+    smkov.gpu_fallback = TRUE
   ))
   expect_identical(gfb$rep$mode, "cpu")
   expect_true(gfb$rep$fell_back)
@@ -121,7 +121,7 @@ test_that("GPU 1D, 2D cooperative, chunked, and fallback paths match CPU within 
   )
   expect_identical(attr(r_coh_ac, "device"), "gpu-cohort")
   expect_equal(r_coh_ac$probability, r_cpu_ac$probability, tolerance = 1e-12)
-  withr::with_options(list(smflow.report = TRUE), {
+  withr::with_options(list(smkov.report = TRUE), {
     r_rep <- solve_model(
       m_ac,
       "healthy",
@@ -139,16 +139,16 @@ test_that("GPU 1D, 2D cooperative, chunked, and fallback paths match CPU within 
   # Simulated GPU failure with fallback disabled -> explicit R error
   expect_error(
     run_with(
-      smflow.device = "gpu",
-      smflow.gpu_simulate_failure = TRUE,
-      smflow.gpu_fallback = FALSE
+      smkov.device = "gpu",
+      smkov.gpu_simulate_failure = TRUE,
+      smkov.gpu_fallback = FALSE
     ),
     "simulated GPU execution failure"
   )
 })
 
 test_that("multi-output exits and groups lower through IR to Tier A and GPU", {
-  old <- options(smflow.hints = FALSE, smflow.report = TRUE, smflow.device = "cpu")
+  old <- options(smkov.hints = FALSE, smkov.report = TRUE, smkov.device = "cpu")
   on.exit(options(old), add = TRUE)
 
   ss <- state_space(
@@ -172,7 +172,7 @@ test_that("multi-output exits and groups lower through IR to Tier A and GPU", {
   df <- data.frame(age = seq(30, 65, length.out = 64))
   par <- list(w = c(0.15, -0.4, 0.3, -0.1, -0.1, 0.25, -0.2, 0.2, -2.1, 0.4, -0.3, -3.2, -0.3, 0.5))
 
-  options(smflow.auto_r = FALSE)
+  options(smkov.auto_r = FALSE)
   ref_r <- solve_model(
     m,
     "healthy",
@@ -183,7 +183,7 @@ test_that("multi-output exits and groups lower through IR to Tier A and GPU", {
     threads = 1
   )
 
-  options(smflow.auto_r = TRUE)
+  options(smkov.auto_r = TRUE)
   cpu_a <- solve_model(
     m,
     "healthy",
@@ -202,7 +202,7 @@ test_that("multi-output exits and groups lower through IR to Tier A and GPU", {
   # Live GPU execution of 3-axis R neural-net directly from solve_model()
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
 
-  options(smflow.device = "gpu:1d", smflow.gpu_fallback = FALSE)
+  options(smkov.device = "gpu:1d", smkov.gpu_fallback = FALSE)
   gpu_1d <- solve_model(
     m,
     "healthy",
@@ -212,12 +212,12 @@ test_that("multi-output exits and groups lower through IR to Tier A and GPU", {
     params = par,
     threads = 1
   )
-  rep_1d <- smflow:::.sm_gpu_last_report()
+  rep_1d <- smkov:::.sm_gpu_last_report()
   expect_identical(rep_1d$mode, "gpu-1d")
   expect_false(rep_1d$fell_back)
   expect_equal(gpu_1d$probability, cpu_a$probability, tolerance = 1e-12)
 
-  options(smflow.device = "gpu:2d", smflow.gpu_fallback = FALSE)
+  options(smkov.device = "gpu:2d", smkov.gpu_fallback = FALSE)
   gpu_2d <- solve_model(
     m,
     "healthy",
@@ -227,14 +227,14 @@ test_that("multi-output exits and groups lower through IR to Tier A and GPU", {
     params = par,
     threads = 1
   )
-  rep_2d <- smflow:::.sm_gpu_last_report()
+  rep_2d <- smkov:::.sm_gpu_last_report()
   expect_identical(rep_2d$mode, "gpu-2d-coop")
   expect_equal(gpu_2d$probability, cpu_a$probability, tolerance = 1e-12)
 })
 
 test_that("GPU interprets multiple functions, stages 3-axis IR, and reports fallback", {
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
-  withr::local_options(smflow.hints = FALSE, smflow.report = TRUE, smflow.kernel = "generic")
+  withr::local_options(smkov.hints = FALSE, smkov.report = TRUE, smkov.kernel = "generic")
 
   ss <- state_space(
     c("healthy", "disabled", "dead"),
@@ -242,7 +242,7 @@ test_that("GPU interprets multiple functions, stages 3-axis IR, and reports fall
   )
   # Two distinct 3-axis functions (including staged subexpressions, negative-base
   # integer power, and survival/distribution helpers) must never collide on GPU
-  # even in `interpret` mode where both share smflow::jit::ir_row_eval.
+  # even in `interpret` mode where both share smkov::jit::ir_row_eval.
   rec_fn <- function(t, d, age) {
     bn <- 0.004 * exp(0.03 * (age + t - 35)) + 0.001 * log1p(age + t)
     bk <- 0.002 * (sin(cos(d)) + pweibull(d, 1.5, 2.0)) * (age / 50)
@@ -273,25 +273,25 @@ test_that("GPU interprets multiple functions, stages 3-axis IR, and reports fall
   df <- data.frame(age = seq(35, 65, length.out = 32))
 
   ref <- withr::with_options(
-    list(smflow.device = "cpu", smflow.auto_r = FALSE),
+    list(smkov.device = "cpu", smkov.auto_r = FALSE),
     solve_model(m, "healthy", horizon = 2, steps_per_unit = 10, data = df, threads = 2)
   )
 
   for (jit_mode in c("jit", "interpret")) {
     gpu_res <- withr::with_options(
-      list(smflow.device = "gpu:1d", smflow.gpu_fallback = FALSE, smflow.ir_jit = jit_mode),
+      list(smkov.device = "gpu:1d", smkov.gpu_fallback = FALSE, smkov.ir_jit = jit_mode),
       solve_model(m, "healthy", horizon = 2, steps_per_unit = 10, data = df, threads = 1)
     )
-    rep_g <- smflow:::.sm_gpu_last_report()
+    rep_g <- smkov:::.sm_gpu_last_report()
     expect_identical(rep_g$mode, "gpu-1d")
     expect_false(rep_g$fell_back)
     expect_equal(gpu_res$probability, ref$probability, tolerance = 1e-12)
   }
 
   # Simulated GPU failure records gpu_fallback_reason visibly in sm_report()
-  smflow:::gpu_reset_probe_state()
+  smkov:::gpu_reset_probe_state()
   fb_res <- suppressWarnings(withr::with_options(
-    list(smflow.device = "gpu", smflow.gpu_simulate_failure = TRUE, smflow.gpu_fallback = TRUE),
+    list(smkov.device = "gpu", smkov.gpu_simulate_failure = TRUE, smkov.gpu_fallback = TRUE),
     solve_model(m, "healthy", horizon = 2, steps_per_unit = 4, data = df, threads = 1)
   ))
   fb_rep <- sm_report(fb_res)
@@ -301,7 +301,7 @@ test_that("GPU interprets multiple functions, stages 3-axis IR, and reports fall
 
 test_that("OpenCL preserves partial cashflows with a recording interval at the integer limit", {
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
-  withr::local_options(smflow.gpu_fallback = FALSE, smflow.hints = FALSE)
+  withr::local_options(smkov.gpu_fallback = FALSE, smkov.hints = FALSE)
 
   ss <- state_space(c("a", "b", "c"), c("a -> b", "b -> c"))
   model <- build_model(ss, list("a -> b" = 0.1, "b -> c" = function(d) 0.1 + 0.03 * d))
@@ -332,10 +332,10 @@ test_that("OpenCL preserves partial cashflows with a recording interval at the i
 test_that("OpenCL layouts match CPU with duration tail compression and events", {
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
   withr::local_options(
-    smflow.kernel = "generic",
-    smflow.gpu_fallback = FALSE,
-    smflow.gpu_max_chunk = 6L,
-    smflow.hints = FALSE
+    smkov.kernel = "generic",
+    smkov.gpu_fallback = FALSE,
+    smkov.gpu_max_chunk = 6L,
+    smkov.hints = FALSE
   )
 
   ss <- state_space(
@@ -395,7 +395,7 @@ test_that("OpenCL layouts match CPU with duration tail compression and events", 
     expected <- if (device == "gpu:1d") "gpu-1d" else "gpu-2d-coop"
     gpu <- run(device, prob_full())
     expect_identical(attr(gpu, "device"), expected, info = device)
-    expect_identical(smflow:::.sm_gpu_last_report()$chunks, 3L, info = device)
+    expect_identical(smkov:::.sm_gpu_last_report()$chunks, 3L, info = device)
     expect_equal(gpu$probability$density, cpu$probability$density, tolerance = 1e-12, info = device)
     expect_equal(
       gpu$probability$point_mass,
@@ -411,7 +411,7 @@ test_that("OpenCL layouts match CPU with duration tail compression and events", 
   cpu_state <- run("cpu", prob_state())
   gpu_cohort <- run("gpu:cohort", prob_state())
   expect_identical(attr(gpu_cohort, "device"), "gpu-cohort")
-  expect_identical(smflow:::.sm_gpu_last_report()$chunks, 3L)
+  expect_identical(smkov:::.sm_gpu_last_report()$chunks, 3L)
   expect_equal(gpu_cohort$probability, cpu_state$probability, tolerance = 1e-12)
   expect_equal(gpu_cohort$cashflows, cpu_state$cashflows, tolerance = 1e-12)
 
@@ -464,7 +464,7 @@ test_that("overlapping table columns match the CPU on the GPU layouts", {
     )
   )
   run <- function(device) {
-    withr::local_options(smflow.hints = FALSE, smflow.gpu_fallback = FALSE)
+    withr::local_options(smkov.hints = FALSE, smkov.gpu_fallback = FALSE)
     solve_model(
       model_id(ss),
       "healthy",
@@ -486,7 +486,7 @@ test_that("overlapping table columns match the CPU on the GPU layouts", {
 
 test_that("GPU matches CPU on new IR distributions, hyperbolics, round, and initial_duration", {
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
-  withr::local_options(smflow.hints = FALSE, smflow.gpu_fallback = FALSE, smflow.kernel = "generic")
+  withr::local_options(smkov.hints = FALSE, smkov.gpu_fallback = FALSE, smkov.kernel = "generic")
 
   ss <- state_space(
     c("active", "disabled", "dead"),

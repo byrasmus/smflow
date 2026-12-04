@@ -1,6 +1,6 @@
 test_that("the model graph shares live expressions and omits unreachable output work", {
-  ns <- asNamespace("smflow")
-  withr::local_options(smflow.reuse = TRUE, smflow.auto_r = TRUE, smflow.ir_axis_tables = TRUE)
+  ns <- asNamespace("smkov")
+  withr::local_options(smkov.reuse = TRUE, smkov.auto_r = TRUE, smkov.ir_axis_tables = TRUE)
   ss <- state_space(c("a", "b", "side", "end"), c("a -> b", "a -> side", "b -> end", "side -> end"))
   shared <- function(level) 0.001 * (level + 1)
   dead <- function(dead_field) dead_field
@@ -75,13 +75,13 @@ test_that("the model graph shares live expressions and omits unreachable output 
     )
   }
   used <- run()
-  independent <- withr::with_options(list(smflow.reuse = FALSE), run())
+  independent <- withr::with_options(list(smkov.reuse = FALSE), run())
   expect_identical(used$cashflows, independent$cashflows)
 })
 
 test_that("normalized programs keep independent bindings and preserve operand order", {
-  ns <- asNamespace("smflow")
-  withr::local_options(smflow.reuse = TRUE, smflow.auto_r = TRUE, smflow.ir_axis_tables = TRUE)
+  ns <- asNamespace("smkov")
+  withr::local_options(smkov.reuse = TRUE, smkov.auto_r = TRUE, smkov.ir_axis_tables = TRUE)
   f <- function(t) t + 0.01
   g <- function(t) ((t + 0.01))
   h <- function(t) 0.01 + t
@@ -100,8 +100,8 @@ test_that("normalized programs keep independent bindings and preserve operand or
 })
 
 test_that("scheduled and duration targets can reference the same live input", {
-  ns <- asNamespace("smflow")
-  withr::local_options(smflow.reuse = TRUE)
+  ns <- asNamespace("smkov")
+  withr::local_options(smkov.reuse = TRUE)
   ss <- state_space(c("a", "b"), "a -> b")
   model <- build_model(ss, transitions = list("a -> b" = 0.05))
   event <- function(target) target
@@ -149,12 +149,12 @@ test_that("scheduled and duration targets can reference the same live input", {
   }
   expect_identical(
     run()$cashflows,
-    withr::with_options(list(smflow.reuse = FALSE), run())$cashflows
+    withr::with_options(list(smkov.reuse = FALSE), run())$cashflows
   )
 })
 
 test_that("axis tables handle captures, indexed params and scalar tables without N02", {
-  withr::local_options(smflow.report = TRUE, smflow.hints = FALSE)
+  withr::local_options(smkov.report = TRUE, smkov.hints = FALSE)
   ss <- state_space(c("a", "b"), "a -> b")
 
   e <- new.env(parent = baseenv())
@@ -170,7 +170,7 @@ test_that("axis tables handle captures, indexed params and scalar tables without
   m1 <- build_model(ss, transitions = list("a -> b" = f1))
   r1 <- solve_model(m1, "a", 3, 4, params = list(w = c(0.1, 0.2)))
   r1_ref <- withr::with_options(
-    list(smflow.auto_r = FALSE),
+    list(smkov.auto_r = FALSE),
     solve_model(m1, "a", 3, 4, params = list(w = c(0.1, 0.2)))
   )
   expect_false(any(sm_report(r1)$findings$code == "N02"))
@@ -200,14 +200,14 @@ test_that("axis tables handle captures, indexed params and scalar tables without
 
 test_that("in-process IR JIT compiles 2-axis and 3-axis R functions without a C++ compiler", {
   withr::local_options(
-    smflow.kernel = "generic",
-    smflow.auto_r = TRUE,
-    smflow.report = TRUE,
-    smflow.hints = FALSE
+    smkov.kernel = "generic",
+    smkov.auto_r = TRUE,
+    smkov.report = TRUE,
+    smkov.hints = FALSE
   )
   local_mocked_bindings(
     build_module = function(...) stop("external compiler must not be called"),
-    .package = "smflow"
+    .package = "smkov"
   )
   ss <- state_space(
     c("active", "disabled", "dead"),
@@ -238,7 +238,7 @@ test_that("in-process IR JIT compiles 2-axis and 3-axis R functions without a C+
   par <- list(w = c(0.2, 0.1, -0.3), q = c(0.002, 0.004, 0.008, 0.012))
   run_mode <- function(mode, auto = TRUE) {
     withr::with_options(
-      list(smflow.ir_jit = mode, smflow.auto_r = auto),
+      list(smkov.ir_jit = mode, smkov.auto_r = auto),
       solve_model(
         m,
         "active",
@@ -263,19 +263,19 @@ test_that("in-process IR JIT compiles 2-axis and 3-axis R functions without a C+
   expect_equal(res_jit$cashflows, ref$cashflows, tolerance = 1e-12)
   expect_equal(res_int$cashflows, ref$cashflows, tolerance = 1e-12)
   expect_equal(res_jit$probability, res_int$probability, tolerance = 1e-12)
-  expect_error(run_mode("bogus"), "smflow.ir_jit")
+  expect_error(run_mode("bogus"), "smkov.ir_jit")
 })
 
 test_that("in-process JIT stages 3-axis subexpressions and re-specializes static control flow", {
   withr::local_options(
-    smflow.kernel = "generic",
-    smflow.auto_r = TRUE,
-    smflow.report = TRUE,
-    smflow.hints = FALSE
+    smkov.kernel = "generic",
+    smkov.auto_r = TRUE,
+    smkov.report = TRUE,
+    smkov.hints = FALSE
   )
   local_mocked_bindings(
     build_module = function(...) stop("external compiler must not be called"),
-    .package = "smflow"
+    .package = "smkov"
   )
 
   # (a) 3-axis function with staged (b,n) and (b,k) subexpressions (Wt >= 16)
@@ -292,7 +292,7 @@ test_that("in-process JIT stages 3-axis subexpressions and re-specializes static
   dat <- data.frame(age = c(40, 50, 60, 70))
   run_st <- function(mode, auto = TRUE) {
     withr::with_options(
-      list(smflow.ir_jit = mode, smflow.auto_r = auto),
+      list(smkov.ir_jit = mode, smkov.auto_r = auto),
       solve_model(m_st, "active", 2, 10, data = dat, threads = 2L)
     )
   }
@@ -322,7 +322,7 @@ test_that("in-process JIT stages 3-axis subexpressions and re-specializes static
   )
   run_ctrl <- function(par, auto = TRUE) {
     withr::with_options(
-      list(smflow.ir_jit = "jit", smflow.auto_r = auto),
+      list(smkov.ir_jit = "jit", smkov.auto_r = auto),
       solve_model(m_ctrl, "active", 2, 4, data = dat, params = par)
     )
   }
@@ -347,7 +347,7 @@ test_that("in-process JIT stages 3-axis subexpressions and re-specializes static
 
 test_that("CSE does not hoist branch-only subexpressions out of a lazy if condition", {
   skip_on_cran()
-  withr::local_options(smflow.kernel_counters = TRUE, smflow.hints = FALSE)
+  withr::local_options(smkov.kernel_counters = TRUE, smkov.hints = FALSE)
   ss <- state_space(c("a", "b"), "a -> b")
   f <- sm_r(function(t, d, flag) {
     if (flag > 0) log1p(t + d) + log1p(t + d) else 0.01 + 0 * t + 0 * d
@@ -365,11 +365,11 @@ test_that("CSE does not hoist branch-only subexpressions out of a lazy if condit
 
 test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instant warm solves", {
   withr::local_options(
-    smflow.kernel = "generic",
-    smflow.auto_r = TRUE,
-    smflow.report = TRUE,
-    smflow.hints = FALSE,
-    smflow.ir_jit = "auto"
+    smkov.kernel = "generic",
+    smkov.auto_r = TRUE,
+    smkov.report = TRUE,
+    smkov.hints = FALSE,
+    smkov.ir_jit = "auto"
   )
   ss <- state_space(
     c("healthy", "disabled", "dead"),
@@ -416,7 +416,7 @@ test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instan
   # Simulate loading serialized warmed objects in a fresh R session (empty caches)
   m_fresh <- unserialize(serialize(m_warm, NULL))
   cf_fresh <- unserialize(serialize(cf_warm, NULL))
-  env <- asNamespace("smflow")$.sm_env
+  env <- asNamespace("smkov")$.sm_env
   old_caches <- list(
     traced = env$traced,
     multi_traced = env$multi_traced,
@@ -436,10 +436,10 @@ test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instan
   env$multi_traced <- list()
   env$lowered_ir <- list()
   env$ir_jit <- new.env(parent = emptyenv())
-  asNamespace("smflow")$.sm_ir_jit_cache_clear()
+  asNamespace("smkov")$.sm_ir_jit_cache_clear()
 
   ref <- withr::with_options(
-    list(smflow.auto_r = FALSE),
+    list(smkov.auto_r = FALSE),
     solve_model(m, "healthy", 2, 6, data = dat, params = par, cashflows = cf, threads = 2L)
   )
 
@@ -448,7 +448,7 @@ test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instan
     local_mocked_bindings(
       trace_function = function(...) stop("trace_function must not be called on warmed model"),
       build_module = function(...) stop("external compiler must not be called"),
-      .package = "smflow"
+      .package = "smkov"
     )
     res_fresh <- solve_model(
       m_fresh,
@@ -477,7 +477,7 @@ test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instan
       threads = 2L
     )
     ref2 <- withr::with_options(
-      list(smflow.auto_r = FALSE),
+      list(smkov.auto_r = FALSE),
       solve_model(m, "healthy", 2, 6, data = dat, params = par2, cashflows = cf, threads = 2L)
     )
     expect_equal(res2$probability, ref2$probability, tolerance = 1e-12)
@@ -487,7 +487,7 @@ test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instan
   # Changed parameter length or static control-flow flag re-traces transparently
   local_mocked_bindings(
     build_module = function(...) stop("external compiler must not be called"),
-    .package = "smflow"
+    .package = "smkov"
   )
   par_changed <- list(w = c(0.2, 0.3, 0.4, 0.5), mode = 0L)
   res_chg <- solve_model(
@@ -501,7 +501,7 @@ test_that("sm_warm() pre-traces and JIT-compiles models and cashflows for instan
     threads = 2L
   )
   ref_chg <- withr::with_options(
-    list(smflow.auto_r = FALSE),
+    list(smkov.auto_r = FALSE),
     solve_model(m, "healthy", 2, 6, data = dat, params = par_changed, cashflows = cf, threads = 2L)
   )
   expect_true(all(sm_report(res_chg)$table$tier == "A"))

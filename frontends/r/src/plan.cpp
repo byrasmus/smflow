@@ -1,10 +1,10 @@
-// R binding of the engine's planning (smflow/plan.h, smflow/model.h): the
+// R binding of the engine's planning (smkov/plan.h, smkov/model.h): the
 // grid, probability records, reachability, the state space and the plan of
 // a model by name. R/solve.R, R/model.R and R/state_space.R turn R objects
 // into the names, integers and doubles these take; indices are zero-based
 // here and one-based in R.
 
-#include "../inst/include/smflow/plan.h"
+#include "../inst/include/smkov/plan.h"
 
 #include <Rcpp.h>
 
@@ -14,14 +14,14 @@
 #include <utility>
 #include <vector>
 
-#include "../inst/include/smflow/aggregate.h"
-#include "../inst/include/smflow/model.h"
-#include "../inst/include/smflow/portfolio_plan.h"
+#include "../inst/include/smkov/aggregate.h"
+#include "../inst/include/smkov/model.h"
+#include "../inst/include/smkov/portfolio_plan.h"
 #include "r_errors.h"
 #include "r_grid_inputs.h"
 
 using namespace Rcpp;
-namespace plan = smflow::plan;
+namespace plan = smkov::plan;
 
 namespace {
 
@@ -87,7 +87,7 @@ IntegerVector sm_resolve_horizons(NumericVector horizons, int steps_per_unit, in
   return wrap(out);
 }
 
-// The grid of a solve (smflow::plan::make_grid); limits are NULL or a number.
+// The grid of a solve (smkov::plan::make_grid); limits are NULL or a number.
 // [[Rcpp::export(.sm_grid, rng = false)]]
 List sm_grid(int horizon, int steps_per_unit, int record_every, SEXP probability_limit,
              SEXP intensity_limit, SEXP payment_limit, int steps = 0,
@@ -96,9 +96,9 @@ List sm_grid(int horizon, int steps_per_unit, int record_every, SEXP probability
   in.horizon = horizon;
   in.steps_per_unit = steps_per_unit;
   in.record_every = record_every;
-  in.probability = smflow_r::limit_from_r(probability_limit);
-  in.intensity = smflow_r::limit_from_r(intensity_limit);
-  in.payment = smflow_r::limit_from_r(payment_limit);
+  in.probability = smkov_r::limit_from_r(probability_limit);
+  in.intensity = smkov_r::limit_from_r(intensity_limit);
+  in.payment = smkov_r::limit_from_r(payment_limit);
   in.steps = steps;
   in.allow_partial_record = allow_partial_record;
   plan::Grid g;
@@ -112,7 +112,7 @@ List sm_grid(int horizon, int steps_per_unit, int record_every, SEXP probability
                       _["record_every"] = g.record_every);
 }
 
-// output: smflow::plan::Output; list(mask, density).
+// output: smkov::plan::Output; list(mask, density).
 // [[Rcpp::export(.sm_record_mask, rng = false)]]
 List sm_record_mask(int output, bool limit) {
   int mask = 0;
@@ -121,7 +121,7 @@ List sm_record_mask(int output, bool limit) {
   return List::create(_["mask"] = mask, _["density"] = density);
 }
 
-// Recording intervals covering `n_steps` steps (smflow::plan::recording_intervals()).
+// Recording intervals covering `n_steps` steps (smkov::plan::recording_intervals()).
 // [[Rcpp::export(.sm_recording_intervals, rng = false)]]
 int sm_recording_intervals(int n_steps, int record_every) {
   int intervals = 0;
@@ -129,7 +129,7 @@ int sm_recording_intervals(int n_steps, int record_every) {
   return intervals;
 }
 
-// Values of a probability output's records (smflow::plan::record_values()).
+// Values of a probability output's records (smkov::plan::record_values()).
 // [[Rcpp::export(.sm_record_values, rng = false)]]
 double sm_record_values(int mask, double times, double individuals, int states, int points,
                         int duration_cells) {
@@ -147,7 +147,7 @@ LogicalVector sm_reachable(int S, IntegerVector from, IntegerVector to, IntegerV
   return LogicalVector(seen.begin(), seen.end());
 }
 
-// list(states, transitions), zero-based (smflow::plan::reduce).
+// list(states, transitions), zero-based (smkov::plan::reduce).
 // [[Rcpp::export(.sm_reduce, rng = false)]]
 List sm_reduce(int S, IntegerVector from, IntegerVector to, IntegerVector start) {
   plan::Reduction r;
@@ -163,9 +163,9 @@ List sm_classify_initial_groups(int state_count, IntegerVector from, IntegerVect
   if (individuals <= 0)
     stop("Initial distributions must have at least one individual.");
   IntegerVector individual_group(no_init(individuals));
-  smflow::portfolio::InitialGroups result;
+  smkov::portfolio::InitialGroups result;
   if (Rf_isNull(positions)) {
-    SM_R_ERRORS(result = smflow::portfolio::classify_initial_groups(
+    SM_R_ERRORS(result = smkov::portfolio::classify_initial_groups(
                     state_count, indices(from), indices(to), indices(start), mass_columns(masses),
                     INTEGER(individual_group), static_cast<std::size_t>(individuals));)
   } else {
@@ -173,7 +173,7 @@ List sm_classify_initial_groups(int state_count, IntegerVector from, IntegerVect
     if (position_vector.size() != individuals) {
       stop("Initial state indices must contain one value per individual.");
     }
-    SM_R_ERRORS(result = smflow::portfolio::classify_indexed_initial_groups(
+    SM_R_ERRORS(result = smkov::portfolio::classify_indexed_initial_groups(
                     state_count, indices(from), indices(to), indices(start),
                     INTEGER(position_vector), INTEGER(individual_group),
                     static_cast<std::size_t>(individuals));)
@@ -204,14 +204,14 @@ NumericVector sm_indexed_initial_mass(IntegerVector positions, int state) {
 // [[Rcpp::export(.sm_state_space, rng = false)]]
 List sm_state_space(std::vector<std::string> states, std::vector<std::string> from,
                     std::vector<std::string> to) {
-  smflow::model::StateSpace ss;
+  smkov::model::StateSpace ss;
   if (from.size() != to.size())
     stop("Transition endpoints must have the same length.");
-  std::vector<smflow::model::Transition> transitions;
+  std::vector<smkov::model::Transition> transitions;
   transitions.reserve(from.size());
   for (std::size_t i = 0; i < from.size(); ++i)
     transitions.push_back({from[i], to[i]});
-  SM_R_ERRORS(ss = smflow::model::make_state_space(states, transitions);)
+  SM_R_ERRORS(ss = smkov::model::make_state_space(states, transitions);)
   IntegerVector f(ss.from.size()), t(ss.to.size());
   for (std::size_t i = 0; i < ss.from.size(); ++i) {
     f[i] = ss.from[i] + 1;
@@ -220,7 +220,7 @@ List sm_state_space(std::vector<std::string> states, std::vector<std::string> fr
   return List::create(_["from"] = f, _["to"] = t);
 }
 
-// The plan of a model by name (smflow::model::plan_model()). The state space
+// The plan of a model by name (smkov::model::plan_model()). The state space
 // as R keeps it (`from`, `to` zero-based, in its order). `components` gives
 // each payment's state or both transition endpoints. `views` is a list of
 // list(name, type, members, weighted, terminal, columns, frame), where
@@ -230,7 +230,7 @@ List sm_state_space(std::vector<std::string> states, std::vector<std::string> fr
 // [[Rcpp::export(.sm_plan_model, rng = false)]]
 List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerVector to,
                    std::vector<std::string> initial, List components, List views, bool record) {
-  smflow::model::Description d;
+  smkov::model::Description d;
   d.ss.states = states;
   d.ss.from = indices(from);
   d.ss.to = indices(to);
@@ -238,7 +238,7 @@ List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerV
   d.record = record;
   for (R_xlen_t c = 0; c < components.size(); ++c) {
     List x = components[c];
-    smflow::model::NamedComponent nc;
+    smkov::model::NamedComponent nc;
     nc.name = as<std::string>(x["name"]);
     nc.kind = as<int>(x["kind"]);
     const CharacterVector where = x["where"];
@@ -247,10 +247,10 @@ List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerV
     const IntegerVector core = x["core"];
     const LogicalVector weighted = x["weighted"];
     for (R_xlen_t i = 0; i < where.size(); ++i) {
-      smflow::model::NamedPayment payment{std::string(where[i]), core[i], weighted[i] == TRUE,
+      smkov::model::NamedPayment payment{std::string(where[i]), core[i], weighted[i] == TRUE,
                                           std::string(event_key[i])};
-      if (nc.kind == smflow::model::TRANSITION_LUMP) {
-        payment.where = smflow::model::Transition{std::string(where[i]), std::string(target[i])};
+      if (nc.kind == smkov::model::TRANSITION_LUMP) {
+        payment.where = smkov::model::Transition{std::string(where[i]), std::string(target[i])};
       }
       nc.payments.push_back(std::move(payment));
     }
@@ -258,7 +258,7 @@ List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerV
   }
   for (R_xlen_t v = 0; v < views.size(); ++v) {
     List x = views[v];
-    smflow::model::NamedView nv;
+    smkov::model::NamedView nv;
     nv.name = as<std::string>(x["name"]);
     nv.type = as<int>(x["type"]);
     nv.members = as<std::vector<std::string>>(x["members"]);
@@ -274,7 +274,7 @@ List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerV
       const CharacterVector names = by_name.names();
       for (R_xlen_t i = 0; i < by_name.size(); ++i) {
         SEXP col = by_name[i];
-        smflow::model::NamedColumn nc;
+        smkov::model::NamedColumn nc;
         nc.name = std::string(names[i]);
         if (TYPEOF(col) == VECSXP) {
           List col_list(col);
@@ -290,8 +290,8 @@ List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerV
     }
     d.views.push_back(nv);
   }
-  smflow::model::Planned p;
-  SM_R_ERRORS(p = smflow::model::plan_model(d);)
+  smkov::model::Planned p;
+  SM_R_ERRORS(p = smkov::model::plan_model(d);)
   const std::size_t E = p.exits.size();
   const std::size_t T = p.cf.tasks.size();
   const std::size_t A = p.cf.atts.size();
@@ -415,8 +415,8 @@ List sm_aggregate_groups(int n, List num_cols, List int_cols, SEXP weights, List
     d_ptrs[s] = d_hold.back().begin();
     d_lens[s] = static_cast<int>(d_hold.back().size());
   }
-  smflow::aggregate::GroupPlan gp;
-  SM_R_ERRORS(gp = smflow::aggregate::group_individuals(
+  smkov::aggregate::GroupPlan gp;
+  SM_R_ERRORS(gp = smkov::aggregate::group_individuals(
                   n, num_ptrs.data(), n_num, int_ptrs.data(), n_int, w_ptr, w_len, m_ptrs.data(),
                   m_lens.data(), d_ptrs.data(), d_lens.data(), n_st, position_data);)
   IntegerVector rep(gp.n_groups);
@@ -452,7 +452,7 @@ SEXP sm_sum_individuals(SEXP x, SEXP weights = R_NilValue, bool na_as_zero = fal
   SEXP dim_sexp = Rf_getAttrib(x, R_DimSymbol);
   if (Rf_isNull(dim_sexp)) {
     double acc = 0.0;
-    SM_R_ERRORS(smflow::aggregate::sum_individuals_weighted_cm(x_ptr, 1,
+    SM_R_ERRORS(smkov::aggregate::sum_individuals_weighted_cm(x_ptr, 1,
                                                                static_cast<std::size_t>(XLENGTH(x)),
                                                                1, w_ptr, w_len, na_as_zero, &acc);)
     return NumericVector::create(acc);
@@ -468,7 +468,7 @@ SEXP sm_sum_individuals(SEXP x, SEXP weights = R_NilValue, bool na_as_zero = fal
   IntegerVector out_dims = clone(dims);
   out_dims[1] = 1;
   NumericVector out(static_cast<R_xlen_t>(d0 * d_rest));
-  SM_R_ERRORS(smflow::aggregate::sum_individuals_weighted_cm(x_ptr, d0, B, d_rest, w_ptr, w_len,
+  SM_R_ERRORS(smkov::aggregate::sum_individuals_weighted_cm(x_ptr, d0, B, d_rest, w_ptr, w_len,
                                                              na_as_zero, out.begin());)
   out.attr("dim") = out_dims;
   SEXP dn_sexp = Rf_getAttrib(x, R_DimNamesSymbol);
@@ -531,20 +531,20 @@ SEXP sm_concat_individuals(List parts, int threads) {
   // Uninitialised: the parts cover every element, and zero-filling first would
   // take the page faults of the whole output on this thread alone.
   SEXP out = PROTECT(Rf_allocVector(REALSXP, static_cast<R_xlen_t>(d0 * total_B * d_rest)));
-  smflow::aggregate::concat_individuals_cm(ptrs.data(), counts.data(), n_parts, d0, d_rest,
+  smkov::aggregate::concat_individuals_cm(ptrs.data(), counts.data(), n_parts, d0, d_rest,
                                            REAL(out), threads);
   Rf_setAttrib(out, R_DimSymbol, out_dims);
   UNPROTECT(1);
   return out;
 }
 
-// The key columns of a streamed view frame (smflow/view_frame.h) over the
+// The key columns of a streamed view frame (smkov/view_frame.h) over the
 // recording `times` (one more than the intervals): list(id, from, to). `id`
 // is 1, 2, ... or, when `ids` holds one name per individual, those names.
 // The value columns are the leaves themselves, so only the keys are written.
 // [[Rcpp::export(.sm_view_frame_keys, rng = false)]]
 List sm_view_frame_keys(NumericVector times, int individuals, SEXP ids) {
-  namespace view_frame = smflow::view_frame;
+  namespace view_frame = smkov::view_frame;
   const R_xlen_t time_count = times.size();
   if (time_count < 2 || time_count - 1 > std::numeric_limits<int>::max())
     stop("internal: a streamed view frame needs at least two recording times");
@@ -581,9 +581,9 @@ List sm_view_frame_keys(NumericVector times, int individuals, SEXP ids) {
 // Portfolio planner regular duration cell cap using the exact make_grid() snap rule.
 // [[Rcpp::export(.sm_portfolio_max_kr, rng = false)]]
 int sm_portfolio_max_kr(int max_steps, int steps_per_unit, SEXP probability_limit) {
-  const auto lim = smflow_r::limit_from_r(probability_limit);
+  const auto lim = smkov_r::limit_from_r(probability_limit);
   int out = 0;
-  SM_R_ERRORS(out = smflow::plan::portfolio_max_kr(max_steps, steps_per_unit, lim);)
+  SM_R_ERRORS(out = smkov::plan::portfolio_max_kr(max_steps, steps_per_unit, lim);)
   return out;
 }
 
@@ -598,7 +598,7 @@ SEXP sm_assemble_portfolio_prob(List bucket_arrays, List bucket_indices, List st
   if (static_cast<std::size_t>(bucket_indices.size()) != nb)
     stop("internal: bucket array and index list lengths differ");
   const int n = static_cast<int>(n_steps.size());
-  std::vector<smflow::portfolio::ProbabilityBucketView> views(nb);
+  std::vector<smkov::portfolio::ProbabilityBucketView> views(nb);
   std::vector<std::vector<int>> idx_hold(nb);
   std::vector<std::vector<int>> smap_hold(nb);
 
@@ -638,7 +638,7 @@ SEXP sm_assemble_portfolio_prob(List bucket_arrays, List bucket_indices, List st
                          static_cast<R_xlen_t>(s_all) * static_cast<R_xlen_t>(kr_max);
   NumericVector out(total);
   bool ok = false;
-  SM_R_ERRORS(ok = smflow::portfolio::assemble_probability_cm(views, n_steps.begin(), n, rec_every,
+  SM_R_ERRORS(ok = smkov::portfolio::assemble_probability_cm(views, n_steps.begin(), n, rec_every,
                                                               t_max, s_all, kr_max, NA_REAL,
                                                               out.begin());)
   if (!ok) {
@@ -661,7 +661,7 @@ SEXP sm_assemble_portfolio_cf(List bucket_leaves, List bucket_indices, int r_max
   const std::size_t nb = static_cast<std::size_t>(bucket_leaves.size());
   if (static_cast<std::size_t>(bucket_indices.size()) != nb)
     stop("internal: cashflow leaf and index list lengths differ");
-  std::vector<smflow::portfolio::CashflowBucketView> views(nb);
+  std::vector<smkov::portfolio::CashflowBucketView> views(nb);
   std::vector<std::vector<int>> idx_hold(nb);
 
   for (std::size_t bi = 0; bi < nb; ++bi) {
@@ -689,7 +689,7 @@ SEXP sm_assemble_portfolio_cf(List bucket_leaves, List bucket_indices, int r_max
   bool ok = false;
   if (is_matrix) {
     NumericVector out(static_cast<R_xlen_t>(r_max) * static_cast<R_xlen_t>(n));
-    SM_R_ERRORS(ok = smflow::portfolio::assemble_cashflow_2d_cm(views, r_max, n, out.begin());)
+    SM_R_ERRORS(ok = smkov::portfolio::assemble_cashflow_2d_cm(views, r_max, n, out.begin());)
     if (!ok) {
       stop(
           "The solve produced non-finite values in `cashflows`; check intensities and payments for "
@@ -699,7 +699,7 @@ SEXP sm_assemble_portfolio_cf(List bucket_leaves, List bucket_indices, int r_max
     return out;
   }
   NumericVector out(static_cast<R_xlen_t>(n));
-  SM_R_ERRORS(ok = smflow::portfolio::assemble_cashflow_1d_cm(views, n, out.begin());)
+  SM_R_ERRORS(ok = smkov::portfolio::assemble_cashflow_1d_cm(views, n, out.begin());)
   if (!ok) {
     stop(
         "The solve produced non-finite values in `cashflows`; check intensities and payments for "
@@ -708,13 +708,13 @@ SEXP sm_assemble_portfolio_cf(List bucket_leaves, List bucket_indices, int r_max
   return out;
 }
 
-// Optimal structural grouping and DP horizon bucketing (smflow/portfolio_plan.h).
+// Optimal structural grouping and DP horizon bucketing (smkov/portfolio_plan.h).
 // [[Rcpp::export(.sm_portfolio_plan, rng = false)]]
 List sm_portfolio_plan(IntegerVector n_steps, IntegerVector initial_group,
                        IntegerVector reachable_count, int record_every, int max_kr,
                        bool has_duration_states, int max_batch, bool prefer_gpu,
                        bool exact_horizons_only) {
-  smflow::portfolio::PlanInput in;
+  smkov::portfolio::PlanInput in;
   in.n_steps = indices(n_steps);
   in.initial_group = indices(initial_group);
   in.reachable_count = indices(reachable_count);
@@ -724,8 +724,8 @@ List sm_portfolio_plan(IntegerVector n_steps, IntegerVector initial_group,
   in.max_batch = max_batch;
   in.prefer_gpu = prefer_gpu;
   in.exact_horizons_only = exact_horizons_only;
-  smflow::portfolio::PortfolioPlan p;
-  SM_R_ERRORS(p = smflow::portfolio::plan_portfolio(in);)
+  smkov::portfolio::PortfolioPlan p;
+  SM_R_ERRORS(p = smkov::portfolio::plan_portfolio(in);)
   const std::size_t nb = p.buckets.size();
   List buckets(nb);
   for (std::size_t i = 0; i < nb; ++i) {

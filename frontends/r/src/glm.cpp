@@ -1,11 +1,11 @@
-// Thin Rcpp adapter for the header-only smflow::glm engine.
+// Thin Rcpp adapter for the header-only smkov::glm engine.
 //
 // Maps R numeric/integer vectors and matrices directly into zero-copy
-// smflow::glm::DesignMatrix views (borrowing REAL() / INTEGER() pointers),
+// smkov::glm::DesignMatrix views (borrowing REAL() / INTEGER() pointers),
 // wires R_CheckUserInterrupt() between IRLS iterations on the main thread,
-// and translates smflow::error to Rcpp::stop().
+// and translates smkov::error to Rcpp::stop().
 
-#include "../inst/include/smflow/glm.h"
+#include "../inst/include/smkov/glm.h"
 
 #include <Rcpp.h>
 
@@ -19,23 +19,23 @@
 #include <utility>
 #include <vector>
 
-#include "../inst/include/smflow/gpu/glm_opencl.h"
+#include "../inst/include/smkov/gpu/glm_opencl.h"
 #include "r_errors.h"
 
 namespace {
 
-using smflow::glm::BlockKind;
-using smflow::glm::CompressMode;
-using smflow::glm::DesignBlock;
-using smflow::glm::DesignMatrix;
-using smflow::glm::FamilyKind;
-using smflow::glm::FamilySpec;
-using smflow::glm::FitOptions;
-using smflow::glm::FitResult;
-using smflow::glm::LinkKind;
+using smkov::glm::BlockKind;
+using smkov::glm::CompressMode;
+using smkov::glm::DesignBlock;
+using smkov::glm::DesignMatrix;
+using smkov::glm::FamilyKind;
+using smkov::glm::FamilySpec;
+using smkov::glm::FitOptions;
+using smkov::glm::FitResult;
+using smkov::glm::LinkKind;
 
 constexpr const char* kGlmOutOfMemory =
-    "Out of memory: smflow could not allocate the working storage of the GLM. Reduce the number "
+    "Out of memory: smkov could not allocate the working storage of the GLM. Reduce the number "
     "of rows or model columns.";
 
 // Borrow a column vector or matrix column as const double*. Non-double R inputs
@@ -243,7 +243,7 @@ void check_prediction_coefficients(R_xlen_t size, int n_cols) {
 // GLM control defaults and the option and family codes consumed by R.
 // [[Rcpp::export(.sm_glm_fit_defaults, rng = false)]]
 Rcpp::List sm_glm_fit_defaults() {
-  using smflow::gpu::GlmDeviceMode;
+  using smkov::gpu::GlmDeviceMode;
   const FitOptions opt;
   const auto devices =
       Rcpp::IntegerVector::create(Rcpp::_["auto"] = static_cast<int>(GlmDeviceMode::kAuto),
@@ -262,7 +262,7 @@ Rcpp::List sm_glm_fit_defaults() {
       Rcpp::_["negative_binomial"] = static_cast<int>(FamilyKind::kNegBinomial));
 }
 
-// The engine's design block codes (smflow::glm::BlockKind) and the persisted
+// The engine's design block codes (smkov::glm::BlockKind) and the persisted
 // spec code of a general interaction term.
 // [[Rcpp::export(.sm_glm_block_kinds, rng = false)]]
 Rcpp::List sm_glm_block_kinds() {
@@ -272,11 +272,11 @@ Rcpp::List sm_glm_block_kinds() {
                             Rcpp::_["cat_num"] = static_cast<int>(BlockKind::kCatNum),
                             Rcpp::_["cat_cat"] = static_cast<int>(BlockKind::kCatCat),
                             Rcpp::_["num_num"] = static_cast<int>(BlockKind::kNumNum),
-                            Rcpp::_["interaction"] = smflow::glm::kInteractionSpecKind);
+                            Rcpp::_["interaction"] = smkov::glm::kInteractionSpecKind);
 }
 
 // The dense columns of a general interaction term
-// (smflow::glm::expand_interaction()). Each part is list(values) for numeric
+// (smkov::glm::expand_interaction()). Each part is list(values) for numeric
 // columns or list(codes, n_levels, ref_level, contrasts) for a factor; all read
 // `n_source` rows in place. `rows` (1-based) selects output rows, or NULL.
 // [[Rcpp::export(.sm_glm_expand_interaction, rng = false)]]
@@ -284,10 +284,10 @@ Rcpp::NumericMatrix sm_glm_expand_interaction(const Rcpp::List& parts_r, double 
                                               SEXP rows_r, int threads) {
   const std::size_t n_source = check_row_count(n_source_d, R_XLEN_T_MAX);
   std::vector<std::vector<double>> owned_num;
-  std::vector<smflow::glm::InteractionPart> parts(static_cast<std::size_t>(parts_r.size()));
+  std::vector<smkov::glm::InteractionPart> parts(static_cast<std::size_t>(parts_r.size()));
   for (R_xlen_t i = 0; i < parts_r.size(); ++i) {
     const Rcpp::List part_r(parts_r[i]);
-    smflow::glm::InteractionPart& part = parts[static_cast<std::size_t>(i)];
+    smkov::glm::InteractionPart& part = parts[static_cast<std::size_t>(i)];
     if (part_r.containsElementNamed("codes")) {
       part.codes = borrow_cat_codes(part_r["codes"], n_source);
       part.n_levels = Rcpp::as<int>(part_r["n_levels"]);
@@ -316,9 +316,9 @@ Rcpp::NumericMatrix sm_glm_expand_interaction(const Rcpp::List& parts_r, double 
     Rcpp::stop("An interaction term has more rows than an R matrix can hold.");
   }
   int width = 0;
-  SM_R_ERRORS(width = smflow::glm::interaction_width(parts);)
+  SM_R_ERRORS(width = smkov::glm::interaction_width(parts);)
   Rcpp::NumericMatrix out(Rcpp::no_init(static_cast<int>(n_out), width));
-  SM_R_ERRORS(smflow::glm::expand_interaction(parts, n_source, rows.empty() ? nullptr : rows.data(),
+  SM_R_ERRORS(smkov::glm::expand_interaction(parts, n_source, rows.empty() ? nullptr : rows.data(),
                                               n_out, out.begin(), std::max(1, threads));)
   return out;
 }
@@ -374,9 +374,9 @@ Rcpp::List sm_glm_fit_cpp(const Rcpp::List& blocks_r, double n_rows_d, int n_col
     };
   }
 
-  smflow::gpu::GlmGpuOptions gpu_opt;
+  smkov::gpu::GlmGpuOptions gpu_opt;
   if (options_r.containsElementNamed("device_mode")) {
-    gpu_opt.mode = static_cast<smflow::gpu::GlmDeviceMode>(Rcpp::as<int>(options_r["device_mode"]));
+    gpu_opt.mode = static_cast<smkov::gpu::GlmDeviceMode>(Rcpp::as<int>(options_r["device_mode"]));
   }
   if (options_r.containsElementNamed("gpu_device")) {
     gpu_opt.device_index = Rcpp::as<int>(options_r["gpu_device"]);
@@ -386,8 +386,8 @@ Rcpp::List sm_glm_fit_cpp(const Rcpp::List& blocks_r, double n_rows_d, int n_col
   }
 
   FitResult res;
-  smflow::gpu::GlmGpuReport gpu_rep;
-  SM_R_ERRORS_OR(kGlmOutOfMemory, res = smflow::gpu::fit_glm_device(dm, y_ptr, w_ptr, off_ptr, fam,
+  smkov::gpu::GlmGpuReport gpu_rep;
+  SM_R_ERRORS_OR(kGlmOutOfMemory, res = smkov::gpu::fit_glm_device(dm, y_ptr, w_ptr, off_ptr, fam,
                                                                     opt, gpu_opt, &gpu_rep);)
 
   // Convert coefficients (NaN -> NA_REAL for R aliased convention).
@@ -473,7 +473,7 @@ SEXP sm_glm_predict_cpp(const Rcpp::List& blocks_r, double n_rows_d, int n_cols,
   }
 
   SM_R_ERRORS_OR(kGlmOutOfMemory,
-                 smflow::glm::predict_glm(
+                 smkov::glm::predict_glm(
                      dm, beta_r.begin(), off_ptr, fam, response_scale,
                      want_se ? r_row_major.data() : nullptr, want_se ? piv0.data() : nullptr, rank,
                      dispersion, threads, fit_out.begin(), want_se ? se_out.begin() : nullptr);)
@@ -523,7 +523,7 @@ SEXP sm_glm_predict_terms_cpp(const Rcpp::List& blocks_r, double n_rows_d, int n
   }
 
   SM_R_ERRORS_OR(kGlmOutOfMemory,
-                 smflow::glm::predict_terms_glm(
+                 smkov::glm::predict_terms_glm(
                      dm, beta_r.begin(), col_means_r.begin(), term_indices_r.begin(), n_sel,
                      want_se ? r_row_major.data() : nullptr, want_se ? piv0.data() : nullptr, rank,
                      dispersion, threads, fit_out.begin(), want_se ? se_out.begin() : nullptr);)
@@ -542,7 +542,7 @@ Rcpp::List sm_glm_quantiles_cpp(const Rcpp::NumericVector& x, const Rcpp::Numeri
   double lo = 0.0;
   double hi = 0.0;
   Rcpp::NumericVector q_out(np);
-  SM_R_ERRORS_OR(kGlmOutOfMemory, smflow::glm::exact_range_and_quantiles(
+  SM_R_ERRORS_OR(kGlmOutOfMemory, smkov::glm::exact_range_and_quantiles(
                                       x.begin(), n, np > 0 ? probs.begin() : nullptr, np, threads,
                                       lo, hi, np > 0 ? q_out.begin() : nullptr);)
   return Rcpp::List::create(Rcpp::Named("min") = lo, Rcpp::Named("max") = hi,
@@ -554,18 +554,18 @@ SEXP sm_glm_spline_basis(const Rcpp::NumericVector& x, std::vector<double> knots
                          const Rcpp::NumericVector& bounds, int degree, bool natural,
                          bool intercept, bool has_outside, int threads) {
   const auto rows = static_cast<std::size_t>(x.size());
-  if (!smflow::glm::can_evaluate_spline_degree(degree) || bounds.size() != 2 || rows == 0 ||
+  if (!smkov::glm::can_evaluate_spline_degree(degree) || bounds.size() != 2 || rows == 0 ||
       rows > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
     return R_NilValue;
   }
   try {
     const auto basis =
-        smflow::glm::prepare_spline_basis(knots, bounds[0], bounds[1], degree, natural, intercept);
+        smkov::glm::prepare_spline_basis(knots, bounds[0], bounds[1], degree, natural, intercept);
     Rcpp::NumericMatrix result(Rcpp::no_init(static_cast<int>(rows), basis.columns));
-    smflow::glm::evaluate_spline_basis(basis, x.begin(), rows, has_outside, threads,
+    smkov::glm::evaluate_spline_basis(basis, x.begin(), rows, has_outside, threads,
                                        result.begin());
     return result;
-  } catch (const smflow::error&) {
+  } catch (const smkov::error&) {
     // Unusual formula bases use the binding's ordinary evaluation path.
     return R_NilValue;
   }
@@ -575,7 +575,7 @@ SEXP sm_glm_spline_basis(const Rcpp::NumericVector& x, std::vector<double> knots
 Rcpp::NumericVector sm_glm_int_pow_cpp(const Rcpp::NumericVector& x, int exp, int threads) {
   const std::size_t n = static_cast<std::size_t>(x.size());
   Rcpp::NumericVector out(Rcpp::no_init(static_cast<R_xlen_t>(n)));
-  smflow::glm::eval_int_power(x.begin(), n, exp, threads, out.begin());
+  smkov::glm::eval_int_power(x.begin(), n, exp, threads, out.begin());
   return out;
 }
 
@@ -583,7 +583,7 @@ Rcpp::NumericVector sm_glm_int_pow_cpp(const Rcpp::NumericVector& x, int exp, in
 Rcpp::NumericVector sm_glm_log_cpp(const Rcpp::NumericVector& x, int threads) {
   const std::size_t n = static_cast<std::size_t>(x.size());
   Rcpp::NumericVector out(Rcpp::no_init(static_cast<R_xlen_t>(n)));
-  smflow::glm::eval_log_vec(x.begin(), n, threads, out.begin());
+  smkov::glm::eval_log_vec(x.begin(), n, threads, out.begin());
   return out;
 }
 
@@ -594,7 +594,7 @@ Rcpp::List sm_glm_parse_family_cpp(std::string family_name, std::string link_nam
                                    double var_power_in, bool has_theta, double theta_in,
                                    bool estimate_theta) {
   FamilySpec spec;
-  SM_R_ERRORS_OR(kGlmOutOfMemory, spec = smflow::glm::parse_family_spec(
+  SM_R_ERRORS_OR(kGlmOutOfMemory, spec = smkov::glm::parse_family_spec(
                                       family_name, link_name, quasi_var_name, has_var_power,
                                       var_power_in, has_theta, theta_in, estimate_theta);)
   return Rcpp::List::create(Rcpp::_["family_id"] = static_cast<int>(spec.family),
@@ -609,8 +609,8 @@ Rcpp::List sm_glm_parse_family_cpp(std::string family_name, std::string link_nam
 // [[Rcpp::export(.sm_glm_parse_link, rng = false)]]
 Rcpp::List sm_glm_parse_link(std::string link_name) {
   FamilySpec spec;
-  SM_R_ERRORS(smflow::glm::parse_link_name(link_name, spec.link, spec.link_power);)
-  return Rcpp::List::create(Rcpp::_["kind"] = smflow::glm::link_kind_name(spec.link),
+  SM_R_ERRORS(smkov::glm::parse_link_name(link_name, spec.link, spec.link_power);)
+  return Rcpp::List::create(Rcpp::_["kind"] = smkov::glm::link_kind_name(spec.link),
                             Rcpp::_["power"] = spec.link_power);
 }
 
@@ -618,7 +618,7 @@ Rcpp::List sm_glm_parse_link(std::string link_name) {
 // reference row index or 0 if general contrast coding is required.
 // [[Rcpp::export(.sm_glm_classify_contrast_cpp, rng = false)]]
 int sm_glm_classify_contrast_cpp(const Rcpp::NumericMatrix& mat) {
-  const int ref0 = smflow::glm::classify_treatment_contrast(mat.begin(), mat.nrow(), mat.ncol());
+  const int ref0 = smkov::glm::classify_treatment_contrast(mat.begin(), mat.nrow(), mat.ncol());
   return ref0 >= 0 ? (ref0 + 1) : 0;
 }
 
@@ -628,8 +628,8 @@ Rcpp::List sm_glm_spline_polynomial(std::vector<double> knots, Rcpp::NumericVect
   if (bounds.size() != 2) {
     Rcpp::stop("A fitted spline must contain two boundary knots.");
   }
-  smflow::glm::SplinePolynomial spline;
-  SM_R_ERRORS(spline = smflow::glm::spline_polynomial(knots, bounds[0], bounds[1], degree, natural,
+  smkov::glm::SplinePolynomial spline;
+  SM_R_ERRORS(spline = smkov::glm::spline_polynomial(knots, bounds[0], bounds[1], degree, natural,
                                                       intercept);)
   Rcpp::NumericVector pivots(spline.pieces.size());
   Rcpp::List coefficients(spline.pieces.size());

@@ -44,7 +44,7 @@ fresh_solve <- function(ages, bump, level) {
       ages = ages,
       bump = bump,
       level = level,
-      options = options()[c("smflow.kernel", "smflow.threads", "smflow.cpp_cache")]
+      options = options()[c("smkov.kernel", "smkov.threads", "smkov.cpp_cache")]
     ),
     inputs
   )
@@ -53,9 +53,9 @@ fresh_solve <- function(ages, bump, level) {
     c(
       sprintf("runtime_model <- %s", paste(deparse(runtime_model), collapse = "\n")),
       sprintf("runtime_solve <- %s", paste(deparse(runtime_solve), collapse = "\n")),
-      "suppressPackageStartupMessages(library(smflow))",
+      "suppressPackageStartupMessages(library(smkov))",
       sprintf("x <- readRDS('%s')", normalizePath(inputs, winslash = "/", mustWork = TRUE)),
-      "options(x$options); options(smflow.hints = FALSE); level <- x$level",
+      "options(x$options); options(smkov.hints = FALSE); level <- x$level",
       "environment(runtime_model) <- globalenv()",
       sprintf(
         "saveRDS(runtime_solve(runtime_model(), x$ages, x$bump), '%s')",
@@ -81,19 +81,19 @@ test_that("two calls in a row give what each gives in a fresh process", {
 
 test_that("a number read from the environment is run-time data: no new kernel", {
   skip_on_cran()
-  withr::local_options(smflow.cpp_cache = withr::local_tempdir())
+  withr::local_options(smkov.cpp_cache = withr::local_tempdir())
   level <- 1
   environment(runtime_model) <- environment()
   m <- runtime_model()
   ages <- seq(35, 60, length.out = 9)
   first <- runtime_solve(m, ages, 0.001)
-  kernels <- length(smflow:::.sm_env$fused$values)
-  files <- length(list.files(getOption("smflow.cpp_cache", tempdir()), recursive = TRUE))
+  kernels <- length(smkov:::.sm_env$fused$values)
+  files <- length(list.files(getOption("smkov.cpp_cache", tempdir()), recursive = TRUE))
   level <- 1.5 # the intensity reads `level` from its environment
   second <- runtime_solve(m, ages, 0.001)
-  expect_identical(length(smflow:::.sm_env$fused$values), kernels)
+  expect_identical(length(smkov:::.sm_env$fused$values), kernels)
   expect_identical(
-    length(list.files(getOption("smflow.cpp_cache", tempdir()), recursive = TRUE)),
+    length(list.files(getOption("smkov.cpp_cache", tempdir()), recursive = TRUE)),
     files
   )
   expect_false(identical(first, second))
@@ -102,8 +102,8 @@ test_that("a number read from the environment is run-time data: no new kernel", 
 
 cache_race_worker <- function(config, worker) {
   .libPaths(config$libraries)
-  library(smflow)
-  options(smflow.cpp_cache = config$cache, smflow.hints = FALSE, smflow.kernel = "generic")
+  library(smkov)
+  options(smkov.cpp_cache = config$cache, smkov.hints = FALSE, smkov.kernel = "generic")
   # Wait after the cache miss so both workers enter the build for the same module.
   synchronize <- function() {
     if (worker == 3L) {
@@ -124,7 +124,7 @@ cache_race_worker <- function(config, worker) {
       what = "build_module_direct",
       tracer = synchronize,
       print = FALSE,
-      where = asNamespace("smflow")
+      where = asNamespace("smkov")
     )
   )
   ss <- state_space(c("alive", "dead"), "alive -> dead")

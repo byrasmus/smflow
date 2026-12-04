@@ -1,4 +1,4 @@
-// R binding of the XGBoost forests (smflow/xgboost_forest.h): R/xgboost.R
+// R binding of the XGBoost forests (smkov/xgboost_forest.h): R/xgboost.R
 // reads the JSON and hands each tree's arrays to the engine, which checks,
 // packs and evaluates them.
 
@@ -7,12 +7,12 @@
 #include <string>
 #include <vector>
 
-#include "../inst/include/smflow/xgboost_forest.h"
-#include "../inst/include/smflow_plugin.h"
+#include "../inst/include/smkov/xgboost_forest.h"
+#include "../inst/include/smkov_plugin.h"
 #include "r_errors.h"
 
 using namespace Rcpp;
-namespace xgb = smflow::xgboost;
+namespace xgb = smkov::xgboost;
 
 // Check, pack, and build a forest parameter block and optional specialized C++
 // source in a single pass without round-tripping through R node matrices.
@@ -49,9 +49,9 @@ List sm_xgboost_build(List trees, std::vector<std::string> features, double base
 
 // [[Rcpp::export(.sm_xgboost_pointers, rng = false)]]
 List sm_xgboost_pointers() {
-  RObject row(R_MakeExternalPtrFn(smflow::sm_dl_func(&xgb::forest_row), R_NilValue, R_NilValue));
+  RObject row(R_MakeExternalPtrFn(smkov::sm_dl_func(&xgb::forest_row), R_NilValue, R_NilValue));
   RObject points(
-      R_MakeExternalPtrFn(smflow::sm_dl_func(&xgb::forest_points), R_NilValue, R_NilValue));
+      R_MakeExternalPtrFn(smkov::sm_dl_func(&xgb::forest_points), R_NilValue, R_NilValue));
   return List::create(_["ptr"] = row, _["points"] = points);
 }
 

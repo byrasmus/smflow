@@ -1,13 +1,13 @@
 test_that("translated parts with the same code and the same numbers are one leaf within a solve", {
-  withr::local_options(smflow.auto_r = TRUE)
+  withr::local_options(smkov.auto_r = TRUE)
   # (code of its own: the translation memory is shared by the whole session, and
   # test-rcompile.R counts translations of other code)
   pay <- function(growth) function(t, salary) salary * (0.5 + growth * t)
   keep <- function(k) function(t) stats::pnorm(t) * k
   k1 <- keep(2)
   functions <- list(pay(0.03), pay(0.03), pay(0.25), k1, k1, keep(2))
-  exits <- lapply(functions, function(f) list(spec = smflow:::as_spec(f)))
-  ir <- smflow:::ir_bind_model(list(exits = list(exits)))
+  exits <- lapply(functions, function(f) list(spec = smkov:::as_spec(f)))
+  ir <- smkov:::ir_bind_model(list(exits = list(exits)))
   ids <- lapply(ir$exits[[1L]], function(e) {
     products <- ir$nodes[[e$spec$id]]$args
     unlist(lapply(ir$nodes[products], `[[`, "args"), use.names = FALSE)
@@ -37,34 +37,34 @@ test_that("translated parts with the same code and the same numbers are one leaf
       views = list(raw = view_raw(), w = view_total(weight = pay(0.07)))
     )
   }
-  ref <- withr::with_options(list(smflow.reuse = FALSE), run())
+  ref <- withr::with_options(list(smkov.reuse = FALSE), run())
   expect_tree_equal(run()$cashflows, ref$cashflows, tol = 1e-12)
 })
 
 test_that("the limit of the compile cache is a positive finite number of bytes", {
-  withr::local_options(smflow.cpp_cache_limit = -1)
-  expect_error(smflow:::cpp_cache_limit(), "positive number of bytes")
-  withr::local_options(smflow.cpp_cache_limit = Inf)
-  expect_error(smflow:::cpp_cache_limit(), "finite")
+  withr::local_options(smkov.cpp_cache_limit = -1)
+  expect_error(smkov:::cpp_cache_limit(), "positive number of bytes")
+  withr::local_options(smkov.cpp_cache_limit = Inf)
+  expect_error(smkov:::cpp_cache_limit(), "finite")
 })
 
 test_that("the fused cache evicts old entries while retaining recent results and diagnostics", {
-  env <- smflow:::.sm_env
+  env <- smkov:::.sm_env
   previous <- env$fused
   withr::defer(env$fused <- previous)
   env$fused <- NULL
   keys <- sprintf("kernel-%d", seq_len(256L))
   for (key in keys) {
-    smflow:::fused_store(key, list(reason = key))
+    smkov:::fused_store(key, list(reason = key))
   }
-  expect_null(smflow:::fused_lookup(keys[[1L]]))
-  expect_identical(smflow:::fused_lookup(tail(keys, 1L)), list(reason = tail(keys, 1L)))
+  expect_null(smkov:::fused_lookup(keys[[1L]]))
+  expect_identical(smkov:::fused_lookup(tail(keys, 1L)), list(reason = tail(keys, 1L)))
 })
 
 test_that("runtime kernel symbols keep libraries loaded only while a handle still uses them", {
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
-  withr::local_options(smflow.cpp_cache = withr::local_tempdir())
+  withr::local_options(smkov.cpp_cache = withr::local_tempdir())
   source <- paste(
     'extern "C" void sm_fused_solve() {}',
     'extern "C" void sm_fused_work() {}',
@@ -72,7 +72,7 @@ test_that("runtime kernel symbols keep libraries loaded only while a handle stil
     'extern "C" int sm_fused_lanes() { static int calls = 0; return ++calls; }',
     sep = "\n"
   )
-  module <- smflow:::build_module(source, "")
+  module <- smkov:::build_module(source, "")
   expect_true(module$ok)
   withr::defer({
     paths <- vapply(getLoadedDLLs(), function(dll) dll[["path"]], "")
@@ -80,21 +80,21 @@ test_that("runtime kernel symbols keep libraries loaded only while a handle stil
       dyn.unload(module$dll)
     }
   })
-  call <- function(lanes) smflow:::.sm_kernel_lanes(list(lanes = lanes))
-  first <- smflow:::fused_load(module$dll, FALSE)$lanes
-  second <- smflow:::fused_load(module$dll, FALSE)$lanes
+  call <- function(lanes) smkov:::.sm_kernel_lanes(list(lanes = lanes))
+  first <- smkov:::fused_load(module$dll, FALSE)$lanes
+  second <- smkov:::fused_load(module$dll, FALSE)$lanes
   expect_identical(call(first), 1L)
   rm(first)
   gc()
   expect_identical(call(second), 2L)
   rm(second)
   gc()
-  expect_identical(call(smflow:::fused_load(module$dll, FALSE)$lanes), 1L)
+  expect_identical(call(smkov:::fused_load(module$dll, FALSE)$lanes), 1L)
   gc()
 })
 
 test_that("failed native splits are retried after eviction from the session cache", {
-  env <- smflow:::.sm_env
+  env <- smkov:::.sm_env
   previous <- env$cpp_split
   withr::defer(env$cpp_split <- previous)
   env$cpp_split <- NULL
@@ -105,9 +105,9 @@ test_that("failed native splits are retried after eviction from the session cach
       attempts$count <- attempts$count + 1L
       NULL
     },
-    .package = "smflow"
+    .package = "smkov"
   )
-  split <- function(id) smflow:::cpp_split_spec(list(code = id), list(), FALSE, FALSE)
+  split <- function(id) smkov:::cpp_split_spec(list(code = id), list(), FALSE, FALSE)
   keys <- sprintf("split-%d", seq_len(256L))
   for (key in keys) {
     split(key)
@@ -120,15 +120,15 @@ test_that("failed native splits are retried after eviction from the session cach
 
 test_that("group thread counts persist only for the same machine and headers", {
   dir <- withr::local_tempdir()
-  withr::local_options(smflow.cpp_cache = dir)
-  env <- smflow:::.sm_env
+  withr::local_options(smkov.cpp_cache = dir)
+  env <- smkov:::.sm_env
   old <- env$threads
   withr::defer(env$threads <- old)
   old_hash <- env$headers_hash
   withr::defer(env$headers_hash <- old_hash)
   env$threads <- NULL
-  choice <- smflow:::thread_choice
-  record <- smflow:::thread_record
+  choice <- smkov:::thread_choice
+  record <- smkov:::thread_record
   file <- file.path(dir, "threads.tsv")
   secs <- c(`12` = 0.008, `6` = 0.006, `4` = 0.004, `3` = 0.005, `2` = 0.0055, `1` = 0.008)
   for (i in 1:12) {
@@ -140,8 +140,8 @@ test_that("group thread counts persist only for the same machine and headers", {
   expect_true(file.exists(file))
   # the file holds format header, machine id, thread counts and times only
   lines <- readLines(file, warn = FALSE)
-  expect_true(startsWith(lines[1L], "smflow-cal-v1\tthreads\t"))
-  saved <- smflow:::thread_saved()
+  expect_true(startsWith(lines[1L], "smkov-cal-v1\tthreads\t"))
+  saved <- smkov:::thread_saved()
   e <- saved[[1L]]
   expect_named(e, c("best", "cand", "times", "at"))
   expect_identical(e$best, 4L)
@@ -158,7 +158,7 @@ test_that("group thread counts persist only for the same machine and headers", {
   expect_identical(choice("p", 12L), 12L)
   env$headers_hash <- old_hash
   # another machine: the file is ignored and the count measured again
-  lines[1L] <- "smflow-cal-v1\tthreads\tanother machine"
+  lines[1L] <- "smkov-cal-v1\tthreads\tanother machine"
   writeLines(lines, file)
   env$threads <- NULL
   expect_identical(choice("p", 12L), 12L)
@@ -170,11 +170,11 @@ test_that("group thread counts persist only for the same machine and headers", {
     k <- choice("p", 12L)
     record("p", 12L, k, secs[[as.character(k)]])
   }
-  expect_identical(smflow:::thread_saved()[[1L]]$best, 4L) # written anew
+  expect_identical(smkov:::thread_saved()[[1L]]$best, 4L) # written anew
 })
 
 test_that("a model built again reuses the plan and reads its new numbers", {
-  withr::local_options(smflow.hints = FALSE, smflow.kernel = "generic")
+  withr::local_options(smkov.hints = FALSE, smkov.kernel = "generic")
   ss <- state_space(c("a", "b"), c("a -> b", "b -> a"))
   build <- function(k, shared = TRUE) {
     f <- function(t) 0.05 + k * 0.001 * t # k is read from the environment
@@ -203,9 +203,9 @@ test_that("a model built again reuses the plan and reads its new numbers", {
       duration_limits = duration_limits(probability = 1)
     )
   }
-  fresh <- function(m, ...) withr::with_options(list(smflow.reuse = FALSE), run(m, ...))
+  fresh <- function(m, ...) withr::with_options(list(smkov.reuse = FALSE), run(m, ...))
   lookups <- 0L
-  lookup <- smflow:::plan_lookup
+  lookup <- smkov:::plan_lookup
   local_mocked_bindings(
     plan_lookup = function(key) {
       out <- lookup(key)
@@ -214,7 +214,7 @@ test_that("a model built again reuses the plan and reads its new numbers", {
       }
       out
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   first <- run(build(1))
   # the same code with another value in the environment: the plan is reused,
@@ -241,7 +241,7 @@ test_that("a model built again reuses the plan and reads its new numbers", {
 })
 
 test_that("a later solve or batch of the same structure gets the numbers of a fresh solve", {
-  withr::local_options(smflow.hints = FALSE, smflow.kernel = "generic")
+  withr::local_options(smkov.hints = FALSE, smkov.kernel = "generic")
   ss <- state_space(c("a", "b"), c("a -> b", "b -> a"))
   model <- build_model(
     ss,
@@ -268,7 +268,7 @@ test_that("a later solve or batch of the same structure gets the numbers of a fr
       duration_limits = duration_limits(probability = 1)
     )
   }
-  fresh <- function(...) withr::with_options(list(smflow.reuse = FALSE), run(...))
+  fresh <- function(...) withr::with_options(list(smkov.reuse = FALSE), run(...))
   x <- c(0.1, 0.4, 0.4, 0.9)
   expect_identical(run(x)$cashflows, fresh(x)$cashflows)
   # the next solve of the same structure, with the bonus at the same steps
@@ -286,7 +286,7 @@ test_that("a later solve or batch of the same structure gets the numbers of a fr
 })
 
 test_that("a rebuilt model's event times, durations and derived fields are its own", {
-  withr::local_options(smflow.hints = FALSE, smflow.kernel = "generic")
+  withr::local_options(smkov.hints = FALSE, smkov.kernel = "generic")
   # a state named like a field of the package's objects
   ss <- state_space(c("id", "b"), c("id -> b", "b -> id"))
   build <- function(k, at = 1.5) {
@@ -317,9 +317,9 @@ test_that("a rebuilt model's event times, durations and derived fields are its o
       duration_limits = duration_limits(probability = 1)
     )
   }
-  fresh <- function(m) withr::with_options(list(smflow.reuse = FALSE), run(m))
+  fresh <- function(m) withr::with_options(list(smkov.reuse = FALSE), run(m))
   hits <- 0L
-  lookup <- smflow:::plan_lookup
+  lookup <- smkov:::plan_lookup
   local_mocked_bindings(
     plan_lookup = function(key) {
       out <- lookup(key)
@@ -328,7 +328,7 @@ test_that("a rebuilt model's event times, durations and derived fields are its o
       }
       out
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   first <- run(build(1))
   for (m in list(build(2), build(2, at = 0.75), build(1))) {

@@ -1,6 +1,6 @@
 # ---- axis sets (pass 2: bind contexts) ------------------------------------------
 
-# The axis set of every node of a trace (smflow::ir::axes()), as a character
+# The axis set of every node of a trace (smkov::ir::axes()), as a character
 # vector per node (a subset of `order`, in that order). `leaf_axes` gives each
 # leaf's axes in the context: list(t = "n", d = "k", age = "b"), say; a leaf
 # not in it (a params entry, an `ext` number) and every constant has none. A
@@ -12,7 +12,7 @@ ir_axes <- function(tr, leaf_axes, order = c("b", "n", "k")) {
 # ---- splitting by axes ----------------------------------------------------------
 
 # The result of a trace with one output as a sum of products, each factor on
-# the smallest axis set it can have (smflow::ir::split()). Returns a list of
+# the smallest axis set it can have (smkov::ir::split()). Returns a list of
 # terms, each a list of parts list(axes, ids, inverse), where `ids` are the
 # trace's node ids whose product is the part. A negative term gets a factor
 # const(-1), added to the trace's graph when it is new.
@@ -34,7 +34,7 @@ ir_split <- function(tr, leaf_axes) {
 }
 
 # Cut an expression on all three grid axes into smaller tables
-# (smflow::ir::table_roots()). Preserve the original binary operations: a
+# (smkov::ir::table_roots()). Preserve the original binary operations: a
 # root sum can have two terms, and a term's product can be cut at its root.
 ir_table_roots <- function(tr, leaf_axes) {
   if (length(tr$out) != 1L) {
@@ -49,7 +49,7 @@ ir_table_roots <- function(tr, leaf_axes) {
 ir_lower_needs_cpp <- function() {
   identical(ir_jit_mode(), "off") ||
     isTRUE(.sm_env$recording) ||
-    isTRUE(getOption("smflow.kernel_counters", FALSE))
+    isTRUE(getOption("smkov.kernel_counters", FALSE))
 }
 
 ir_lower_cached <- function(tr, fn) {
@@ -88,7 +88,7 @@ ir_lower_cached <- function(tr, fn) {
   rc
 }
 
-# The compiled sources of a trace (smflow::ir::lower()): the whole function
+# The compiled sources of a trace (smkov::ir::lower()): the whole function
 # and, for a function of `t`, `d` and data columns, either smaller tables or
 # staged subexpressions. Each source carries the key of the part it computes.
 ir_lower <- function(tr, fn) {
@@ -160,12 +160,12 @@ ir_lower <- function(tr, fn) {
 
 # ---- in-process IR evaluator and SIMD JIT -----------------------------------
 
-# options(smflow.ir_jit = "auto" | "jit" | "interpret" | "off")
+# options(smkov.ir_jit = "auto" | "jit" | "interpret" | "off")
 # "auto" (default): native AVX2+FMA machine code when supported, else portable
 # SIMD bytecode evaluator; "jit": same as "auto"; "interpret": force portable
 # SIMD bytecode (zero W^X pages); "off": use external C++ compiler (R CMD SHLIB).
 ir_jit_mode <- function() {
-  v <- getOption("smflow.ir_jit", "auto")
+  v <- getOption("smkov.ir_jit", "auto")
   if (isTRUE(v)) {
     return("auto")
   }
@@ -174,7 +174,7 @@ ir_jit_mode <- function() {
   }
   if (!is.character(v) || length(v) != 1L || !v %in% c("auto", "jit", "interpret", "off")) {
     sm_abort(
-      "`options(smflow.ir_jit)` must be \"auto\", \"jit\", \"interpret\", \"off\", TRUE or FALSE."
+      "`options(smkov.ir_jit)` must be \"auto\", \"jit\", \"interpret\", \"off\", TRUE or FALSE."
     )
   }
   v
@@ -201,7 +201,7 @@ ir_jit_module <- function(graph, out, native, rc, stage = NULL) {
   if (isTRUE(.sm_env$recording)) {
     return(NULL)
   }
-  if (isTRUE(getOption("smflow.kernel_counters", FALSE))) {
+  if (isTRUE(getOption("smkov.kernel_counters", FALSE))) {
     return(NULL)
   }
   if (is.null(graph) || is.null(out)) {
@@ -240,13 +240,13 @@ ir_jit_module <- function(graph, out, native, rc, stage = NULL) {
 }
 
 # A subtree on fewer axes can be shared across the missing coordinates
-# (smflow::ir::stage_roots()): at most three roots; attr(, "optional") holds
+# (smkov::ir::stage_roots()): at most three roots; attr(, "optional") holds
 # those with a single costly operation.
 ir_stage_roots <- function(tr, leaf_axes) .sm_ir_stage_roots(ir_graph_data(tr$g), tr$out, leaf_axes)
 
 # For a function compiled as one row without the IR's lowering (a part of a
 # split function, say): why its operations on fewer axes are computed at
-# each point (smflow::ir::Recompute bits). 0 when it does not trace or is
+# each point (smkov::ir::Recompute bits). 0 when it does not trace or is
 # not a function of `t`, `d` and data columns.
 ir_recompute_of <- function(fn, params) {
   args <- names(formals(fn)) %||% character()
@@ -281,7 +281,7 @@ ir_recompute_of <- function(fn, params) {
 # ---- C++ from the IR (the front end of the compiled path for traced functions) --
 
 # The trace of `fn` as the translation sm_r() makes (r_translate()): C++ code
-# for the body of a compiled function (smflow::ir::to_cpp()), and what the
+# for the body of a compiled function (smkov::ir::to_cpp()), and what the
 # code reads, so that the compiled path (r_bind(), r_check(),
 # r_compile_leaf()) handles it as any translated function.
 ir_cpp <- function(tr, fn, part = FALSE, cuts = integer(), duration_cuts = integer()) {

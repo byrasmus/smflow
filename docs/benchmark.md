@@ -1,4 +1,4 @@
-# Benchmarking smflow
+# Benchmarking smkov
 
 ## Run the live notebook
 

@@ -1,4 +1,4 @@
-// The planning and table code of the smflow engine, used directly from C++.
+// The planning and table code of the smkov engine, used directly from C++.
 //
 // Checks the grid against the scheme's closed forms, the placing of events
 // on it, the pruning of a model to what its outputs need, the IR table
@@ -8,27 +8,27 @@
 //   cmake -S . -B build
 //   cmake --build build && ctest --test-dir build
 
-#include <smflow/aggregate.h>
-#include <smflow/batch.h>
-#include <smflow/gpu/planner.h>
-#include <smflow/gpu/runner.h>
-#include <smflow/ir.h>
-#include <smflow/kernel.h>
-#include <smflow/model.h>
-#include <smflow/plan.h>
-#include <smflow/runtime/calibration_store.h>
-#include <smflow/runtime/compiled_module_cache.h>
-#include <smflow/runtime/compiler_diagnostics.h>
-#include <smflow/runtime/cpp_split.h>
-#include <smflow/runtime/header_dependencies.h>
-#include <smflow/runtime/ir_cache.h>
-#include <smflow/runtime/module_artifacts.h>
-#include <smflow/runtime/module_runtime.h>
-#include <smflow/runtime/module_source.h>
-#include <smflow/runtime/native_block.h>
-#include <smflow/runtime/thread_calibration.h>
-#include <smflow/tabulate.h>
-#include <smflow/xgboost_forest.h>
+#include <smkov/aggregate.h>
+#include <smkov/batch.h>
+#include <smkov/gpu/planner.h>
+#include <smkov/gpu/runner.h>
+#include <smkov/ir.h>
+#include <smkov/kernel.h>
+#include <smkov/model.h>
+#include <smkov/plan.h>
+#include <smkov/runtime/calibration_store.h>
+#include <smkov/runtime/compiled_module_cache.h>
+#include <smkov/runtime/compiler_diagnostics.h>
+#include <smkov/runtime/cpp_split.h>
+#include <smkov/runtime/header_dependencies.h>
+#include <smkov/runtime/ir_cache.h>
+#include <smkov/runtime/module_artifacts.h>
+#include <smkov/runtime/module_runtime.h>
+#include <smkov/runtime/module_source.h>
+#include <smkov/runtime/native_block.h>
+#include <smkov/runtime/thread_calibration.h>
+#include <smkov/tabulate.h>
+#include <smkov/xgboost_forest.h>
 
 #include <algorithm>
 #include <atomic>
@@ -64,15 +64,15 @@ template <class F>
 bool throws(F f) {
   try {
     f();
-  } catch (const smflow::error&) {
+  } catch (const smkov::error&) {
     return true;
   }
   return false;
 }
 
 void check_boundary_arithmetic() {
-  using smflow::engine::Bounds;
-  using smflow::engine::check_strided;
+  using smkov::engine::Bounds;
+  using smkov::engine::check_strided;
   Bounds bounds;
   bounds.B = (1L << 27) + 1;
   const std::size_t span = std::size_t{1} << 53;
@@ -82,7 +82,7 @@ void check_boundary_arithmetic() {
   std::atomic<int> first{0};
   std::atomic<int> second{0};
   std::atomic<int> outside{0};
-  smflow::threading::for_dynamic(2, 2, std::numeric_limits<int>::max(), [&](int, int index) {
+  smkov::threading::for_dynamic(2, 2, std::numeric_limits<int>::max(), [&](int, int index) {
     if (index == 0) {
       ++first;
     } else if (index == 1) {
@@ -97,7 +97,7 @@ void check_boundary_arithmetic() {
   const auto extent = std::numeric_limits<std::int64_t>::max();
   std::int64_t starts[2] = {};
   std::int64_t ends[2] = {};
-  smflow::threading::for_static(2, extent, [&](int worker, std::int64_t start, std::int64_t end) {
+  smkov::threading::for_static(2, extent, [&](int worker, std::int64_t start, std::int64_t end) {
     starts[worker] = start;
     ends[worker] = end;
   });
@@ -108,17 +108,17 @@ void check_boundary_arithmetic() {
 
 void check_worker_exceptions() {
   check(throws([] {
-          smflow::threading::run_team(2, [](int worker, int) {
+          smkov::threading::run_team(2, [](int worker, int) {
             if (worker == 0) {
-              smflow::fail("team worker failed");
+              smkov::fail("team worker failed");
             }
           });
         }),
         "team worker errors return to the calling thread");
   check(throws([] {
-          smflow::threading::for_dynamic(2, 4, 1, [](int, int index) {
+          smkov::threading::for_dynamic(2, 4, 1, [](int, int index) {
             if (index == 0) {
-              smflow::fail("dynamic worker failed");
+              smkov::fail("dynamic worker failed");
             }
           });
         }),
@@ -126,15 +126,15 @@ void check_worker_exceptions() {
 }
 
 void check_portable_host_plan() {
-#if defined(SMFLOW_NO_DISPATCH) && !defined(__AVX__) && !defined(__AVX512F__)
-  const auto host = smflow::gpu::probe_host(1);
+#if defined(SMKOV_NO_DISPATCH) && !defined(__AVX__) && !defined(__AVX512F__)
+  const auto host = smkov::gpu::probe_host(1);
   check(host.cpu_threads == 1 && host.simd_doubles <= 2,
         "the GPU planner estimates the compiled CPU backend in a portable build");
 #endif
 }
 
 void check_opencl_device_selection() {
-  namespace gpu = smflow::gpu;
+  namespace gpu = smkov::gpu;
   gpu::DeviceInfo cpu;
   cpu.device_type = gpu::cl::kDeviceTypeCpu;
   cpu.available = true;
@@ -149,7 +149,7 @@ void check_opencl_device_selection() {
 }
 
 void check_device_calibration_revision() {
-  namespace gpu = smflow::gpu;
+  namespace gpu = smkov::gpu;
   gpu::PlanCache cache;
   for (std::size_t index = 0; index < gpu::PlanCache::kMaxEntries; ++index) {
     cache.record_gpu(std::to_string(index), gpu::LaunchMode::Gpu1D, 1.0);
@@ -172,8 +172,8 @@ void check_device_calibration_revision() {
 }
 
 void check_group_thread_calibration() {
-  using smflow::threading::GroupThreadCalibration;
-  using smflow::threading::GroupThreadCalibrations;
+  using smkov::threading::GroupThreadCalibration;
+  using smkov::threading::GroupThreadCalibrations;
   GroupThreadCalibration calibration(12);
   const int expected[] = {12, 6, 4, 3, 2, 1};
   check(!calibration.record(12, std::numeric_limits<double>::infinity()),
@@ -204,7 +204,7 @@ void check_compiled_module_eviction() {
   const double sizes[] = {400, 400, 300, 400, missing};
   const double modified[] = {2, 3, 4, 1, 0};
   std::vector<std::size_t> attempted;
-  smflow::cache::prune_compiled_modules(sizes, modified, 5, 1000, [&](std::size_t index) {
+  smkov::cache::prune_compiled_modules(sizes, modified, 5, 1000, [&](std::size_t index) {
     attempted.push_back(index);
     return index != 3;
   });
@@ -212,7 +212,7 @@ void check_compiled_module_eviction() {
         "module eviction skips missing metadata and preserves bytes after a failed removal");
 
   const double costs[] = {30, 20, 10, 5};
-  using smflow::cache::retained_module_count;
+  using smkov::cache::retained_module_count;
   check(retained_module_count(costs, 4, 2, 100) == 2 && retained_module_count(costs, 4, 4, 35) == 3,
         "the session module index retains newer entries within both limits");
   check(retained_module_count(costs, 4, 4, 4) == 0,
@@ -235,7 +235,7 @@ void check_module_header_dependencies() {
     }
     return source->second;
   };
-  auto headers = smflow::cache::header_dependencies({"nested\\entry.h"}, read);
+  auto headers = smkov::cache::header_dependencies({"nested\\entry.h"}, read);
   std::sort(headers.begin(), headers.end());
   check(headers == Source({"common.h", "nested/entry.h", "nested/local.h", "scope.h"}),
         "header fingerprints follow include search order and record a shared dependency once");
@@ -250,8 +250,8 @@ void check_module_compile_flags() {
   };
   const auto resolve = [](auto&& probe) {
     const std::string flags =
-        smflow::runtime::resolve_compile_flags_for_isa("-mavx2 -mfma", true, false, probe);
-    return smflow::runtime::detail::split_ws_tokens(flags);
+        smkov::runtime::resolve_compile_flags_for_isa("-mavx2 -mfma", true, false, probe);
+    return smkov::runtime::detail::split_ws_tokens(flags);
   };
   const Flags all = resolve([](const Flags&) { return true; });
   check(has(all, "-ffp-contract=fast") && has(all, "-mfma"),
@@ -264,7 +264,7 @@ void check_module_compile_flags() {
 }
 
 void check_initial_mass_normalisation() {
-  using smflow::plan::InitialMassColumn;
+  using smkov::plan::InitialMassColumn;
   const double largest = std::numeric_limits<double>::max();
   const double first[] = {largest, 0.0};
   double normalised_first[2] = {};
@@ -272,25 +272,25 @@ void check_initial_mass_normalisation() {
   const std::vector<InitialMassColumn<const double>> masses{{first, 2}, {&largest, 1}};
   const std::vector<InitialMassColumn<double>> outputs{{normalised_first, 2},
                                                        {normalised_second, 2}};
-  smflow::plan::normalise_initial_masses(masses, outputs, 2);
+  smkov::plan::normalise_initial_masses(masses, outputs, 2);
   check(normalised_first[0] == 0.5 && normalised_second[0] == 0.5 && normalised_first[1] == 0.0 &&
             normalised_second[1] == 1.0,
         "initial mass normalisation handles overflow and broadcasts scalar masses");
 }
 
 void check_factor_layout() {
-  const auto strides = smflow::plan::factor_strides(24, {0, 1, 2}, 3, {2, 3, 4});
+  const auto strides = smkov::plan::factor_strides(24, {0, 1, 2}, 3, {2, 3, 4});
   check(strides == std::array<long, 3>{12, 4, 1}, "the last factor axis varies fastest");
-  check(smflow::plan::factor_strides(8, {2, 0}, 2, {2, 3, 4}) == std::array<long, 3>{1, 0, 2},
+  check(smkov::plan::factor_strides(8, {2, 0}, 2, {2, 3, 4}) == std::array<long, 3>{1, 0, 2},
         "sparse and reordered axes keep the caller's storage order");
-  check(smflow::plan::factor_strides(1, {0, 1, 2}, 3, {2, 3, 4}) == std::array<long, 3>{0, 0, 0},
+  check(smkov::plan::factor_strides(1, {0, 1, 2}, 3, {2, 3, 4}) == std::array<long, 3>{0, 0, 0},
         "a scalar broadcasts over all axes");
-  check(throws([] { smflow::plan::factor_strides(23, {0, 1, 2}, 3, {2, 3, 4}); }),
+  check(throws([] { smkov::plan::factor_strides(23, {0, 1, 2}, 3, {2, 3, 4}); }),
         "a factor with insufficient storage is rejected");
 }
 
 void grid() {
-  namespace plan = smflow::plan;
+  namespace plan = smkov::plan;
   plan::GridInput in;
   in.horizon = 3;
   in.steps_per_unit = 4;
@@ -340,7 +340,7 @@ void grid() {
 }
 
 void events() {
-  namespace plan = smflow::plan;
+  namespace plan = smkov::plan;
   plan::EventGrid g{12, 5, 0.25, {}};
   check(plan::snap(0.75, 0.25) == 3 && plan::snap(0.74, 0.25) == 2, "snapping");
   check(plan::snap(1.0 / 12 * 12, 1.0 / 12) == 12, "snapping within the tolerance");
@@ -377,7 +377,7 @@ void events() {
 }
 
 void graph() {
-  namespace plan = smflow::plan;
+  namespace plan = smkov::plan;
   // 0 -> 1 -> 2, 3 -> 2, 4 alone
   const std::vector<int> from{0, 1, 3};
   const std::vector<int> to{1, 2, 2};
@@ -408,7 +408,7 @@ void graph() {
 }
 
 void ir_table() {
-  namespace table = smflow::table;
+  namespace table = smkov::table;
   // exp(x) * 2 + (x < 1)
   const int op[] = {table::IR_INPUT, table::IR_LITERAL, table::IR_MATH + table::MATH_EXP,
                     table::IR_MUL,   table::IR_LITERAL, table::IR_LT,
@@ -479,7 +479,7 @@ void row(double t, const double* d, int n, const double* x, const double* par, d
 }
 
 void tabulate() {
-  namespace table = smflow::table;
+  namespace table = smkov::table;
   const double ts[] = {0.5, 1.5};
   const double ds[] = {0.25, 0.75};
   const double xs[] = {10, 20};
@@ -503,7 +503,7 @@ void tabulate() {
 }
 
 void forest() {
-  namespace xgb = smflow::xgboost;
+  namespace xgb = smkov::xgboost;
   // one tree: split on feature 0 (duration) at 1, leaves 0.5 and 2
   const double left[] = {1, -1, -1}, right[] = {2, -1, -1}, feature[] = {0, 0, 0},
                dflt[] = {1, 0, 0}, value[] = {1, 0.5, 2};
@@ -542,7 +542,7 @@ void forest() {
       xgb::forest_points(t_seq, d_seq, 6, xp, mf.params.data(), got_pts);
       bool ok = true;
       for (int k = 0; k < 6; ++k) {
-        smflow::detail::XgbCoordinate<false> tc_r(1.5), dc_k(d_seq[k]), tc_k(t_seq[k]);
+        smkov::detail::XgbCoordinate<false> tc_r(1.5), dc_k(d_seq[k]), tc_k(t_seq[k]);
         const double ref_r = ev.predict(tc_r, dc_k, xp);
         const double ref_p = ev.predict(tc_k, dc_k, xp);
         ok = ok && std::fabs(got_row[k] - ref_r) <= 1e-6 * std::max(1.0, std::fabs(ref_r));
@@ -567,7 +567,7 @@ void forest() {
 // The solver rejects a malformed spec with an error instead of reading out
 // of bounds.
 void solver_checks() {
-  smflow::ModelSpec m;
+  smkov::ModelSpec m;
   m.B = 2;
   m.S = 1;
   m.Wt = m.Kr = m.N = 3;
@@ -579,51 +579,51 @@ void solver_checks() {
   m.point_init_len = 1;
   m.init_sb = 1;
   m.init_ss = 2;
-  check(throws([&] { smflow::Solver s(m); }), "short point_init");
+  check(throws([&] { smkov::Solver s(m); }), "short point_init");
   m.point_init_len = 2;
-  smflow::ExitSpec exit;
+  smkov::ExitSpec exit;
   exit.target = 5;
   m.states[0].exits = {exit};
-  check(throws([&] { smflow::Solver s(m); }), "exit target out of range");
+  check(throws([&] { smkov::Solver s(m); }), "exit target out of range");
   const double two[2] = {1, 2};
-  smflow::FactorSpec f;
+  smkov::FactorSpec f;
   f.v = two;
   f.len = 2;
   f.sb = 1;
   f.sk = 1;
   m.states[0].exits[0].target = 0;
   m.states[0].exits[0].grid.terms = {{f}};
-  check(throws([&] { smflow::Solver s(m); }), "table shorter than its strides");
+  check(throws([&] { smkov::Solver s(m); }), "table shorter than its strides");
   m.states[0].exits.clear();
   m.Kr = 5;
-  check(throws([&] { smflow::Solver s(m); }), "cells beyond the grid");
+  check(throws([&] { smkov::Solver s(m); }), "cells beyond the grid");
   m.Kr = 3;
-  smflow::Solver ok(m);
-  check(throws([&] { smflow::run_steps(ok, 0, 10, nullptr, nullptr, 0, 1, [] {}); }),
+  smkov::Solver ok(m);
+  check(throws([&] { smkov::run_steps(ok, 0, 10, nullptr, nullptr, 0, 1, [] {}); }),
         "steps out of bounds");
 }
 
 // A batch plans the contexts and requests of a model and assembles its spec.
 void batch() {
-  namespace plan = smflow::plan;
+  namespace plan = smkov::plan;
   plan::GridInput in;
   in.horizon = 2;
   in.steps_per_unit = 2;
   const plan::Grid g = plan::make_grid(in);
-  smflow::batch::Model m;
+  smkov::batch::Model m;
   m.states.resize(2);
   m.states[0].has_point = true;
   m.states[0].exit_target = {1};
   m.states[0].mass = {1.0};
   m.states[0].d0 = {0.0, 0.5};
   m.states[1].incoming = true;
-  m.tasks.push_back({smflow::batch::TASK_STATE_RATE, 1, -1, -1});
+  m.tasks.push_back({smkov::batch::TASK_STATE_RATE, 1, -1, -1});
   m.atts.push_back({0, false, false});
-  smflow::batch::View v;
+  smkov::batch::View v;
   v.sources = {{0}};
   m.views.push_back(v);
-  smflow::batch::Batch b(g, m, 2, true);
-  check(b.state_requests().size() == 1 && b.state_requests()[0].slot == smflow::batch::EXIT_POINT,
+  smkov::batch::Batch b(g, m, 2, true);
+  check(b.state_requests().size() == 1 && b.state_requests()[0].slot == smkov::batch::EXIT_POINT,
         "exit request");
   const auto& pc = b.contexts()[b.state_requests()[0].context];
   check(pc.d.dims == std::vector<std::string>({"b", "n"}) && pc.d.v.size() == 8,
@@ -633,23 +633,23 @@ void batch() {
   // a constant hazard and payment
   static const double mu = 0.1;
   static const double rate = 1.0;
-  smflow::FactorSpec hz;
-  smflow::FactorSpec pay;
+  smkov::FactorSpec hz;
+  smkov::FactorSpec pay;
   hz.v = &mu;
   hz.len = 1;
   pay.v = &rate;
   pay.len = 1;
-  smflow::ExprSpec h;
-  smflow::ExprSpec p;
+  smkov::ExprSpec h;
+  smkov::ExprSpec p;
   h.terms = {{hz}};
   p.terms = {{pay}};
-  smflow::batch::Options o;
+  smkov::batch::Options o;
   o.whole = true;
   o.rec_mask = 1;
-  const smflow::ModelSpec spec = b.assemble({h}, {p, p}, o);
-  smflow::Solver s(spec);
-  smflow::solve_whole(s, 1, nullptr, [] {});
-  const std::vector<double>& occ = smflow::recorded(s, 0);
+  const smkov::ModelSpec spec = b.assemble({h}, {p, p}, o);
+  smkov::Solver s(spec);
+  smkov::solve_whole(s, 1, nullptr, [] {});
+  const std::vector<double>& occ = smkov::recorded(s, 0);
   // (time, individual, state): alive at time 2 is exp(-0.2) for both
   check(close(occ[4], std::exp(-0.2)) && close(occ[9], std::exp(-0.2)), "solved through a batch");
 }
@@ -657,7 +657,7 @@ void batch() {
 // Exits in solver order, and the tasks of cashflow components: payments of
 // one shared core in one place share a task, other payments get their own.
 void cashflow_plan() {
-  namespace mdl = smflow::model;
+  namespace mdl = smkov::model;
   const mdl::StateSpace ss =
       mdl::make_state_space({"a", "b", "c"}, {{"b", "c"}, {"a", "c"}, {"a", "b"}});
   check(ss.from == std::vector<int>({0, 0, 1}) && ss.to == std::vector<int>({1, 2, 2}),
@@ -692,7 +692,7 @@ void simd_and_math() {
 #if SM_HAVE_SIMD
   auto check_mask_width = [](auto width_tag) {
     constexpr int W = decltype(width_tag)::value;
-    using P = smflow::simd::pack<W>;
+    using P = smkov::simd::pack<W>;
     double a[W];
     double b[W];
     for (int i = 0; i < W; ++i) {
@@ -701,10 +701,10 @@ void simd_and_math() {
     }
     const auto all_false = P::load(a) > P::load(b);
     const auto all_true = P::load(a) < P::load(b);
-    check(!smflow::simd::any(all_false), "mask any false");
-    check(!smflow::simd::all(all_false), "mask all false");
-    check(smflow::simd::any(all_true), "mask any true");
-    check(smflow::simd::all(all_true), "mask all true");
+    check(!smkov::simd::any(all_false), "mask any false");
+    check(!smkov::simd::all(all_false), "mask all false");
+    check(smkov::simd::any(all_true), "mask any true");
+    check(smkov::simd::all(all_true), "mask all true");
     for (int i = 0; i < W; ++i) {
       double one_hi[W];
       double one_lo[W];
@@ -714,8 +714,8 @@ void simd_and_math() {
       }
       const auto single = P::load(one_hi) > P::load(b);
       const auto all_but = P::load(one_lo) > P::load(b);
-      check(smflow::simd::any(single) && !smflow::simd::all(single), "mask single lane");
-      check(smflow::simd::any(all_but) && !smflow::simd::all(all_but), "mask all-but-one lane");
+      check(smkov::simd::any(single) && !smkov::simd::all(single), "mask single lane");
+      check(smkov::simd::any(all_but) && !smkov::simd::all(all_but), "mask all-but-one lane");
     }
   };
   check_mask_width(std::integral_constant<int, 2>{});
@@ -737,10 +737,10 @@ void simd_and_math() {
                             std::numeric_limits<double>::quiet_NaN()};
   auto check_sqrt = [&](auto width_tag) {
     constexpr int W = decltype(width_tag)::value;
-    using P = smflow::simd::pack<W>;
+    using P = smkov::simd::pack<W>;
     double out[12];
     for (int i = 0; i < 12; i += W)
-      smflow::math::sqrt(P::load(sq_in + i)).store(out + i);
+      smkov::math::sqrt(P::load(sq_in + i)).store(out + i);
     for (int i = 0; i < 12; ++i) {
       const double ref = std::sqrt(sq_in[i]);
       uint64_t ba = 0;
@@ -788,10 +788,10 @@ void simd_and_math() {
                            -1075.0};
   auto check_pow = [&](auto width_tag) {
     constexpr int W = decltype(width_tag)::value;
-    using P = smflow::simd::pack<W>;
+    using P = smkov::simd::pack<W>;
     double out[16];
     for (int i = 0; i < 16; i += W) {
-      smflow::math::pow(P::load(pw_a + i), P::load(pw_b + i)).store(out + i);
+      smkov::math::pow(P::load(pw_a + i), P::load(pw_b + i)).store(out + i);
     }
     for (int i = 0; i < 16; ++i) {
       // Exact IEEE-754 value for (double)1.0001^25000 (Windows UCRT pow() loses
@@ -820,19 +820,19 @@ void simd_and_math() {
       tot[i] = (i % 11 == 5) ? 0.5 : (0.001 + 0.0015 * i);
     if (n >= 10)
       tot[9] = -0.05;
-    smflow::scheme::survival_terms(tot.data(), em.data(), tf.data(), n);
-    smflow::scheme::half_survival_terms(tot.data(), em.data(), mf.data(), n);
+    smkov::scheme::survival_terms(tot.data(), em.data(), tf.data(), n);
+    smkov::scheme::half_survival_terms(tot.data(), em.data(), mf.data(), n);
     for (int i = 0; i < n; ++i) {
       double e0 = 0;
       double f0 = 0;
-      smflow::scheme::survival_one(tot[i], e0, f0);
-      const double m0 = smflow::scheme::half_survival(tot[i], e0);
+      smkov::scheme::survival_one(tot[i], e0, f0);
+      const double m0 = smkov::scheme::half_survival(tot[i], e0);
       check(close(em[i], e0) && close(tf[i], f0) && close(mf[i], m0), "survival row match");
     }
   }
 
   // IrTable SIMD paths for IR_MIN, IR_MAX, IR_FLOOR, IR_CEIL, IR_TRUNC, IR_POW
-  namespace tb = smflow::table;
+  namespace tb = smkov::table;
   const int n = 13;
   std::vector<double> x(n), y(n), out(n);
   for (int i = 0; i < n; ++i) {
@@ -952,19 +952,19 @@ void simd_and_math() {
   {
     const int m = 257;
     std::vector<int> s_out(m, 0), d_out(m, 0);
-    smflow::threading::for_static(4, m, [&](int, int beg, int end) {
+    smkov::threading::for_static(4, m, [&](int, int beg, int end) {
       for (int i = beg; i < end; ++i)
         s_out[i] = i * 3 + 1;
     });
-    smflow::threading::for_dynamic(4, m, 7, [&](int, int g) { d_out[g] = g * 3 + 1; });
-    bool par_ok = smflow::threading::num_procs() >= 1 && smflow::threading::max_threads() >= 1;
+    smkov::threading::for_dynamic(4, m, 7, [&](int, int g) { d_out[g] = g * 3 + 1; });
+    bool par_ok = smkov::threading::num_procs() >= 1 && smkov::threading::max_threads() >= 1;
     for (int i = 0; i < m; ++i)
       par_ok = par_ok && s_out[i] == i * 3 + 1 && d_out[i] == i * 3 + 1;
     // Nested run_team must never deadlock
     int nested = 0;
     std::atomic<int> nest_sum{0};
-    smflow::threading::run_team(4, [&](int tid, int) {
-      smflow::threading::run_team(4, [&](int itid, int int_n) {
+    smkov::threading::run_team(4, [&](int tid, int) {
+      smkov::threading::run_team(4, [&](int itid, int int_n) {
         if (itid == 0 && int_n >= 1)
           nest_sum.fetch_add(tid + 1, std::memory_order_relaxed);
       });
@@ -1001,8 +1001,8 @@ void simd_and_math() {
     for (int n = 0; n < N; ++n)
       disc[n] = std::exp(-0.02 * (n + 0.5) * h);
     auto tab1 = [](const std::vector<double>& v, long sb, long sn, long sk) {
-      smflow::ExprSpec e;
-      smflow::FactorSpec f;
+      smkov::ExprSpec e;
+      smkov::FactorSpec f;
       f.v = v.data();
       f.len = v.size();
       f.sb = sb;
@@ -1011,7 +1011,7 @@ void simd_and_math() {
       e.terms.push_back({f});
       return e;
     };
-    smflow::ModelSpec spec;
+    smkov::ModelSpec spec;
     spec.B = B;
     spec.S = S;
     spec.N = N;
@@ -1038,10 +1038,10 @@ void simd_and_math() {
     spec.states[0].exits.push_back({2, tab1(h02_b, 1, 0, 0), tab1(h02_b, 1, 0, 0)});
     spec.states[1].exits.push_back({0, tab1(h10_k, 0, 0, 1), tab1(h10_k, 0, 0, 0)});
     spec.states[1].exits.push_back({2, tab1(h12_k, 0, 0, 1), tab1(h12_k, 0, 0, 0)});
-    smflow::TaskSpec t0;
-    smflow::TaskSpec t1;
-    smflow::TaskSpec t2;
-    smflow::TaskSpec t3;
+    smkov::TaskSpec t0;
+    smkov::TaskSpec t1;
+    smkov::TaskSpec t2;
+    smkov::TaskSpec t3;
     t0.kind = 0;
     t0.state = 1;
     t0.grid = tab1(pay_k, 0, 0, 1);
@@ -1067,10 +1067,10 @@ void simd_and_math() {
     spec.atts = {{0, false, {}}, {1, false, {}}, {2, true, {}}, {3, true, {}}};
     spec.views = {{tab1(disc, 0, 1, 0), tab1(disc, 0, 1, 0), true, {{0, 1, 2, 3}}},
                   {tab1(disc, 0, 1, 0), tab1(disc, 0, 1, 0), false, {{0, 1}}}};
-    smflow::Solver s_fft(spec), s_ref(spec);
-    check(smflow::fft_volterra::eligible(s_fft, false),
+    smkov::Solver s_fft(spec), s_ref(spec);
+    check(smkov::fft_volterra::eligible(s_fft, false),
           "fft_volterra eligible on cyclic tail model");
-    smflow::solve_whole(s_fft, 2, nullptr, [] {});
+    smkov::solve_whole(s_fft, 2, nullptr, [] {});
     s_ref.ensure_generic(1);
     for (int b = 0; b < B; ++b)
       s_ref.solve_one(b, 0);
@@ -1114,7 +1114,7 @@ void simd_and_math() {
     const int mlens[1] = {B};
     const double* durs[1] = {d0};
     const int dlens[1] = {1};
-    const auto gp = smflow::aggregate::group_individuals(B, num_cols, 1, int_cols, 1, w, B, masses,
+    const auto gp = smkov::aggregate::group_individuals(B, num_cols, 1, int_cols, 1, w, B, masses,
                                                          mlens, durs, dlens, 1);
     check(gp.n_groups == 4,
           "aggregate groups identical rows, separates signed zeros and isolates NaN");
@@ -1126,14 +1126,14 @@ void simd_and_math() {
     // Verify sum_individuals_cm on a 2 x 3 x 2 column-major array
     const double arr[12] = {1, 2, 3, 4, 5, 6, 10, 20, 30, 40, 50, 60};
     double summed[4] = {};
-    smflow::aggregate::sum_individuals_cm(arr, 2, 3, 2, summed);
+    smkov::aggregate::sum_individuals_cm(arr, 2, 3, 2, summed);
     check(summed[0] == 9.0 && summed[1] == 12.0 && summed[2] == 90.0 && summed[3] == 120.0,
           "sum_individuals_cm reduces axis 1");
   }
 }
 
 void check_cpp_expression_splitter() {
-  namespace rt = smflow::runtime;
+  namespace rt = smkov::runtime;
   const auto format_split = [](const std::optional<rt::CppSplitResult>& sp) -> std::string {
     if (!sp)
       return "whole";
@@ -1181,7 +1181,7 @@ void check_cpp_expression_splitter() {
 }
 
 void check_module_source_and_calibration_store() {
-  namespace rt = smflow::runtime;
+  namespace rt = smkov::runtime;
   rt::NativeModuleSpec spec;
   spec.code = "0.02 * exp(0.05 * (age + t)) * (1.0 + scale * d)";
   spec.data_names = {"age"};
@@ -1190,8 +1190,8 @@ void check_module_source_and_calibration_store() {
   spec.headers_hash = "0123456789abcdef0123456789abcdef";
 
   const std::string simd_src = rt::emit_native_module(spec, true);
-  check(simd_src.find("// smflow sm_cpp module, format 4; simd: 1;") == 0 &&
-            simd_src.find("smflow::detail::row_simd<SM_NATIVE_WIDTH>") != std::string::npos &&
+  check(simd_src.find("// smkov sm_cpp module, format 4; simd: 1;") == 0 &&
+            simd_src.find("smkov::detail::row_simd<SM_NATIVE_WIDTH>") != std::string::npos &&
             simd_src.find("return (0.02 * exp(0.05 * (age + t)) * (1.0 + scale * d));") !=
                 std::string::npos,
         "emit_native_module wraps expressions and emits SIMD entry points");
@@ -1212,7 +1212,7 @@ void check_module_source_and_calibration_store() {
   check(fp.find("|4") != std::string::npos, "machine_fingerprint includes processor count");
 
   const std::filesystem::path dir = std::filesystem::temp_directory_path() /
-                                    ("smflow_cal_test_" + std::to_string(rt::detail::cs_pid()));
+                                    ("smkov_cal_test_" + std::to_string(rt::detail::cs_pid()));
   std::error_code ec;
   std::filesystem::remove_all(dir, ec);
   std::filesystem::create_directories(dir, ec);
@@ -1225,12 +1225,12 @@ void check_module_source_and_calibration_store() {
     std::ofstream leaf(dir / "leaf.h", std::ios::binary);
     leaf << leaf_text;
   }
-  check(smflow::cache::installed_header_dependencies(dir, {"root.h"}) ==
+  check(smkov::cache::installed_header_dependencies(dir, {"root.h"}) ==
             std::vector<std::string>{"root.h", "leaf.h"},
         "installed header discovery resolves quoted includes through CRLF files");
   const auto expected_fingerprint =
       rt::md5_lines_hex({"leaf.h " + rt::md5_hex(leaf_text), "root.h " + rt::md5_hex(root_text)});
-  check(smflow::cache::header_fingerprint(dir, {"leaf.h", "root.h"}) == expected_fingerprint,
+  check(smkov::cache::header_fingerprint(dir, {"leaf.h", "root.h"}) == expected_fingerprint,
         "header fingerprints retain the caller's order and exact file bytes");
 
   const auto module = dir / "example.so";
@@ -1327,16 +1327,16 @@ void check_module_source_and_calibration_store() {
 void check_extracted_core_services() {
   const auto close_to = [](double a, double b, double tol) { return std::fabs(a - b) <= tol; };
   // 1. Grid/horizon math & snap rule parity.
-  check(smflow::plan::recording_intervals(24, 12) == 2, "recording_intervals exact");
-  check(smflow::plan::recording_intervals(25, 12) == 3, "recording_intervals partial");
-  check(smflow::plan::resolve_record_every(12, 1.0 / 12.0) == 1, "resolve_record_every 1/12");
-  check(smflow::plan::resolve_record_every(12, 0.25) == 3, "resolve_record_every 0.25");
+  check(smkov::plan::recording_intervals(24, 12) == 2, "recording_intervals exact");
+  check(smkov::plan::recording_intervals(25, 12) == 3, "recording_intervals partial");
+  check(smkov::plan::resolve_record_every(12, 1.0 / 12.0) == 1, "resolve_record_every 1/12");
+  check(smkov::plan::resolve_record_every(12, 0.25) == 3, "resolve_record_every 0.25");
   {
-    smflow::plan::Limit lim{true, 1.0 - 1e-12};
+    smkov::plan::Limit lim{true, 1.0 - 1e-12};
     // Must snap to 12 + 1 = 13 (same as make_grid), not floor(11.999999999988) + 1 = 12.
-    check(smflow::plan::portfolio_max_kr(24, 12, lim) == 13, "portfolio_max_kr 1e-10 snap");
-    smflow::plan::Limit no_lim{false, 0.0};
-    check(smflow::plan::portfolio_max_kr(24, 12, no_lim) == 0, "portfolio_max_kr unset");
+    check(smkov::plan::portfolio_max_kr(24, 12, lim) == 13, "portfolio_max_kr 1e-10 snap");
+    smkov::plan::Limit no_lim{false, 0.0};
+    check(smkov::plan::portfolio_max_kr(24, 12, no_lim) == 0, "portfolio_max_kr unset");
   }
 
   // 2. Weighted NA-ignoring reductions & batch concatenation.
@@ -1346,7 +1346,7 @@ void check_extracted_core_services() {
     const double in[12] = {1.0, 2.0, qnan, 4.0, 5.0, qnan, 10.0, 20.0, 30.0, qnan, 50.0, 60.0};
     const double w[3] = {2.0, 3.0, 4.0};
     double out[4] = {};
-    smflow::aggregate::sum_individuals_weighted_cm(in, 2, 3, 2, w, 3, true, out);
+    smkov::aggregate::sum_individuals_weighted_cm(in, 2, 3, 2, w, 3, true, out);
     check(close_to(out[0], 1.0 * 2.0 + 5.0 * 4.0, 1e-14), "weighted NA sum [0,0]");
     check(close_to(out[1], 2.0 * 2.0 + 4.0 * 3.0, 1e-14), "weighted NA sum [1,0]");
     check(close_to(out[2], 10.0 * 2.0 + 30.0 * 3.0 + 50.0 * 4.0, 1e-14), "weighted NA sum [0,1]");
@@ -1359,7 +1359,7 @@ void check_extracted_core_services() {
     const double* parts[2] = {p0, p1};
     const std::size_t bs[2] = {2, 1};
     double cat[12] = {};
-    smflow::aggregate::concat_individuals_cm(parts, bs, 2, 2, 2, cat);
+    smkov::aggregate::concat_individuals_cm(parts, bs, 2, 2, 2, cat);
     const double expect[12] = {1, 2, 3, 4, 5, 6, 10, 20, 30, 40, 50, 60};
     for (int i = 0; i < 12; ++i) {
       check(cat[i] == expect[i], "concat_individuals_cm exact");
@@ -1380,11 +1380,11 @@ void check_extracted_core_services() {
       parts[p] = src[p].data();
     }
     const std::size_t total = d0 * (97 + 64 + 113) * d_rest;
-    check(total > smflow::threading::kParallelMinValues, "concat test crosses the threshold");
+    check(total > smkov::threading::kParallelMinValues, "concat test crosses the threshold");
     std::vector<double> serial(total, -1.0);
     std::vector<double> threaded(total, -2.0);
-    smflow::aggregate::concat_individuals_cm(parts.data(), bs, 4, d0, d_rest, serial.data(), 1);
-    smflow::aggregate::concat_individuals_cm(parts.data(), bs, 4, d0, d_rest, threaded.data(), 5);
+    smkov::aggregate::concat_individuals_cm(parts.data(), bs, 4, d0, d_rest, serial.data(), 1);
+    smkov::aggregate::concat_individuals_cm(parts.data(), bs, 4, d0, d_rest, threaded.data(), 5);
     check(serial == threaded, "concat_individuals_cm threaded == serial");
     // individual 97 + 64 (first of part 3), row 5, trailing index 2
     const std::size_t at = 5 + d0 * (161 + 274 * 2);
@@ -1393,59 +1393,59 @@ void check_extracted_core_services() {
   {
     // all_finite: NaN, NA and +-Inf anywhere, serial and threaded; finite
     // values whose sum overflows are still finite.
-    std::vector<double> v(smflow::threading::kParallelMinValues * 3, 1e308);
+    std::vector<double> v(smkov::threading::kParallelMinValues * 3, 1e308);
     for (int threads : {1, 4}) {
-      check(smflow::all_finite(v.data(), v.size(), threads), "all_finite huge finite values");
+      check(smkov::all_finite(v.data(), v.size(), threads), "all_finite huge finite values");
       for (std::size_t at : {std::size_t{0}, v.size() / 2 + 1, v.size() - 1}) {
         for (double bad :
              {std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity(),
               -std::numeric_limits<double>::infinity()}) {
           const double keep = v[at];
           v[at] = bad;
-          check(!smflow::all_finite(v.data(), v.size(), threads), "all_finite finds a bad value");
+          check(!smkov::all_finite(v.data(), v.size(), threads), "all_finite finds a bad value");
           v[at] = keep;
         }
       }
     }
-    check(smflow::all_finite(v.data(), 0, 4), "all_finite of nothing");
+    check(smkov::all_finite(v.data(), 0, 4), "all_finite of nothing");
     std::fill(v.begin(), v.end(), std::numeric_limits<double>::denorm_min());
     v[7] = -0.0;
-    check(smflow::all_finite(v.data(), v.size(), 4), "all_finite subnormal and signed zero");
+    check(smkov::all_finite(v.data(), v.size(), 4), "all_finite subnormal and signed zero");
   }
 
   // 3. Device mode & simulated failure parsers.
   {
-    smflow::gpu::SolveOptions opt;
-    check(smflow::gpu::parse_device_mode("gpu:2d", opt) &&
-              opt.preference == smflow::gpu::DevicePreference::Gpu && opt.force_2d,
+    smkov::gpu::SolveOptions opt;
+    check(smkov::gpu::parse_device_mode("gpu:2d", opt) &&
+              opt.preference == smkov::gpu::DevicePreference::Gpu && opt.force_2d,
           "parse_device_mode gpu:2d");
-    check(!smflow::gpu::parse_device_mode("bogus", opt), "parse_device_mode rejects unknown");
-    check(smflow::gpu::parse_simulated_failure("oom") == smflow::gpu::SimulatedFailure::Oom,
+    check(!smkov::gpu::parse_device_mode("bogus", opt), "parse_device_mode rejects unknown");
+    check(smkov::gpu::parse_simulated_failure("oom") == smkov::gpu::SimulatedFailure::Oom,
           "parse_simulated_failure oom");
   }
 
   // 4. Runtime MD5, compiler diagnostics, reserved C++ names, and IR recompute text.
-  check(smflow::runtime::md5_hex("") == "d41d8cd98f00b204e9800998ecf8427e", "md5 empty RFC 1321");
-  check(smflow::runtime::md5_hex("abc") == "900150983cd24fb0d6963f7d28e17f72", "md5 abc RFC 1321");
-  check(smflow::runtime::is_toolchain_missing({"sh: g++: command not found"}),
+  check(smkov::runtime::md5_hex("") == "d41d8cd98f00b204e9800998ecf8427e", "md5 empty RFC 1321");
+  check(smkov::runtime::md5_hex("abc") == "900150983cd24fb0d6963f7d28e17f72", "md5 abc RFC 1321");
+  check(smkov::runtime::is_toolchain_missing({"sh: g++: command not found"}),
         "is_toolchain_missing g++");
-  check(smflow::runtime::is_compiler_oom({"cc1plus: out of memory allocating 65536 bytes"}),
+  check(smkov::runtime::is_compiler_oom({"cc1plus: out of memory allocating 65536 bytes"}),
         "is_compiler_oom");
-  check(!smflow::runtime::is_compiler_oom({"warning: unused variable"}), "not oom");
-  check(smflow::runtime::classify_direct_build(
+  check(!smkov::runtime::is_compiler_oom({"warning: unused variable"}), "not oom");
+  check(smkov::runtime::classify_direct_build(
             false, {"g++: error: unrecognized command-line option '-shared#'"}) ==
-            smflow::runtime::DirectBuildAction::kFallback,
+            smkov::runtime::DirectBuildAction::kFallback,
         "a rejected flag falls back to the standard build driver");
-  check(smflow::runtime::classify_direct_build(
+  check(smkov::runtime::classify_direct_build(
             false, {"model.cpp:3:1: error: expected ';' before '}' token"}) ==
-            smflow::runtime::DirectBuildAction::kError,
+            smkov::runtime::DirectBuildAction::kError,
         "a source error is final");
-  check(smflow::runtime::is_reserved_cpp_name("sm_user") &&
-            !smflow::runtime::is_reserved_cpp_name("age"),
+  check(smkov::runtime::is_reserved_cpp_name("sm_user") &&
+            !smkov::runtime::is_reserved_cpp_name("age"),
         "is_reserved_cpp_name");
   check(
-      smflow::ir::recompute_reason_text(smflow::ir::RECOMPUTE_CHEAP |
-                                        smflow::ir::RECOMPUTE_UNEXPLAINED) == "cheap, unexplained",
+      smkov::ir::recompute_reason_text(smkov::ir::RECOMPUTE_CHEAP |
+                                        smkov::ir::RECOMPUTE_UNEXPLAINED) == "cheap, unexplained",
       "recompute_reason_text");
 
   // 6. Native block packing, safety probe, and IR JIT LRU cache.
@@ -1454,8 +1454,8 @@ void check_extracted_core_services() {
     const double c1[2] = {1.0, 2.0};
     const double* cols[2] = {c0, c1};
     double x[4] = {};
-    check(smflow::runtime::pack_covariates(cols, 2, 2, false, x) ==
-              smflow::runtime::CovariateError::Ok,
+    check(smkov::runtime::pack_covariates(cols, 2, 2, false, x) ==
+              smkov::runtime::CovariateError::Ok,
           "pack_covariates ok");
     check(x[0] == 10.0 && x[1] == 1.0 && x[2] == 20.0 && x[3] == 2.0, "pack_covariates transpose");
 
@@ -1463,8 +1463,8 @@ void check_extracted_core_services() {
     const double* grps[1] = {g0};
     const std::size_t glens[1] = {2};
     std::vector<double> par(
-        smflow::runtime::par_block_size(smflow::runtime::ParLayout::Module, 1, 2, 0));
-    smflow::runtime::pack_par_block(smflow::runtime::ParLayout::Module, grps, glens, 1, nullptr, 0,
+        smkov::runtime::par_block_size(smkov::runtime::ParLayout::Module, 1, 2, 0));
+    smkov::runtime::pack_par_block(smkov::runtime::ParLayout::Module, grps, glens, 1, nullptr, 0,
                                     par.data());
     check(par[0] == 1.0 && par[1] == 3.0 && par[2] == 4.0 && std::isnan(par[3]),
           "pack_par_block module layout + NaN guard");
@@ -1473,7 +1473,7 @@ void check_extracted_core_services() {
       for (int k = 0; k < n; ++k)
         out[k] = t + d[k];
     };
-    const auto ok_probe = smflow::runtime::probe_native_schedule(good_fn, 2, 0.0, 0.0, 1.0, 0.0,
+    const auto ok_probe = smkov::runtime::probe_native_schedule(good_fn, 2, 0.0, 0.0, 1.0, 0.0,
                                                                  0.0, 1.0, false, x, 2, par.data());
     check(ok_probe.ok, "probe_native_schedule ok");
 
@@ -1483,72 +1483,72 @@ void check_extracted_core_services() {
     const double pts_d[2] = {0.25, 0.75};
     const int pts_r[2] = {0, 1};
     double pts_out[2] = {0.0, 0.0};
-    smflow::runtime::probe_native_points(good_fn, pts_t, pts_d, x, 2, pts_r, 2, par.data(),
+    smkov::runtime::probe_native_points(good_fn, pts_t, pts_d, x, 2, pts_r, 2, par.data(),
                                          pts_out);
     check(close(pts_out[0], 0.75) && close(pts_out[1], 2.25), "probe_native_points values");
-    check(!smflow::runtime::covariates_all_identical(x, 2, 2),
+    check(!smkov::runtime::covariates_all_identical(x, 2, 2),
           "covariates_all_identical detects distinct rows");
     const double x_same[4] = {10.0, 20.0, 10.0, 20.0};
-    check(smflow::runtime::covariates_all_identical(x_same, 2, 2),
+    check(smkov::runtime::covariates_all_identical(x_same, 2, 2),
           "covariates_all_identical detects equal rows");
     double x_idx[6] = {};
-    smflow::runtime::append_row_index_covariate(x, 2, 2, x_idx);
+    smkov::runtime::append_row_index_covariate(x, 2, 2, x_idx);
     check(x_idx[0] == x[0] && x_idx[1] == x[1] && x_idx[2] == 0.0 && x_idx[3] == x[2] &&
               x_idx[4] == x[3] && x_idx[5] == 1.0,
           "append_row_index_covariate appends 0-based row id");
-    const auto offs = smflow::runtime::extract_par_offsets(smflow::runtime::ParLayout::Module,
+    const auto offs = smkov::runtime::extract_par_offsets(smkov::runtime::ParLayout::Module,
                                                            par.data(), par.size(), 1);
-    check(offs.size() == 1 && offs[0] == 1 && smflow::runtime::par_payload_length(par.size()) == 3,
+    check(offs.size() == 1 && offs[0] == 1 && smkov::runtime::par_payload_length(par.size()) == 3,
           "extract_par_offsets and par_payload_length");
 
     const double dur_idx[4] = {0.0, 1.0, 2.0, 2.0};
     const double base_cnt[1] = {4.0};
     const double ext_cnt[1] = {6.0};
-    check(smflow::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, base_cnt, 1, false,
+    check(smkov::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, base_cnt, 1, false,
                                                 ext_cnt, 1) == 1,
           "decide_staged_budget accepts base stage");
     const double huge_cnt[1] = {1e8};
-    check(smflow::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, huge_cnt, 1, false,
+    check(smkov::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, huge_cnt, 1, false,
                                                 ext_cnt, 1) == 0,
           "decide_staged_budget rejects oversized stage");
     const double time_s[2] = {0.0, 1.0};
     const double dur_s[2] = {0.0, 1.0};
-    check(smflow::runtime::probe_staged_parity(good_fn, x, 2, par.data(), good_fn, x_idx, 3,
+    check(smkov::runtime::probe_staged_parity(good_fn, x, 2, par.data(), good_fn, x_idx, 3,
                                                par.data(), time_s, 2, dur_s, dur_s, 2, 2),
           "probe_staged_parity accepts matching functions");
 
     // Table probe helpers, horizon resolution, GPU mode parsing, and single-pass XGBoost build.
-    check(smflow::table::probe_values_agree(1.0, 1.0 + 5e-13) &&
-              !smflow::table::probe_values_agree(1.0, 1.0 + 1e-10),
+    check(smkov::table::probe_values_agree(1.0, 1.0 + 5e-13) &&
+              !smkov::table::probe_values_agree(1.0, 1.0 + 1e-10),
           "probe_values_agree tolerance");
     int blocks_seen = 0;
     const bool blocks_ok =
-        smflow::table::check_table_blocks(5, 4, 2, [&](std::size_t, const int*, int count) {
+        smkov::table::check_table_blocks(5, 4, 2, [&](std::size_t, const int*, int count) {
           ++blocks_seen;
           return count == 3;
         });
     check(blocks_ok && blocks_seen == 3, "check_table_blocks covers all row blocks");
 
     const double h_vec[3] = {1.0, 2.5, 3.0};
-    const auto steps = smflow::plan::resolve_horizons(h_vec, 3, 4, 3);
+    const auto steps = smkov::plan::resolve_horizons(h_vec, 3, 4, 3);
     check(steps.size() == 3 && steps[0] == 4 && steps[1] == 10 && steps[2] == 12,
           "resolve_horizons converts vector horizons");
     const double h_scalar[1] = {2.0};
-    const auto steps_s = smflow::plan::resolve_horizons(h_scalar, 1, 12, 5);
+    const auto steps_s = smkov::plan::resolve_horizons(h_scalar, 1, 12, 5);
     check(steps_s.size() == 5 && steps_s[4] == 24, "resolve_horizons broadcasts scalar horizon");
     bool bad_h = false;
     try {
       const double bad_val[1] = {1.3};
-      (void)smflow::plan::resolve_horizons(bad_val, 1, 4, 1);
-    } catch (const smflow::error&) {
+      (void)smkov::plan::resolve_horizons(bad_val, 1, 4, 1);
+    } catch (const smkov::error&) {
       bad_h = true;
     }
     check(bad_h, "resolve_horizons rejects non-whole step count");
 
-    check(smflow::gpu::parse_gpu_launch_mode("gpu-2d-coop") == smflow::gpu::LaunchMode::Gpu2DCoop &&
-              smflow::gpu::parse_gpu_launch_mode("gpu-cohort") ==
-                  smflow::gpu::LaunchMode::GpuCohort &&
-              smflow::gpu::parse_gpu_launch_mode("gpu-1d") == smflow::gpu::LaunchMode::Gpu1D,
+    check(smkov::gpu::parse_gpu_launch_mode("gpu-2d-coop") == smkov::gpu::LaunchMode::Gpu2DCoop &&
+              smkov::gpu::parse_gpu_launch_mode("gpu-cohort") ==
+                  smkov::gpu::LaunchMode::GpuCohort &&
+              smkov::gpu::parse_gpu_launch_mode("gpu-1d") == smkov::gpu::LaunchMode::Gpu1D,
           "parse_gpu_launch_mode");
 
     const double tl[3] = {1, -1, -1};
@@ -1556,7 +1556,7 @@ void check_extracted_core_services() {
     const double tf[3] = {0, 0, 0};
     const double td[3] = {1, 0, 0};
     const double tv[3] = {50.0, 0.2, 0.5};
-    smflow::xgboost::Tree tree;
+    smkov::xgboost::Tree tree;
     tree.left = tl;
     tree.right = tr;
     tree.feature = tf;
@@ -1564,21 +1564,21 @@ void check_extracted_core_services() {
     tree.value = tv;
     tree.size = 3;
     tree.deleted = 0;
-    const auto bf = smflow::xgboost::build_forest({tree}, {"age", "d"}, 0.5, false, "test-xgb");
+    const auto bf = smkov::xgboost::build_forest({tree}, {"age", "d"}, 0.5, false, "test-xgb");
     check(bf.data_names.size() == 1 && bf.data_names[0] == "age" && !bf.uses_t && !bf.uses_d &&
               bf.n_jumps == 1 &&
-              smflow::xgboost::paths_output_size(bf.params.data(), bf.params.size(), 4) == 4,
+              smkov::xgboost::paths_output_size(bf.params.data(), bf.params.size(), 4) == 4,
           "xgboost::build_forest single-pass build and paths_output_size");
   }
   {
-    smflow::ir::Graph g;
-    const double none = smflow::ir::missing_value();
+    smkov::ir::Graph g;
+    const double none = smkov::ir::missing_value();
     const int n_t = g.add("leaf", {}, none, "t");
     const int n_d = g.add("leaf", {}, none, "d");
     const int n_out = g.add("+", {n_t, n_d});
-    auto m1 = smflow::jit::compile(g, n_out, {}, {}, false);
+    auto m1 = smkov::jit::compile(g, n_out, {}, {}, false);
     check(m1 && m1->ok(), "jit::compile produces valid module for cache test");
-    smflow::runtime::IrJitCache cache(2);
+    smkov::runtime::IrJitCache cache(2);
     cache.put("a", m1);
     cache.put("b", m1);
     check(cache.get("a") != nullptr, "IrJitCache hit a touches LRU");
@@ -1591,17 +1591,17 @@ void check_extracted_core_services() {
   {
     const double t_vals[3] = {0.5, 1.5, 2.5};
     const double d_vals[3] = {0.5, 1.5, 1.5};  // duplicate duration triggers deduplication
-    const auto amap = smflow::table::build_active_map(t_vals, 3, d_vals, 3, true, 3, false);
+    const auto amap = smkov::table::build_active_map(t_vals, 3, d_vals, 3, true, 3, false);
     // Active cells: n=0 -> k=0 (1); n=1 -> k=0,1 (2); n=2 -> k=0,1,2 with d[1]==d[2] (2 unique).
     check(amap.n_active == 5 && amap.dst_idx.size() == 6, "build_active_map triangular dedup");
     const double bn[6] = {10, 20, 30, 100, 200, 300};  // B=2, N=3
     double gathered[10] = {};
-    smflow::table::gather_active_3d(bn, 6, 5, 0, 2, 3, 3, amap.act_n.data(), amap.act_k.data(),
+    smkov::table::gather_active_3d(bn, 6, 5, 0, 2, 3, 3, amap.act_n.data(), amap.act_k.data(),
                                     amap.act_dst.data(), amap.n_active, gathered);
     check(gathered[0] == 10 && gathered[1] == 20 && gathered[3] == 30 && gathered[5] == 100,
           "gather_active_3d (b, n)");
     double out[18] = {};
-    smflow::table::scatter_active_3d(out, 18, gathered, 10, 0, 2, 9, amap.n_active,
+    smkov::table::scatter_active_3d(out, 18, gathered, 10, 0, 2, 9, amap.n_active,
                                      amap.src_idx.data(), amap.dst_idx.data(), amap.src_idx.size());
     check(out[0] == 10 && out[7] == 30 && out[8] == 30 && out[9] == 100,
           "scatter_active_3d broadcasts deduplicated duration");
@@ -1609,17 +1609,17 @@ void check_extracted_core_services() {
 }
 
 void check_module_runtime() {
-  namespace rt = smflow::runtime;
+  namespace rt = smkov::runtime;
   namespace fs = std::filesystem;
 
-  // Language-neutral header scopes never require R's smflow_plugin.h unless requested.
+  // Language-neutral header scopes never require R's smkov_plugin.h unless requested.
   const auto core_roots = rt::header_scope_roots("native");
-  check(std::find(core_roots.begin(), core_roots.end(), "smflow/plugin.h") != core_roots.end() &&
-            std::find(core_roots.begin(), core_roots.end(), "smflow_plugin.h") == core_roots.end(),
+  check(std::find(core_roots.begin(), core_roots.end(), "smkov/plugin.h") != core_roots.end() &&
+            std::find(core_roots.begin(), core_roots.end(), "smkov_plugin.h") == core_roots.end(),
         "core native header scope is language-agnostic");
-  const auto r_roots = rt::header_scope_roots("native", "smflow_plugin.h");
-  check(std::find(r_roots.begin(), r_roots.end(), "smflow_plugin.h") != r_roots.end() &&
-            std::find(r_roots.begin(), r_roots.end(), "smflow/plugin.h") != r_roots.end(),
+  const auto r_roots = rt::header_scope_roots("native", "smkov_plugin.h");
+  check(std::find(r_roots.begin(), r_roots.end(), "smkov_plugin.h") != r_roots.end() &&
+            std::find(r_roots.begin(), r_roots.end(), "smkov/plugin.h") != r_roots.end(),
         "binding native header scope appends adapter header");
 
   // SessionModuleCache enforces count and byte caps with LRU promotion.
@@ -1639,7 +1639,7 @@ void check_module_runtime() {
 
   // build_module_artifact: cold build, cache hit, cached_only, failure marker, and LRU prune.
   const auto temp_dir =
-      fs::temp_directory_path() / ("smflow_rt_test_" + std::to_string(rt::detail::cs_pid()));
+      fs::temp_directory_path() / ("smkov_rt_test_" + std::to_string(rt::detail::cs_pid()));
   std::error_code ec;
   fs::remove_all(temp_dir, ec);
   fs::create_directories(temp_dir, ec);
@@ -1664,8 +1664,8 @@ void check_module_runtime() {
     std::string content((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
     check(content.find("sm_test_source") != std::string::npos,
           "build_module_artifact writes source file");
-    check(flags.find("-DSMFLOW_OPENMP_SIMD") != std::string::npos,
-          "build_module_artifact appends -DSMFLOW_OPENMP_SIMD for -fopenmp-simd");
+    check(flags.find("-DSMKOV_OPENMP_SIMD") != std::string::npos,
+          "build_module_artifact appends -DSMKOV_OPENMP_SIMD for -fopenmp-simd");
     std::ofstream out(built, std::ios::binary);
     out << "FAKE_MODULE_BYTES";
     return {true, {"compiled ok"}};
@@ -1713,8 +1713,8 @@ void check_module_runtime() {
 
   // LoadedNativeFunction::from_ir compiles and evaluates an IR expression.
   {
-    smflow::ir::Graph g;
-    const double none = smflow::ir::missing_value();
+    smkov::ir::Graph g;
+    const double none = smkov::ir::missing_value();
     const int n_t = g.add("leaf", {}, none, "t");
     const int n_d = g.add("leaf", {}, none, "d");
     const int n_out = g.add("+", {n_t, g.add("*", {g.add("const", {}, 2.0), n_d})});

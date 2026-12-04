@@ -53,7 +53,7 @@ preparation: the kernel evaluates such a row once per individual and
 step for all uses on equal durations, and only on the cells reached so far
 and the tail, so it computes fewer values, and that time is part of the
 solve. The solve records this only
-with \code{options(smflow.report = TRUE)} (about 0.1 ms per call, a few
+with \code{options(smkov.report = TRUE)} (about 0.1 ms per call, a few
 per cent of the smallest calls). For a function evaluated in
 R, the report says whether it can be traced (written so the package can
 see its arithmetic) and, if not, why, with a reason code and what to write
@@ -62,16 +62,16 @@ numerical check keeps a function in R, the solve gives the same reason
 once per code per R session, including the source expression when available.
 For example, \code{N15} reports an input that the compiled function cannot bind
 and \code{N16} reports a failure to compile or load a translated function.
-Set \code{options(smflow.hints = FALSE)} to mute the hints and still record
+Set \code{options(smkov.hints = FALSE)} to mute the hints and still record
 reasons in the report.
-Set \code{options(smflow.strict = TRUE)} to record the report and turn an
+Set \code{options(smkov.strict = TRUE)} to record the report and turn an
 \code{optimal = FALSE} result into an error. This check is about the execution
 path and does not measure speed or prove that every operation is necessary.
 }
 \examples{
 # solved in R without compiling (see ?solve_model)
-old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE,
-               smflow.report = TRUE)
+old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE,
+               smkov.report = TRUE)
 ss <- state_space(c("alive", "dead"), "alive -> dead")
 mortality <- function(t, age) 0.001 * exp(0.08 * (age + t - 40))
 m <- build_model(ss, transitions = list("alive -> dead" = mortality))

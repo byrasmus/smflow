@@ -25,7 +25,7 @@ needed.}
 }
 \description{
 The package ships a skill file, \code{SKILL.md}: guidance for AI coding agents
-that write modelling code with smflow or answer questions about it. It
+that write modelling code with smkov or answer questions about it. It
 covers the workflow, how to write intensities and payments that are
 compiled, the choice of probability outputs, cashflow components and views,
 recipes such as the expected time in a state, how to get tables out, and
@@ -37,7 +37,7 @@ repository requires) to read. The file starts with the \code{name} and
 }
 \details{
 \code{sm_setup_skill()} puts the file where agents look for skills, as
-\code{skills/smflow/SKILL.md} under the agent's folder you name; it has no default
+\code{skills/smkov/SKILL.md} under the agent's folder you name; it has no default
 folder, so it writes only where you say. Several agents, such as Codex and
 Cursor, read \code{.agents}: \code{sm_setup_skill(".agents")}. Claude Code reads
 \code{.claude}: \code{sm_setup_skill(".claude")}. A folder in your home directory
@@ -53,6 +53,6 @@ path <- sm_agent_skill()
 head(readLines(path), 4)
 folder <- file.path(tempdir(), ".agents")
 suppressMessages(sm_setup_skill(folder))
-file.exists(file.path(folder, "skills", "smflow", "SKILL.md"))
+file.exists(file.path(folder, "skills", "smkov", "SKILL.md"))
 unlink(folder, recursive = TRUE)
 }

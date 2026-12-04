@@ -74,13 +74,13 @@ transition_key <- function(from, to) {
 }
 
 # Default number of OpenMP threads: always every processor OpenMP sees,
-# unless the 'smflow.threads' option says otherwise. A chosen count is
+# unless the 'smkov.threads' option says otherwise. A chosen count is
 # rejected rather than clamped, since 0 or NA would otherwise run silently on
 # one thread or fail inside the solver.
 default_threads <- function() {
-  opt <- getOption("smflow.threads")
+  opt <- getOption("smkov.threads")
   if (!is.null(opt)) {
-    return(as_int_param(opt, "`options(smflow.threads = )`"))
+    return(as_int_param(opt, "`options(smkov.threads = )`"))
   }
   max(1L, as.integer(.sm_openmp_procs()))
 }
@@ -144,7 +144,7 @@ thread_record <- function(key, threads, used, seconds) {
 # compile cache via the shared C++ calibration store. The file holds only
 # thread counts and times, never a number from a solve. It is tied to the
 # machine (`thread_machine()`) and each entry to the installed headers, so a
-# new CPU, another core count or another version of smflow measures again. A
+# new CPU, another core count or another version of smkov measures again. A
 # file that cannot be read or written is ignored: the count is then measured in
 # the session, as before, and a solve never fails because of it.
 thread_file <- function() file.path(cpp_cache_dir(), "threads.tsv")
@@ -195,14 +195,14 @@ thread_save <- function(choice, hash) {
 
 # Reuse of identical computations within one solve_model() call (tables shared
 # across batches, identical functions evaluated once, compiled rows shared by
-# several intensities). Never across calls. options(smflow.reuse = FALSE)
+# several intensities). Never across calls. options(smkov.reuse = FALSE)
 # switches it off to verify that speed does not depend on it.
-reuse_enabled <- function() !isFALSE(getOption("smflow.reuse", TRUE))
+reuse_enabled <- function() !isFALSE(getOption("smkov.reuse", TRUE))
 
 # A hint about a slow evaluation path. Each kind of hint (`key`) is shown once
-# per R session; options(smflow.hints = FALSE) switches hints off.
+# per R session; options(smkov.hints = FALSE) switches hints off.
 sm_hint <- function(key, ...) {
-  if (isFALSE(getOption("smflow.hints", TRUE))) {
+  if (isFALSE(getOption("smkov.hints", TRUE))) {
     return(invisible())
   }
   if (is.null(.sm_env$hinted)) {
@@ -215,7 +215,7 @@ sm_hint <- function(key, ...) {
   message(
     ...,
     "\nThis hint is shown once per session; ",
-    "options(smflow.hints = FALSE) turns hints off."
+    "options(smkov.hints = FALSE) turns hints off."
   )
   invisible()
 }
