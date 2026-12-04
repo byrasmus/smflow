@@ -90,7 +90,7 @@ jobs:
     if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || inputs.which == 'quick'
     runs-on: ${{ matrix.os }}
     name: Compiled kernels (${{ matrix.os }})
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -113,6 +113,19 @@ jobs:
         run: Rscript tests/release/install-r-deps.R
       - name: Install the package
         run: R CMD INSTALL --no-docs frontends/r
+      # The name of a stored kernel has its source, flags and headers, but not the
+      # version of the compiler. A later push to the pull request starts from
+      # the kernels of the one before.
+      - name: Identify the compiler
+        id: compiler
+        run: echo "version=$(c++ --version | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+      - name: Reuse kernels that are already compiled
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/smflow-test-cache
+          key: kernels-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('frontends/r/inst/include/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            kernels-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('frontends/r/inst/include/**') }}-
       - name: Run every test
         env:
           SM_TEST_CACHE: ${{ runner.temp }}/smflow-test-cache
