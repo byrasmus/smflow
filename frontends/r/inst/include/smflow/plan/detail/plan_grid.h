@@ -161,9 +161,12 @@ inline int resolve_record_every(int steps_per_unit, double record_interval) {
 }
 
 // Convert positive finite per-individual (or scalar) horizons into integer
-// step counts using the shared 1e-8 tolerance, returning `n` step counts.
+// step counts using the shared 1e-8 tolerance, returning one count per individual.
 inline std::vector<int> resolve_horizons(const double* horizons, std::size_t len,
                                          int steps_per_unit, std::size_t n) {
+  if (n == 0) {
+    fail("internal: horizon resolution needs at least one individual");
+  }
   if (steps_per_unit <= 0) {
     fail("`steps_per_unit` must be a positive integer.");
   }

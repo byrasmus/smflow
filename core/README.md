@@ -38,16 +38,18 @@ Public headers include any private implementations from domain-specific
 The [portfolio planner](include/smflow/portfolio_plan.h) classifies initial
 states from borrowed mass columns and uses those groups to bucket individual
 horizons before CPU or OpenCL execution. Each bucket keeps individuals in
-ascending horizon order and preserves their input order at equal horizons. The
-[portfolio planning test](../tests/core/portfolio_plan.cpp) checks state reachability, merged
-groups, and horizon partitions. The planner builds the state graph once for
-all starting states. The [aggregation API](include/smflow/aggregate.h)
+ascending horizon order and preserves their input order at equal horizons.
+Large groups with a narrow horizon range use stable counting sort. The
+[portfolio planning test](../tests/core/portfolio_plan.cpp) checks state
+reachability, merged groups, and horizon partitions. The planner builds the
+state graph once for all starting states. The [aggregation API](include/smflow/aggregate.h)
 keeps opposite signed zeros distinct in floating-point group keys, since
 model functions can distinguish them.
 
 `plan::describe_grid()` validates the same inputs as `plan::make_grid()` and
 returns the grid sizes and limits. Its point arrays are empty. Use it for
 planning and use `make_grid()` before evaluating functions on grid points.
+`plan::resolve_horizons()` requires at least one individual.
 
 The fused CPU solver reuses one SIMD result within a group when its initial
 masses, transition rates, payment inputs, event times, and output weights

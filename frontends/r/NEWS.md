@@ -1,5 +1,7 @@
 # smflow (development version)
 
+- Large portfolios with a narrow range of horizons within each initial-state
+  group take less time to plan, even when one group has much longer horizons.
 - Kernels for models where people only start in states, and nobody can enter
   one, compile with Apple Clang. These models used the slower generic kernel on
   macOS.
