@@ -28,10 +28,15 @@ SM_DEFINE_VT(8)
 // constructors on purpose: such types are always passed and returned through
 // memory, so their calling convention does not depend on the instruction set
 // a function is compiled for. In practice every function here is inlined.
+//
+// They also state their alignment. GCC caps alignof() of a vector at the widest
+// register of the translation unit, 16 bytes for baseline x86-64, and
+// std::vector allocates by alignof(). The functions compiled for AVX2 and
+// AVX-512 use aligned 32- and 64-byte moves on the same objects.
 
 // Lane-wise truth value: all bits set (true) or clear (false) per lane.
 template <int W>
-struct mask {
+struct alignas(8 * W) mask {
   typedef typename vt<W>::u uvec;
   uvec m;
   SM_INLINE mask() = default;
@@ -198,7 +203,7 @@ SM_INLINE bool all(const mask<W>& a) {
 
 // W unsigned 64-bit integers (the bit patterns of a pack).
 template <int W>
-struct ipack {
+struct alignas(8 * W) ipack {
   typedef typename vt<W>::u uvec;
   uvec u;
   SM_INLINE ipack() = default;
@@ -234,7 +239,7 @@ SM_INLINE ipack<W> operator>>(const ipack<W>& a, int n) {
 }
 
 template <int W>
-struct pack {
+struct alignas(8 * W) pack {
   typedef typename vt<W>::f vec;
   typedef typename vt<W>::u uvec;
   static constexpr int width = W;

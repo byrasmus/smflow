@@ -18,6 +18,9 @@
 - Model kernels compile on Linux installations of R whose `Makeconf` has a
   comment after the linker flags. The comment marker was passed to the compiler,
   and the projection used the slower generic kernel.
+- Projections with the generic kernel no longer risk a crash on x86-64 Linux. The
+  working arrays of the vectorised solver were aligned to 16 bytes, while its
+  AVX2 and AVX-512 code needs 32 and 64.
 - `floor()` and `ceiling()` of zero keep the sign that R gives in vectorised
   functions. `1 / ceiling(0)` was `-Inf` there.
 - `predict()` for `sm_glm()` fits agrees with `stats::predict.glm()` in three more
