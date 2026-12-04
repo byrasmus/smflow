@@ -7,7 +7,7 @@
 // vector registers, tables, dot products, NaN, infinities and signed zeros,
 // over lengths on both sides of the vector width.
 //
-//   smflow_random_programs [programs] [first seed]
+//   smkov_random_programs [programs] [first seed]
 //
 // The defaults are a quick regression check. After a change to the lowering,
 // the emitters or the evaluator, run some thousand programs as well. A failure
@@ -15,8 +15,8 @@
 // thousand programs an answer can still hang on the last digit of two sums that
 // are compared with each other: look at the program before you search for a bug.
 
-#include <smflow/ir.h>
-#include <smflow/jit.h>
+#include <smkov/ir.h>
+#include <smkov/jit.h>
 
 #include <algorithm>
 #include <cmath>
@@ -31,8 +31,8 @@
 
 namespace {
 
-namespace ir = smflow::ir;
-namespace jit = smflow::jit;
+namespace ir = smkov::ir;
+namespace jit = smkov::jit;
 
 constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 constexpr double kInf = std::numeric_limits<double>::infinity();

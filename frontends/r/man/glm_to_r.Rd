@@ -2,7 +2,7 @@
 % Please edit documentation in R/glm_to_r.R
 \name{glm_to_r}
 \alias{glm_to_r}
-\title{Convert a fitted GLM into a standalone \code{smflow} R function}
+\title{Convert a fitted GLM into a standalone \code{smkov} R function}
 \usage{
 glm_to_r(
   object,
@@ -50,7 +50,7 @@ substituting \code{constants}).}
 compares against character level names such as \code{sex == "M"}) or \code{"code"}
 (compares against 1-based integer factor codes such as \code{sex == 2}, which
 allows full IR/JIT/GPU compilation when passing numeric codes in \code{data}).
-When used inside \code{\link[=solve_model]{solve_model()}} or \code{\link[=sm_prepare]{sm_prepare()}}, \code{smflow} validates
+When used inside \code{\link[=solve_model]{solve_model()}} or \code{\link[=sm_prepare]{sm_prepare()}}, \code{smkov} validates
 fitted factor levels, integer codes (\verb{1..nlevels}), and \code{cut()} break
 ranges once per solve before evaluating (with zero inner-loop overhead).
 Calling the returned function directly in R evaluates without per-call
@@ -67,7 +67,7 @@ the source text), or a character string when \code{source = TRUE}.
 \description{
 Generates a self-contained, vectorised R function (typically of \verb{(t, d, ...)})
 from an \code{\link[=sm_glm]{sm_glm()}}, \code{\link[stats:glm]{stats::glm()}}, or \code{\link[stats:lm]{stats::lm()}} object. Because the
-generated function uses only elementary vectorised arithmetic, \code{smflow}'s
+generated function uses only elementary vectorised arithmetic, \code{smkov}'s
 tracer automatically axis-splits it across time \code{t}, duration \code{d}, and
 individual covariates and compiles it to AVX2+FMA JIT (CPU) and OpenCL FP64
 (GPU) kernels.

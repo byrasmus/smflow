@@ -1,4 +1,4 @@
-# smflow 0.2.0
+# smkov 0.2.0
 
 First public release.
 

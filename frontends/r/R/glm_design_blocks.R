@@ -1,6 +1,6 @@
 # Term-level structured design blocks for sm_glm().
 
-# The engine's design block codes (smflow::glm::BlockKind) and the spec code
+# The engine's design block codes (smkov::glm::BlockKind) and the spec code
 # of a general interaction term, read once per session.
 glm_block_kind <- function(name) {
   kinds <- .sm_env$glm_block_kinds
@@ -438,7 +438,7 @@ glm_prepare_interaction_parts <- function(indices, codes, var_names, pred_info, 
   )
 }
 
-# A factor part of an interaction for smflow::glm::expand_interaction().
+# A factor part of an interaction for smkov::glm::expand_interaction().
 glm_factor_part <- function(codes, n_levels, ref_level, contrasts_mat) {
   list(
     codes = codes,

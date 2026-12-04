@@ -9,17 +9,17 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# Built without SMKOV_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
 # nothing and writes no cache; the numbers are the same.
-compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+compile <- identical(Sys.getenv("SMKOV_VIGNETTE_COMPILE"), "true")
 if (!compile) {
-  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+  options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
 }
-options(smflow.threads = 2)
+options(smkov.threads = 2)
 ```
 
 ```{r}
-library(smflow)
+library(smkov)
 sm_threads_available()
 ```
 
@@ -31,7 +31,7 @@ aggregation on CPU as well. The same device choices also apply to
 `sm_glm()`, with independent selection for fitting and projection.
 
 The CPU uses available OpenMP threads unless limited with `threads` or
-`options(smflow.threads = )`. Native code runs in the parallel regions.
+`options(smkov.threads = )`. Native code runs in the parallel regions.
 Requesting fewer recording times or duration rows reduces output size.
 
 ## 1. Let the argument names work for you
@@ -86,7 +86,7 @@ evaluated along the initial point masses.
 
 For non-separable functions of `d` and covariates that exceed what the R
 tracer supports, use `sm_cpp()` or your own package via `sm_native()`
-(see `vignette("compiled-code", package = "smflow")`). Write the value at one point `(t, d)`
+(see `vignette("compiled-code", package = "smkov")`). Write the value at one point `(t, d)`
 with the type `real` for everything that depends on `t` or `d`; the solver
 then evaluates several durations at a time with SIMD instructions. Use
 `sm_affine()` and `sm_dot()` for dense layers and sums of products.
@@ -122,7 +122,7 @@ m <- build_model(
     }
   )
 )
-op <- options(smflow.timing = TRUE, smflow.report = TRUE)
+op <- options(smkov.timing = TRUE, smkov.report = TRUE)
 res <- solve_model(m, "a", 10, 12, data = portfolio, record_interval = 1)
 options(op)
 round(attr(res, "timing"), 3)
@@ -132,7 +132,7 @@ sm_report(res)$table[c("leaf", "tier", "axes")]
 `signif()` is evaluated in R in this example. The report shows its tier and axes.
 The first solve of a session that takes such a slow path prints a hint that
 names the function and says what to write instead;
-`options(smflow.hints = FALSE)` switches hints off.
+`options(smkov.hints = FALSE)` switches hints off.
 
 `tabulate` is the time spent evaluating your R functions before the solve.
 `solve` is the solver, including the R functions evaluated at every step, as
@@ -142,7 +142,7 @@ large share points at a function that could lose an argument, be split with
 
 ## 5. Duration limits
 
-See `vignette("long-horizons", package = "smflow")`.
+See `vignette("long-horizons", package = "smkov")`.
 
 ## 6. A kernel compiled for your model
 
@@ -151,7 +151,7 @@ eligible custom structures can compile and cache a specialized solver for
 their states, transitions, cashflows, and views. Values, data, horizon, and
 portfolio size can change while the structure stays the same. Time the
 first solve separately when kernel preparation matters. The generic solver
-is available with `options(smflow.kernel = "generic")`.
+is available with `options(smkov.kernel = "generic")`.
 
 ## 7. Devices: CPU and optional GPU
 
@@ -168,10 +168,10 @@ By default `solve_model(..., device = "auto")` chooses between the multi-core
 CPU solver and any strict IEEE-754 float64 GPU based on measured timings cached
 per machine (timings and launch-mode names only, never solve results). If no
 float64 GPU is available or GPU execution fails, it falls back cleanly to the
-CPU. Pass `device = "cpu"` or `options(smflow.device = "cpu")` to stay on the
+CPU. Pass `device = "cpu"` or `options(smkov.device = "cpu")` to stay on the
 CPU. Pass `device = "gpu"` to request a GPU. Set
-`options(smflow.gpu_fallback = FALSE)` to require it. To choose a particular
-GPU, set `options(smflow.gpu_device = n)` to a GPU index from `sm_devices()`.
+`options(smkov.gpu_fallback = FALSE)` to require it. To choose a particular
+GPU, set `options(smkov.gpu_device = n)` to a GPU index from `sm_devices()`.
 
 Check the result's `device` attribute or inspect it with `sm_report()` after
 recording a report. On a machine with a usable GPU, the included GPU script
@@ -180,11 +180,11 @@ runs both paths and compares their results:
 ```{r compare-devices, eval = compile}
 devices <- sm_devices()
 if (any(devices$type == "gpu" & devices$usable & devices$fp64_ok)) {
-  source(system.file("examples", "gpu.R", package = "smflow"), local = TRUE)
+  source(system.file("examples", "gpu.R", package = "smkov"), local = TRUE)
 }
 ```
 
-The [live benchmark notebook](https://github.com/byrasmus/smflow/blob/main/docs/benchmark.qmd)
+The [live benchmark notebook](https://github.com/byrasmus/smkov/blob/main/docs/benchmark.qmd)
 runs fitting and projection timings on your hardware.
 
 ## 8. Optimal patterns cookbook
@@ -222,7 +222,7 @@ cf_cb <- cashflows(
   step_rate = cf_state_rate(disabled = function(d) ifelse(d < 1, 5000, ifelse(d < 3, 8000, 10000))),
   cores = list(unit = 1)
 )
-op_cb <- options(smflow.report = TRUE)
+op_cb <- options(smkov.report = TRUE)
 res_cb <- solve_model(
   m_cb,
   "healthy",
@@ -346,7 +346,7 @@ m <- build_model(
   )
 )
 a <- solve_model(m, "a", 10, 12, data = portfolio, record_interval = 1)
-op <- options(smflow.reuse = FALSE)
+op <- options(smkov.reuse = FALSE)
 b <- solve_model(m, "a", 10, 12, data = portfolio, record_interval = 1)
 options(op)
 identical(dim(a$probability), dim(b$probability))

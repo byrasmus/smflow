@@ -1,19 +1,19 @@
 test_that("the inlining limit counts calls and skips missing and NULL arguments", {
   omitted <- as.list(quote(f(, NULL)))[-1L]
   arguments <- c(list(as.name("f")), rep(list(quote(g())), 2047L), omitted)
-  expect_true(smflow:::.sm_r_ast_fits(as.call(arguments)))
-  expect_false(smflow:::.sm_r_ast_fits(as.call(c(arguments, list(quote(g()))))))
+  expect_true(smkov:::.sm_r_ast_fits(as.call(arguments)))
+  expect_false(smkov:::.sm_r_ast_fits(as.call(c(arguments, list(quote(g()))))))
 })
 
 test_that("sm_r() lowers base R arithmetic to core IR and lazy core C++", {
   # Default r_translate() produces an IR graph with no R-side C++ string building.
-  tr0 <- smflow:::r_translate(function(t, d) t^2 + d^-1)
+  tr0 <- smkov:::r_translate(function(t, d) t^2 + d^-1)
   expect_identical(tr0$code, "")
   expect_false(is.null(tr0$ir_graph))
   expect_false(is.null(tr0$gpu_ir))
   expect_false(is.null(tr0$ir_lazy_cpp))
 
-  # Core's smflow::ir::to_cpp() emits optimized C++ on demand.
+  # Core's smkov::ir::to_cpp() emits optimized C++ on demand.
   expect_match(rc_code(function(t, d) t^2 + d^-1), "sm_r_ops::sq(t)", fixed = TRUE)
   expect_match(rc_code(function(t, d) t^2 + d^-1), "(1.0 / d)", fixed = TRUE)
   expect_match(rc_code(function(t) t^3), "sm_r_ops::ipow<3>(t)", fixed = TRUE)
@@ -36,7 +36,7 @@ test_that("sm_r() lowers base R arithmetic to core IR and lazy core C++", {
   expect_match(code_local, "(r_a2 + 1.0)", fixed = TRUE)
   expect_match(code_local, "* t);", fixed = TRUE)
   # repeated subexpressions are hash-consed into one IR node (CSE)
-  tr_cse <- smflow:::r_translate(function(t) {
+  tr_cse <- smkov:::r_translate(function(t) {
     x <- exp(t)
     x * x
   })
@@ -47,7 +47,7 @@ test_that("sm_r() lowers base R arithmetic to core IR and lazy core C++", {
 test_that("sm_r() executes via in-process IR JIT without invoking an external C++ compiler", {
   local_mocked_bindings(
     native_module = function(...) stop("external compiler should not be invoked"),
-    .package = "smflow"
+    .package = "smkov"
   )
   no_r_fallback()
   kv <- c(0.5, 2)
@@ -258,7 +258,7 @@ test_that("numbers an sm_r() function takes from its environment are read at eac
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
   cache <- withr::local_tempdir()
-  withr::local_options(smflow.cpp_cache = cache)
+  withr::local_options(smkov.cpp_cache = cache)
   no_r_fallback()
   # `b` is read by the part of (t, age), which is compiled
   b <- 0.08
@@ -275,9 +275,9 @@ test_that("numbers an sm_r() function takes from its environment are read at eac
 test_that("an sm_r() function that differs from R when compiled is evaluated in R", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
-  withr::local_options(smflow.cpp_cache = withr::local_tempdir(), smflow.hints = TRUE)
+  withr::local_options(smkov.cpp_cache = withr::local_tempdir(), smkov.hints = TRUE)
   hints <- character()
-  local_mocked_bindings(sm_hint = function(key, ...) hints <<- c(hints, key), .package = "smflow")
+  local_mocked_bindings(sm_hint = function(key, ...) hints <<- c(hints, key), .package = "smkov")
   # R's ifelse() gives one value for a condition of length 1, so the R
   # function does not depend on `t` and `d` the way its compiled form does
   f <- function(t, d, k) ifelse(k > 1, t * d, 0) * 0.01 + 0.01
@@ -287,12 +287,12 @@ test_that("an sm_r() function that differs from R when compiled is evaluated in 
 })
 
 test_that("an sm_r() function that cannot be compiled is evaluated in R", {
-  withr::local_options(smflow.hints = TRUE, smflow.report = TRUE, smflow.ir_jit = "off")
+  withr::local_options(smkov.hints = TRUE, smkov.report = TRUE, smkov.ir_jit = "off")
   hints <- character()
   local_mocked_bindings(
     native_module = function(...) stop("compiler rejected the generated function"),
     sm_hint = function(key, ...) hints <<- c(hints, key),
-    .package = "smflow"
+    .package = "smkov"
   )
   ref <- rc_solve(f_mort_d)
   out <- rc_solve(sm_r(f_mort_d))
@@ -365,7 +365,7 @@ test_that("sm_r supports -0.0, chained assignments, if/else locals, constant ind
   for (fl in c(0, 1)) {
     r_syn <- solve_model(m_syn, "a", 2, 4, params = list(w = c(1, 2), flag = fl))
     r_pl <- withr::with_options(
-      list(smflow.auto_r = FALSE),
+      list(smkov.auto_r = FALSE),
       solve_model(m_plain, "a", 2, 4, params = list(w = c(1, 2), flag = fl))
     )
     expect_tree_equal(r_syn$probability, r_pl$probability, tol = 1e-12)
@@ -393,6 +393,6 @@ test_that("sm_r supports -0.0, chained assignments, if/else locals, constant ind
   }
   m_dag <- build_model(ss, transitions = list("a -> b" = f_dag))
   r_dag <- solve_model(m_dag, "a", 2, 4)
-  r_dag_r <- withr::with_options(list(smflow.auto_r = FALSE), solve_model(m_dag, "a", 2, 4))
+  r_dag_r <- withr::with_options(list(smkov.auto_r = FALSE), solve_model(m_dag, "a", 2, 4))
   expect_tree_equal(r_dag$probability, r_dag_r$probability, tol = 1e-12)
 })

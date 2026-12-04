@@ -415,7 +415,7 @@ test_that("sm_table in solve_model matches plain-R approxfun oracle across all C
     out
   }
 
-  old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+  old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
   on.exit(options(old), add = TRUE)
 
   m_ref <- build_model(
@@ -465,7 +465,7 @@ test_that("sm_table in solve_model matches plain-R approxfun oracle across all C
   expect_equal(res_gen$cashflows$pv, res_ref$cashflows$pv, tolerance = 1e-12)
 
   # Fused kernel parity (uses built-in or compiled fused kernel)
-  old_fused <- options(smflow.kernel = "fused")
+  old_fused <- options(smkov.kernel = "fused")
   res_fused <- solve_model(
     m_tbl,
     "healthy",
@@ -540,7 +540,7 @@ test_that("sm_table in solve_model matches plain-R approxfun oracle across all C
   expect_equal(res_prep$cashflows$pv, res_ref$cashflows$pv[c(4, 2, 1)], tolerance = 1e-12)
 
   # Report classifies sm_table as tier A (no R fallback)
-  old_rep <- options(smflow.report = TRUE)
+  old_rep <- options(smkov.report = TRUE)
   res_rep <- solve_model(
     m_tbl,
     "healthy",

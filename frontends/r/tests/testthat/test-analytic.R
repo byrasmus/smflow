@@ -271,7 +271,7 @@ test_that("fast exp can be switched off", {
     )
   }
   fast <- run()
-  withr::local_options(smflow.fast_exp = FALSE)
+  withr::local_options(smkov.fast_exp = FALSE)
   slow <- run()
   expect_tree_equal(fast$probability, slow$probability, tol = 1e-13)
   expect_tree_equal(fast$cashflows, slow$cashflows, tol = 1e-13)
@@ -291,7 +291,7 @@ test_that("results are identical with internal reuse switched off", {
     )
   }
   a <- run()
-  withr::local_options(smflow.reuse = FALSE)
+  withr::local_options(smkov.reuse = FALSE)
   b <- run()
   expect_equal(b$probability, a$probability, tolerance = 1e-13)
   expect_equal(b$cashflows, a$cashflows, tolerance = 1e-13)

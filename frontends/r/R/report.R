@@ -42,13 +42,13 @@ report_tier <- function(leaf, dynamic = FALSE) {
   )
 }
 
-# Whether this solve records a report (options smflow.report or smflow.strict).
+# Whether this solve records a report (options smkov.report or smkov.strict).
 report_wanted <- function() {
-  isTRUE(getOption("smflow.report", FALSE)) || isTRUE(getOption("smflow.strict", FALSE))
+  isTRUE(getOption("smkov.report", FALSE)) || isTRUE(getOption("smkov.strict", FALSE))
 }
 
 # Why a compiled function computes parts on fewer axes than its grid at
-# every point (smflow::ir::Recompute), merged over the places it is used.
+# every point (smkov::ir::Recompute), merged over the places it is used.
 report_recompute <- function(ev, leaf, bits) {
   r <- ev$report
   if (is.null(r) || is.null(bits) || !bits) {
@@ -261,7 +261,7 @@ report_finish <- function(r, kernel, layout = NULL, device = "cpu", device_name 
 #' step for all uses on equal durations, and only on the cells reached so far
 #' and the tail, so it computes fewer values, and that time is part of the
 #' solve. The solve records this only
-#' with `options(smflow.report = TRUE)` (about 0.1 ms per call, a few
+#' with `options(smkov.report = TRUE)` (about 0.1 ms per call, a few
 #' per cent of the smallest calls). For a function evaluated in
 #' R, the report says whether it can be traced (written so the package can
 #' see its arithmetic) and, if not, why, with a reason code and what to write
@@ -270,9 +270,9 @@ report_finish <- function(r, kernel, layout = NULL, device = "cpu", device_name 
 #' once per code per R session, including the source expression when available.
 #' For example, `N15` reports an input that the compiled function cannot bind
 #' and `N16` reports a failure to compile or load a translated function.
-#' Set `options(smflow.hints = FALSE)` to mute the hints and still record
+#' Set `options(smkov.hints = FALSE)` to mute the hints and still record
 #' reasons in the report.
-#' Set `options(smflow.strict = TRUE)` to record the report and turn an
+#' Set `options(smkov.strict = TRUE)` to record the report and turn an
 #' `optimal = FALSE` result into an error. This check is about the execution
 #' path and does not measure speed or prove that every operation is necessary.
 #'
@@ -306,8 +306,8 @@ report_finish <- function(r, kernel, layout = NULL, device = "cpu", device_name 
 #'   no such failure.
 #' @examples
 #' # solved in R without compiling (see ?solve_model)
-#' old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE,
-#'                smflow.report = TRUE)
+#' old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE,
+#'                smkov.report = TRUE)
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' mortality <- function(t, age) 0.001 * exp(0.08 * (age + t - 40))
 #' m <- build_model(ss, transitions = list("alive -> dead" = mortality))
@@ -322,7 +322,7 @@ sm_report <- function(x) {
   }
   if (is.null(rec)) {
     sm_abort(
-      "This result has no report: solve with options(smflow.report = TRUE) to record one ",
+      "This result has no report: solve with options(smkov.report = TRUE) to record one ",
       "(it costs about 0.1 ms per call)."
     )
   }

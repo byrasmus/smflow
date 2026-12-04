@@ -106,7 +106,7 @@ table_build_groups <- function(data, by) {
   }
 
   # Contiguous runs of rows per group, in the order of the level codes
-  # (smflow::interp_table::group_table_rows()).
+  # (smkov::interp_table::group_table_rows()).
   grouped <- .sm_table_group_rows(row_codes, cards, n_rows)
   key_cols <- grouped$key_cols
   n_groups <- length(grouped$group_starts)

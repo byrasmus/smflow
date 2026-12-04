@@ -1,7 +1,7 @@
 # Choosing the device: list what is available, force a GPU and check that it
 # gives the CPU's numbers. Runs on any machine; without a usable GPU only the
 # CPU part runs.
-library(smflow)
+library(smkov)
 
 states <- state_space(
   c("healthy", "disabled", "dead"),
@@ -44,7 +44,7 @@ if (nrow(gpus)) {
   # gpu_device picks one GPU by its index in sm_devices(). With gpu_fallback
   # off, a GPU that cannot run the model is an error. With it on (the default),
   # the solve runs on the CPU and warns once for each reason.
-  old <- options(smflow.gpu_device = gpus$index[1], smflow.gpu_fallback = FALSE)
+  old <- options(smkov.gpu_device = gpus$index[1], smkov.gpu_fallback = FALSE)
   on_gpu <- tryCatch(project("gpu"), finally = options(old))
   cat("Ran on:", attr(on_gpu, "device"), "\n")
   cat(
@@ -54,10 +54,10 @@ if (nrow(gpus)) {
   )
 } else {
   message(
-    "No usable float64 GPU. With options(smflow.gpu_fallback = FALSE), ",
+    "No usable float64 GPU. With options(smkov.gpu_fallback = FALSE), ",
     "device = \"gpu\" stops with an error here."
   )
 }
 
 # To set the choice for a whole session instead of per call:
-#   options(smflow.device = "gpu")   # or "cpu"; the default is "auto"
+#   options(smkov.device = "gpu")   # or "cpu"; the default is "auto"

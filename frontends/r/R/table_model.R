@@ -78,7 +78,7 @@
 #' )
 #' mu
 #'
-#' old <- options(smflow.kernel = "generic")
+#' old <- options(smkov.kernel = "generic")
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' m <- build_model(ss, transitions = list("alive -> dead" = mu))
 #' res <- solve_model(m, "alive", horizon = 5, steps_per_unit = 12,

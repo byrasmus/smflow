@@ -1,6 +1,6 @@
 # A saved XGBoost model as a transition rate. The bundled file is a small Cox
 # model in one feature, `age`; sm_xgboost() reads it without the xgboost package.
-library(smflow)
+library(smkov)
 
 # With your own booster, fitted with the xgboost package, save it as JSON:
 #   fit <- xgboost::xgb.train(
@@ -10,7 +10,7 @@ library(smflow)
 #   )
 #   xgboost::xgb.save(fit, "mortality.json")
 # Feature names must match data columns, `t` or `d`.
-file <- system.file("examples", "xgboost-cox.json", package = "smflow")
+file <- system.file("examples", "xgboost-cox.json", package = "smkov")
 
 if (requireNamespace("jsonlite", quietly = TRUE)) {
   # A Cox booster predicts hazard ratios, so it needs the baseline hazard.

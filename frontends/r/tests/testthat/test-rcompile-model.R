@@ -20,7 +20,7 @@ disability_reference <- local({
   cached <- NULL
   function() {
     if (is.null(cached)) {
-      cached <<- withr::with_options(list(smflow.auto_r = FALSE), disability_case(oracle = TRUE))
+      cached <<- withr::with_options(list(smkov.auto_r = FALSE), disability_case(oracle = TRUE))
     }
     cached
   }
@@ -51,7 +51,7 @@ test_that("sm_r() compiles every function of the disability model to the oracle'
   expect_same_paths(compiled$res, reference$res)
   expect_matches_oracle(list(res = compiled$res, orc = reference$orc))
   # the plain functions, translated automatically, give the same numbers
-  automatic <- withr::with_options(list(smflow.auto_r = TRUE), disability_case())
+  automatic <- withr::with_options(list(smkov.auto_r = TRUE), disability_case())
   expect_same_paths(automatic$res, reference$res)
 })
 
@@ -59,7 +59,7 @@ test_that("the compiled kernel solves the sm_r() disability model as R does", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
   local_test_cache()
-  withr::local_options(smflow.kernel = "fused")
+  withr::local_options(smkov.kernel = "fused")
   reference <- disability_reference()
   no_r_fallback()
   fused <- disability_case(spec = sm_r)
@@ -86,7 +86,7 @@ test_that("hand-written sm_cpp() functions give the disability model's R values"
   reference <- disability_reference()
   hand <- disability_case(spec = cpp_twin)
   expect_same_paths(hand$res, reference$res)
-  fused <- withr::with_options(list(smflow.kernel = "fused"), disability_case(spec = cpp_twin))
+  fused <- withr::with_options(list(smkov.kernel = "fused"), disability_case(spec = cpp_twin))
   expect_identical(attr(fused$res, "kernel"), "fused")
   expect_same_paths(fused$res, reference$res)
 })
@@ -97,7 +97,7 @@ test_that("the scenario portfolio has no two equal individuals", {
 })
 
 test_that("the ten views of the disability scenario agree with each other", {
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   r <- disability_scenario(identity, horizon = 3, spu = 6, threads = 2)$run(disability_data)
   views <- r$cashflows
   expect_named(views, names(disability_views()))
@@ -161,7 +161,7 @@ test_that("every spelling compiles to the value R gives", {
       record_interval = 1
     )$cashflows$streamed
   }
-  reference <- withr::with_options(list(smflow.auto_r = FALSE), run(identity))
+  reference <- withr::with_options(list(smkov.auto_r = FALSE), run(identity))
   # no spelling may be evaluated in R, so every one is compiled
   no_r_fallback(keys = c("N02", "N04", "N05", "N12", "N15", "N16"))
   compiled <- run(sm_r)

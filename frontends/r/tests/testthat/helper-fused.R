@@ -6,7 +6,7 @@ has_toolchain <- function() {
 }
 
 # the package's session state (an environment, so it can be changed in place)
-sm_env <- function() smflow:::.sm_env
+sm_env <- function() smkov:::.sm_env
 
 # Compiled CPU kernels with a fresh record of loaded modules. Pin the backend
 # so device calibration cannot bypass the kernel or its diagnostic counters.
@@ -17,10 +17,10 @@ sm_env <- function() smflow:::.sm_env
 local_fused <- function(env = parent.frame(), fresh = FALSE) {
   cache <- if (fresh) withr::local_tempdir(.local_envir = env) else sm_test_cache()
   withr::local_options(
-    smflow.device = "cpu",
-    smflow.kernel = "fused",
-    smflow.cpp_cache = cache,
-    smflow.builtin_kernels = !fresh,
+    smkov.device = "cpu",
+    smkov.kernel = "fused",
+    smkov.cpp_cache = cache,
+    smkov.builtin_kernels = !fresh,
     .local_envir = env
   )
   e <- sm_env()
@@ -32,7 +32,7 @@ local_fused <- function(env = parent.frame(), fresh = FALSE) {
       report_kernel_failure = function(what, detail, ...) {
         stop(what, ":\n", detail, call. = FALSE)
       },
-      .package = "smflow",
+      .package = "smkov",
       .env = env
     )
   }
@@ -58,4 +58,4 @@ worst_diff <- function(a, e) {
   }
   max(abs(a - e)) / max(1e-300, max(abs(e)))
 }
-with_kernel <- function(kernel, expr) withr::with_options(list(smflow.kernel = kernel), expr)
+with_kernel <- function(kernel, expr) withr::with_options(list(smkov.kernel = kernel), expr)

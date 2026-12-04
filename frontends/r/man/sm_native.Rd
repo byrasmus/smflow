@@ -7,7 +7,7 @@
 sm_native(pointer, data = NULL, params = NULL, depends = c("t", "d"))
 }
 \arguments{
-\item{pointer}{An external pointer from \verb{smflow::sm_point<>()},
+\item{pointer}{An external pointer from \verb{smkov::sm_point<>()},
 \verb{sm_pointer<>()} or \code{sm_row_pointer()}.}
 
 \item{data}{Names of data columns passed to the function. Taken from the
@@ -25,8 +25,8 @@ An \code{sm_spec} usable as an intensity or payment.
 \description{
 \code{sm_native()} wraps a function pointer created in compiled code, typically
 in your own package, so it is built once when that package is installed.
-Add \verb{LinkingTo: smflow, Rcpp} and \verb{Imports: smflow, Rcpp} to
-your package, include \verb{<smflow_plugin.h>} and write the value at one
+Add \verb{LinkingTo: smkov, Rcpp} and \verb{Imports: smkov, Rcpp} to
+your package, include \verb{<smkov_plugin.h>} and write the value at one
 point \verb{(t, d)} with \code{SM_POINT_SOURCE()} (which attaches the C++ source text
 so \code{\link[=sm_report]{sm_report()}} classifies the leaf as tier \code{A-opaque}, or use
 \code{SM_POINT_FUNCTION()} for a pointer-only tier \code{B} leaf):
@@ -40,7 +40,7 @@ SM_POINT_SOURCE(disabled_mortality, 1, 3,
 );
 // [[Rcpp::export]]
 SEXP disabled_mortality_pointer() \{
-  return smflow::sm_point<disabled_mortality>("age", "a", "b", "c");
+  return smkov::sm_point<disabled_mortality>("age", "a", "b", "c");
 \}
 }\if{html}{\out{</div>}}
 
@@ -53,8 +53,8 @@ Windows add the lines that \code{\link[=sm_package_flags]{sm_package_flags()}} p
 The rules for the function body are those of \code{\link[=sm_cpp]{sm_cpp()}}: values that
 depend on \code{t} or \code{d} are declared \code{real}, and \code{select()} replaces \verb{?:}.
 
-A complete example package ships with smflow in
-\code{system.file("examples", "disabilityhazards", package = "smflow")}.
+A complete example package ships with smkov in
+\code{system.file("examples", "disabilityhazards", package = "smkov")}.
 The lower-level row interface (\verb{sm_pointer<N_DATA, N_PARAMS, &fn>()}, a
 function that fills \code{out[k]} for the durations \verb{d[0..n)}) is described in
 the header.

@@ -109,7 +109,7 @@ rec <- sm_predict(
 )
 predict(rec, data.frame(t = c(0, 1), d = c(0.5, 1.5), age = c(40, 50), bmi = c(24, 28)))
 
-old <- options(smflow.kernel = "generic")
+old <- options(smkov.kernel = "generic")
 ss <- state_space(c("healthy", "disabled"), c("healthy -> disabled", "disabled -> healthy"))
 m <- build_model(ss, transitions = list(
   "healthy -> disabled" = 0.02,

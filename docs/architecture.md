@@ -1,6 +1,6 @@
-# smflow Architecture
+# smkov Architecture
 
-`smflow` has one header-only C++17 implementation shared by the R package,
+`smkov` has one header-only C++17 implementation shared by the R package,
 the native C++ API, and the optional C ABI library. Core supplies numerics,
 the compiler lowers expressions, and runtime assembles and executes solves.
 
@@ -37,10 +37,10 @@ flowchart LR
 
 | Folder | Role | Shipped as |
 |---|---|---|
-| [`core/`](../core/README.md) | Model topology and grids, buffer layouts, solvers, SIMD math, GLMs and table evaluation. | `smflow::numerics` |
-| [`compiler/`](../compiler/CMakeLists.txt) | IR, axis analysis, optimization, tabulation, bytecode, machine code and C++/OpenCL emitters. | `smflow::compiler` |
-| [`runtime/`](../runtime/CMakeLists.txt) | Named-model solve pipeline, prepared solves, artifact caching and loading, device selection, hardware calibration, OpenCL execution and CPU fallback. | `smflow::runtime` and the public aliases `smflow::core` and `smflow::gpu` |
-| [`abi/`](../abi/CMakeLists.txt) | Versioned C entry points, status codes, handle lifetimes and borrowed results for the CPU solve pipeline. | Optional `smflow_c` shared library |
+| [`core/`](../core/README.md) | Model topology and grids, buffer layouts, solvers, SIMD math, GLMs and table evaluation. | `smkov::numerics` |
+| [`compiler/`](../compiler/CMakeLists.txt) | IR, axis analysis, optimization, tabulation, bytecode, machine code and C++/OpenCL emitters. | `smkov::compiler` |
+| [`runtime/`](../runtime/CMakeLists.txt) | Named-model solve pipeline, prepared solves, artifact caching and loading, device selection, hardware calibration, OpenCL execution and CPU fallback. | `smkov::runtime` and the public aliases `smkov::core` and `smkov::gpu` |
+| [`abi/`](../abi/CMakeLists.txt) | Versioned C entry points, status codes, handle lifetimes and borrowed results for the CPU solve pipeline. | Optional `smkov_c` shared library |
 | [`frontends/r/`](../frontends/r/README.md) | R API and tracing, thin native adapters, CRAN build, examples and package tests. | `R CMD build frontends/r` |
 | [`tests/`](../tests/CMakeLists.txt) | Native contracts, cross-layer integration and documentation rendering. | CTest and the [render check](../tests/docs/render.R) |
 | [`examples/`](../examples/README.md) | C and C++ quickstarts. CTest also runs them when built. | Standalone executables |
@@ -48,10 +48,10 @@ flowchart LR
 | `docs/` | Mathematical method, architecture and benchmark protocol. | Repository documentation |
 
 The [root CMake project](../CMakeLists.txt) builds and tests the native layers.
-Each native layer contributes its own `include/smflow/` tree to the same
-public namespace. Include spellings such as `<smflow/solve.h>` and
-`<smflow/c_api.h>` follow that namespace. The R package ships a byte-identical
-merge of the four trees in `frontends/r/inst/include/smflow/`.
+Each native layer contributes its own `include/smkov/` tree to the same
+public namespace. Include spellings such as `<smkov/solve.h>` and
+`<smkov/c_api.h>` follow that namespace. The R package ships a byte-identical
+merge of the four trees in `frontends/r/inst/include/smkov/`.
 
 ## 3. Native modules
 
@@ -68,9 +68,9 @@ domain-specific `detail/` headers. Consumers include the public facades.
 - Runtime's `batch.h` (`plan/detail/batch_model.h`) and `answer.h`: Evaluation contexts, request generation, and assembly
   of `ModelSpec` from host-provided or engine-computed factors. The engine
   owns computed tables for the solve and fills their storage before reading it.
-- Runtime's `solve.h` (`runtime/detail/model_solve_types.h`, `runtime/detail/model_solve_engine.h`, `runtime/detail/model_solve_native.h`): High-level C++ entry point `smflow::model::solve()` taking named
+- Runtime's `solve.h` (`runtime/detail/model_solve_types.h`, `runtime/detail/model_solve_engine.h`, `runtime/detail/model_solve_native.h`): High-level C++ entry point `smkov::model::solve()` taking named
   transitions, initial conditions, cashflows, and output requests, with direct
-  support for constants, `smflow::ir::Graph` expressions (axis splitting +
+  support for constants, `smkov::ir::Graph` expressions (axis splitting +
   in-process JIT/bytecode), compile-time `SM_POINT_FUNCTION` / `sm_row_fn`
   evaluators, scalar callbacks, and optional fused-kernel providers.
 - `view_frame.h`: Defines the row order and keys of cashflow tables. It selects
@@ -148,7 +148,7 @@ domain-specific `detail/` headers. Consumers include the public facades.
 - `ir/detail/lane_ops.h`: One definition of each pointwise IR operation for scalars and SIMD
   packs, used by the axis tables and the bytecode evaluator.
 
-### Runtime services for bindings (`runtime/include/smflow/runtime/`)
+### Runtime services for bindings (`runtime/include/smkov/runtime/`)
 - `runtime/prepared_plan.h`: Structural plan handle and current-factor binding for prepared solves.
 - `runtime/builtin_kernels.h`: Pre-compiled built-in fused kernel definitions and lookup table for common 2- and 3-state structures.
 - `runtime/compiled_module_cache.h`: Byte limits and LRU eviction ordering for compiled modules
@@ -159,7 +159,7 @@ domain-specific `detail/` headers. Consumers include the public facades.
   (`build_module_artifact()`, `prune_cache_directory()`), thread-safe bounded
   `SessionModuleCache<T>`, and uniform RAII handles (`LoadedNativeFunction`,
   `LoadedFusedKernel`) across bindings.
-- `runtime/ir_cache.h` owns the shared cache keys and the thread-safe bounded LRU cache (256 entries) for in-process compiled IR modules (`smflow::jit::CompiledIr`).
+- `runtime/ir_cache.h` owns the shared cache keys and the thread-safe bounded LRU cache (256 entries) for in-process compiled IR modules (`smkov::jit::CompiledIr`).
 - `runtime/native_block.h` owns covariate packing and validation, parameter-block assembly with a trailing NaN guard, staged-IR budgets and parity checks, and allocation-free pre-solve probing. The C ABI and C++ model builder use the same checked parameter packing for compiled IR.
 - `runtime/compiler_diagnostics.h` (`runtime/detail/md5.h`): In-memory MD5 hashing, CPU ISA flag discovery, and compiler log classification (errors, missing toolchain, OOM).
 - `runtime/shared_library.h`: Platform loading and symbol lookup for compiled modules and OpenCL.
@@ -175,7 +175,7 @@ domain-specific `detail/` headers. Consumers include the public facades.
 ### Solvers, SIMD, and parallelism
 - `simd.h` (`math/detail/simd_*.h`), `fastmath.h` (`math/detail/fastmath_constants.h`, `math/detail/fastmath_polynomials.h`): Portable SIMD vector wrappers, runtime x86-64 ISA
   dispatch (SSE4.2 / AVX2+FMA / AVX-512) and ARM64 NEON, with strict IEEE-754
-  elementary functions (`exp`, `expm1`, `log`, etc.) and `-DSMFLOW_NO_DISPATCH`
+  elementary functions (`exp`, `expm1`, `log`, etc.) and `-DSMKOV_NO_DISPATCH`
   portable fallback.
 - `kernel.h`: Shared midpoint scheme formulas and C kernel ABI.
 - `solver/detail/view_fold.h`: Shared scalar attachment weighting and cashflow
@@ -190,7 +190,7 @@ domain-specific `detail/` headers. Consumers include the public facades.
 - `cohort_cpu.h` (`solver/detail/cohort_*.h`): Register-resident 4-cohort SIMD characteristic sweep for
   acyclic duration models.
 - `parallel.h`, `error.h`: OpenMP parallel-for with portable C++17
-  `std::thread` fallback, and `smflow::error`.
+  `std::thread` fallback, and `smkov::error`.
 
 ### Optional OpenCL GPU backend
 - `opencl_loader.h`, `device.h`: Runtime dynamic loader for OpenCL 1.2+ with
@@ -234,12 +234,12 @@ exports only its own include tree to C clients.
   - Compiled functions & packaging: `native.R`, `native_*.R`, `cpp_split.R`, `kernel_cache.R`, `precompile.R`, `precompile_registry.R`.
   - Tabulation & predictors: `evaluate*.R`, `table.R`, `table_layout.R`, `table_model.R`, `table_model_grid.R`, `batch_predict.R`, `batch_predict_eval.R`, `fitted_intensities.R`, `xgboost.R`.
   - Structured GLM: `glm.R` (formula fitting), `glm_fit.R` (matrix fitting and shared fit inputs), `glm_formula_rows.R` (shared row selection for formula variables and supplemental inputs), `glm_methods.R`, `glm_family.R`, `glm_design.R`, `glm_design_blocks.R`, `glm_design_predict.R`, `glm_predict.R`, `glm_to_r.R`, `glm_to_r_emit.R`.
-- **`frontends/r/src/`:** Thin Rcpp/C-API adapters that include public `smflow/` headers:
+- **`frontends/r/src/`:** Thin Rcpp/C-API adapters that include public `smkov/` headers:
   - Solvers & planning: `kernel.cpp`, `plan.cpp`, `structure.cpp`, `builtin_kernels.cpp`, `blocks.cpp`.
   - IR, math & predictors: `ir.cpp`, `fastmath.cpp`, `table.cpp`, `xgboost.cpp`, `glm.cpp`.
   - Runtime & plugins: `plugin.cpp`, `module_cache.cpp`, `thread_calibration.cpp`, `report.cpp`.
-- **`frontends/r/inst/include/`:** `smflow/` (exact merge of the four native header trees) and
-  `smflow_plugin.h` (R external-pointer wrapper for `LinkingTo: smflow`
+- **`frontends/r/inst/include/`:** `smkov/` (exact merge of the four native header trees) and
+  `smkov_plugin.h` (R external-pointer wrapper for `LinkingTo: smkov`
   packages).
 
 ## 6. Contracts between engine and bindings
@@ -258,15 +258,15 @@ exports only its own include tree to C clients.
    first-class backends sharing the same model, IR, and strict IEEE-754 float64
    contract (with zero build-time GPU SDK and transparent CPU fallback).
 5. **Versioned internal interfaces:**
-   - **Kernel ABI (version 5, `core/include/smflow/kernel.h`):** C function
+   - **Kernel ABI (version 5, `core/include/smkov/kernel.h`):** C function
      pointer contract shared by generic, runtime-fused, and precompiled kernels
      (including optional per-individual `stop_step` for heterogeneous horizon
      buckets).
-   - **IR contract (version 2, `compiler/include/smflow/ir.h`):** Axis-aware
+   - **IR contract (version 2, `compiler/include/smkov/ir.h`):** Axis-aware
      expression graph lowered to SIMD `IrTable`, compiled C++, and OpenCL C.
-   - **Device interface (version 1, `runtime/include/smflow/gpu/`):** Hardware
+   - **Device interface (version 1, `runtime/include/smkov/gpu/`):** Hardware
      discovery, adaptive CPU/GPU layout planner, VRAM chunking, and fallback.
-   - **C ABI (version 1, `abi/include/smflow/c_api.h`):** Stable shared-library
+   - **C ABI (version 1, `abi/include/smkov/c_api.h`):** Stable shared-library
      handles, status codes, borrowed output buffers, and cancellation.
 6. **Prepared execution:** Runtime stores the structural plan, binds
    current factors and assembles the model specification. Bindings own host
@@ -279,7 +279,7 @@ exports only its own include tree to C clients.
    identifies its first diagnosed limitation. Bindings provide observations
    from their runtime and render the result with language-specific advice.
 8. **R binding boundary:** The R package owns the R API, R types, plotting,
-   R function evaluation, tracing into `smflow::ir`, buffer views, object
+   R function evaluation, tracing into `smkov::ir`, buffer views, object
    lifetimes, error translation, interrupt callbacks, and CRAN packaging.
    The native layers own numerics, planning, IR passes, code generation, kernel
    caches, hardware calibration and report classification.
@@ -288,23 +288,23 @@ exports only its own include tree to C clients.
 
 | Option | Default | Effect |
 |---|---|---|
-| `smflow.threads` | all cores | OpenMP thread count, a whole number of at least 1 (`solve_model(..., threads = )` overrides). |
-| `smflow.device` | `"auto"` | Default execution device (`"auto"`, `"cpu"`, `"gpu"`, `"gpu:1d"`, `"gpu:2d"`, `"gpu:cohort"`). |
-| `smflow.gpu_device` | `-1L` | Whole-number OpenCL GPU index as shown by `sm_devices()`. `-1` selects the strongest FP64 GPU. |
-| `smflow.gpu_fallback` | `TRUE` | Fall back transparently to CPU with one warning on GPU failure (`FALSE` raises an error). |
-| `smflow.gpu_max_chunk` | `0L` | Non-negative whole-number upper bound on GPU batch chunk size (`0` = automatic VRAM-safe chunking). |
-| `smflow.gpu_precision` | `"float64"` | OpenCL floating-point mode: `"float64"` (strict IEEE-754 double), `"mixed"` (FP32 IR/hazard evaluation with FP64 state/PV accumulation), or `"float32"` (full single precision; runs on consumer GPUs and devices without `cl_khr_fp64`). |
-| `smflow.kernel` | `"fused"` | `"fused"` compiles a cached per-structure C++ kernel; `"generic"` uses the built-in kernel. |
-| `smflow.auto_r` | `TRUE` | Automatically split and compile eligible plain R functions via IR / `sm_r()`. |
-| `smflow.ir_jit` | `"auto"` | In-process IR execution: `"auto"` / `"jit"` emits AVX2+FMA machine code on x86-64 with portable SIMD bytecode fallback; `"interpret"` forces portable SIMD bytecode (no W^X pages); `"off"` uses `R CMD SHLIB`. |
-| `smflow.cpp_cache` | user cache dir | Directory for cached compiled kernels and `sm_cpp()` modules. |
-| `smflow.cpp_cache_limit` | `1e9` | Positive, finite compile-cache size in bytes (LRU eviction after writes). |
-| `smflow.cpp_native_isa` | `TRUE` | `FALSE` builds runtime modules with baseline flags only (no host-specific ISA). |
-| `smflow.hints` | `TRUE` | `FALSE` silences one-time session hints about slow paths or kernel compilation. |
-| `smflow.timing` | `FALSE` | `TRUE` attaches phase timings (`attr(res, "timing")`). |
-| `smflow.reuse` | `TRUE` | `FALSE` disables intra-call evaluation reuse (for diagnostic checks). |
-| `smflow.eval_block` | package default | Vector block size per R callback when tabulating plain R functions. |
-| `smflow.fast_math`, `smflow.fast_exp` | `TRUE` | Use dispatched SIMD math during R-side tabulation. |
+| `smkov.threads` | all cores | OpenMP thread count, a whole number of at least 1 (`solve_model(..., threads = )` overrides). |
+| `smkov.device` | `"auto"` | Default execution device (`"auto"`, `"cpu"`, `"gpu"`, `"gpu:1d"`, `"gpu:2d"`, `"gpu:cohort"`). |
+| `smkov.gpu_device` | `-1L` | Whole-number OpenCL GPU index as shown by `sm_devices()`. `-1` selects the strongest FP64 GPU. |
+| `smkov.gpu_fallback` | `TRUE` | Fall back transparently to CPU with one warning on GPU failure (`FALSE` raises an error). |
+| `smkov.gpu_max_chunk` | `0L` | Non-negative whole-number upper bound on GPU batch chunk size (`0` = automatic VRAM-safe chunking). |
+| `smkov.gpu_precision` | `"float64"` | OpenCL floating-point mode: `"float64"` (strict IEEE-754 double), `"mixed"` (FP32 IR/hazard evaluation with FP64 state/PV accumulation), or `"float32"` (full single precision; runs on consumer GPUs and devices without `cl_khr_fp64`). |
+| `smkov.kernel` | `"fused"` | `"fused"` compiles a cached per-structure C++ kernel; `"generic"` uses the built-in kernel. |
+| `smkov.auto_r` | `TRUE` | Automatically split and compile eligible plain R functions via IR / `sm_r()`. |
+| `smkov.ir_jit` | `"auto"` | In-process IR execution: `"auto"` / `"jit"` emits AVX2+FMA machine code on x86-64 with portable SIMD bytecode fallback; `"interpret"` forces portable SIMD bytecode (no W^X pages); `"off"` uses `R CMD SHLIB`. |
+| `smkov.cpp_cache` | user cache dir | Directory for cached compiled kernels and `sm_cpp()` modules. |
+| `smkov.cpp_cache_limit` | `1e9` | Positive, finite compile-cache size in bytes (LRU eviction after writes). |
+| `smkov.cpp_native_isa` | `TRUE` | `FALSE` builds runtime modules with baseline flags only (no host-specific ISA). |
+| `smkov.hints` | `TRUE` | `FALSE` silences one-time session hints about slow paths or kernel compilation. |
+| `smkov.timing` | `FALSE` | `TRUE` attaches phase timings (`attr(res, "timing")`). |
+| `smkov.reuse` | `TRUE` | `FALSE` disables intra-call evaluation reuse (for diagnostic checks). |
+| `smkov.eval_block` | package default | Vector block size per R callback when tabulating plain R functions. |
+| `smkov.fast_math`, `smkov.fast_exp` | `TRUE` | Use dispatched SIMD math during R-side tabulation. |
 
 ## 8. Where to make a change
 
@@ -315,10 +315,10 @@ implementation changes to their source files and relevant checks. See the
 | Task | Key files and tests |
 |---|---|
 | Change an exported function's documented usage | Update the Roxygen source in `frontends/r/R/` and regenerate `frontends/r/man/`. Use `frontends/r/_pkgdown.yml` for reference navigation and the relevant article in `frontends/r/vignettes/` for a worked workflow. |
-| Add a cashflow primitive | `frontends/r/R/outputs.R`, `views.R`, `core/include/smflow/plan.h`, `model.h`, `solver.h`, `fused.h`, `gpu/kernel_gen.h`, `frontends/r/src/kernel.cpp`; tests in `test-edge-cashflows.R`, `test-engine.R`, `test-gpu.R`. |
-| Add a probability output | `frontends/r/R/outputs.R`, `core/include/smflow/plan.h`, `solver.h`, `fused.h`, `gpu/kernel_gen.h`; tests in `test-result.R`, `test-engine.R`. |
-| Change grid or event snapping | `core/include/smflow/plan.h` (+ `frontends/r/tools/sync-core.R`), `frontends/r/src/plan.cpp`; verify `tests/integration/planning.cpp`, `test-oracle.R`, `test-golden.R`. |
-| Change IR passes or lowering | `compiler/include/smflow/` (`ir.h`, `tabulate.h`, `gpu/ir_opencl.h`) or R tracing in `frontends/r/R/`; verify `tests/compiler/ir.cpp`, `tests/compiler/random_programs.cpp`, `test-trace.R`, `test-ir.R`, `test-gpu.R`. |
+| Add a cashflow primitive | `frontends/r/R/outputs.R`, `views.R`, `core/include/smkov/plan.h`, `model.h`, `solver.h`, `fused.h`, `gpu/kernel_gen.h`, `frontends/r/src/kernel.cpp`; tests in `test-edge-cashflows.R`, `test-engine.R`, `test-gpu.R`. |
+| Add a probability output | `frontends/r/R/outputs.R`, `core/include/smkov/plan.h`, `solver.h`, `fused.h`, `gpu/kernel_gen.h`; tests in `test-result.R`, `test-engine.R`. |
+| Change grid or event snapping | `core/include/smkov/plan.h` (+ `frontends/r/tools/sync-core.R`), `frontends/r/src/plan.cpp`; verify `tests/integration/planning.cpp`, `test-oracle.R`, `test-golden.R`. |
+| Change IR passes or lowering | `compiler/include/smkov/` (`ir.h`, `tabulate.h`, `gpu/ir_opencl.h`) or R tracing in `frontends/r/R/`; verify `tests/compiler/ir.cpp`, `tests/compiler/random_programs.cpp`, `test-trace.R`, `test-ir.R`, `test-gpu.R`. |
 | Optimize a solver hot loop | Evaluate CPU (`solver.h`, `fused.h`, fast paths) and GPU (`gpu/kernel_gen.h`, `gpu/planner.h`, `gpu/runner.h`); verify `test-fused.R`, `test-engine.R`, `test-gpu.R`, `test-golden.R`. |
 | Change heterogeneous portfolios | `portfolio_plan.h` for grouping borrowed mass columns or initial indices by reachability and bucketing horizons, `frontends/r/R/portfolio_inputs.R` for horizon normalization, `frontends/r/R/portfolio.R` for solve execution, and `frontends/r/R/portfolio_results.R` for R output assembly. Verify `test-portfolio.R` and `test-gpu.R`. |
 | Validate solve inputs in R | `frontends/r/R/solve_plan.R` checks data columns and input names for ordinary, heterogeneous, and prepared solves. Validate columns before slicing policy rows. Verify `test-validation.R`. |
@@ -326,6 +326,6 @@ implementation changes to their source files and relevant checks. See the
 | Change SIMD packs or their storage | `simd.h` (`math/detail/simd_*.h`); verify `tests/core/simd.cpp`, `tests/compiler/random_programs.cpp`, `test-fused-simd.R`, `test-engine.R`. |
 | Change table or batched predictor support | `table.h` (`table/detail/table_eval.h`) and `gpu/detail/table_opencl.h` for interpolation, `frontends/r/R/table*.R` for R table inputs and model conversion, `frontends/r/R/batch_predict*.R` for batched R callbacks; verify `tests/core/table.cpp`, `test-table.R`, `test-predict.R`, `test-gpu.R`. |
 | Change structured GLM engine or R export | `glm.h` (`glm/detail/glm_*.h`), `gpu/glm_opencl.h` (`gpu/detail/glm_opencl_*.h`), `frontends/r/src/glm.cpp`, `frontends/r/R/glm*.R`; verify `tests/core/glm.cpp` and the `test-glm*.R` files. |
-| Change runtime cache, calibration, or reporting | `runtime/include/smflow/runtime/*.h`, `frontends/r/src/{module_cache,thread_calibration,report}.cpp`, `frontends/r/R/{native_modules,kernel_cache,report*}.R`; verify `tests/integration/planning.cpp`, `test-engine-cache.R`, `test-report-execution.R`. |
-| Change runtime compilation / flags | `frontends/r/src/fastmath.cpp`, `frontends/r/R/native*.R`, `frontends/r/R/precompile*.R`, `frontends/r/src/Makevars*`; verify `test-fastmath.R`, `test-compile-cpp.R`, `test-precompile.R`, and `-DSMFLOW_NO_DISPATCH`. |
-| Add an exported R function | Roxygen in `frontends/r/R/`, `roxygen2::roxygenise("frontends/r")`, runnable `@examples`, tests, `frontends/r/NEWS.md`, and `frontends/r/inst/agents/smflow/SKILL.md`. |
+| Change runtime cache, calibration, or reporting | `runtime/include/smkov/runtime/*.h`, `frontends/r/src/{module_cache,thread_calibration,report}.cpp`, `frontends/r/R/{native_modules,kernel_cache,report*}.R`; verify `tests/integration/planning.cpp`, `test-engine-cache.R`, `test-report-execution.R`. |
+| Change runtime compilation / flags | `frontends/r/src/fastmath.cpp`, `frontends/r/R/native*.R`, `frontends/r/R/precompile*.R`, `frontends/r/src/Makevars*`; verify `test-fastmath.R`, `test-compile-cpp.R`, `test-precompile.R`, and `-DSMKOV_NO_DISPATCH`. |
+| Add an exported R function | Roxygen in `frontends/r/R/`, `roxygen2::roxygenise("frontends/r")`, runnable `@examples`, tests, `frontends/r/NEWS.md`, and `frontends/r/inst/agents/smkov/SKILL.md`. |

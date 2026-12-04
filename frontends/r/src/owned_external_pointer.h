@@ -1,11 +1,11 @@
-#ifndef SMFLOW_R_OWNED_EXTERNAL_POINTER_H
-#define SMFLOW_R_OWNED_EXTERNAL_POINTER_H
+#ifndef SMKOV_R_OWNED_EXTERNAL_POINTER_H
+#define SMKOV_R_OWNED_EXTERNAL_POINTER_H
 
 #include <Rcpp.h>
 
 #include <memory>
 
-namespace smflow_r {
+namespace smkov_r {
 
 template <class Object>
 Rcpp::XPtr<Object> owned_external_pointer(std::unique_ptr<Object> object, SEXP tag = R_NilValue) {
@@ -14,6 +14,6 @@ Rcpp::XPtr<Object> owned_external_pointer(std::unique_ptr<Object> object, SEXP t
   return handle;
 }
 
-}  // namespace smflow_r
+}  // namespace smkov_r
 
-#endif  // SMFLOW_R_OWNED_EXTERNAL_POINTER_H
+#endif  // SMKOV_R_OWNED_EXTERNAL_POINTER_H

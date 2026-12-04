@@ -3,7 +3,7 @@
 // vector, because the solvers read and write it in functions compiled for AVX2
 // and AVX-512. Those use aligned moves, which fault on any other address.
 
-#include <smflow/simd.h>
+#include <smkov/simd.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@ static int failures = 0;
 
 #if SM_HAVE_SIMD
 
-namespace simd = smflow::simd;
+namespace simd = smkov::simd;
 
 template <class T>
 static void check_storage(std::size_t alignment, const char* label) {

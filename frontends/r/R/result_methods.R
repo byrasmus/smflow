@@ -132,7 +132,7 @@ print.sm_result <- function(x, ...) {
 #'     `portfolio = TRUE` there is no `id` column.
 #' @seealso [summary.sm_result()] for portfolio totals at a glance.
 #' @examples
-#' old <- options(smflow.kernel = "generic")  # no compiling (see ?solve_model)
+#' old <- options(smkov.kernel = "generic")  # no compiling (see ?solve_model)
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' m <- build_model(ss, transitions = list("alive -> dead" = 0.1))
 #' cf <- cashflows(ss, pension = cf_state_rate(alive = 1000),
@@ -218,7 +218,7 @@ as.data.frame.sm_result <- function(
 #'     (`"streamed"` or `"cumulated"`) and `total` (`NULL` without
 #'     cashflows).
 #' @examples
-#' old <- options(smflow.kernel = "generic")  # no compiling (see ?solve_model)
+#' old <- options(smkov.kernel = "generic")  # no compiling (see ?solve_model)
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' m <- build_model(ss, transitions = list("alive -> dead" = 0.1))
 #' cf <- cashflows(ss, pension = cf_state_rate(alive = 1000))

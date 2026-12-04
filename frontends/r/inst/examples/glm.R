@@ -1,6 +1,6 @@
 # Fitted GLMs as transition rates: one fitted with stats::glm(), one with
 # sm_glm(). Both are turned into ordinary rate functions with glm_to_r().
-library(smflow)
+library(smkov)
 
 # Simulated transition data: events and years at risk.
 set.seed(2027)

@@ -20,4 +20,4 @@ body:
     id: alternatives
     attributes:
       label: Alternatives considered
-      description: Have you tried any workarounds with existing smflow features?
+      description: Have you tried any workarounds with existing smkov features?

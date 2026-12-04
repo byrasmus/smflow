@@ -54,7 +54,7 @@
 #' mu <- sm_table(rates, value = "rate", t = "t", by = "sex", method = "linear")
 #' predict(mu, data.frame(sex = c("F", "M"), t = c(1, 3.5)))
 #'
-#' old <- options(smflow.kernel = "generic")
+#' old <- options(smkov.kernel = "generic")
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' m <- build_model(ss, transitions = list("alive -> dead" = mu))
 #' res <- solve_model(m, "alive", horizon = 4, steps_per_unit = 12,

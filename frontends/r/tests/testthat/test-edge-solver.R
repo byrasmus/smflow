@@ -363,7 +363,7 @@ test_that("every probability output has its own layout", {
 test_that("the C++ kernel rejects malformed input instead of crashing", {
   # A malformed model spec is rejected by the engine itself (native CTest verification);
   # here the R binding's batch and step entry points.
-  grid <- smflow:::.sm_grid(1L, 3L, 1L, NULL, NULL, NULL)
+  grid <- smkov:::.sm_grid(1L, 3L, 1L, NULL, NULL, NULL)
   model <- list(
     states = list(list(
       has_point = TRUE,
@@ -375,7 +375,7 @@ test_that("the C++ kernel rejects malformed input instead of crashing", {
     views = list()
   )
   batch <- function(individuals, masses = list(c(1, 1)), durations = list(c(0, 0))) {
-    smflow:::.sm_batch(grid, model, masses, durations, individuals, TRUE)
+    smkov:::.sm_batch(grid, model, masses, durations, individuals, TRUE)
   }
   expect_error(batch(0L), "at least one individual")
   expect_error(batch(2L, masses = list(c(1, 1, 1))), "initial masses")
@@ -393,7 +393,7 @@ test_that("the C++ kernel rejects malformed input instead of crashing", {
     rec_mask = 0L
   )
   none <- logical()
-  graph <- smflow:::.sm_answer_graph(
+  graph <- smkov:::.sm_answer_graph(
     integer(),
     numeric(),
     numeric(),
@@ -405,13 +405,13 @@ test_that("the C++ kernel rejects malformed input instead of crashing", {
     list()
   )
   create <- function(batch) {
-    smflow:::.sm_create_batch_answered(batch$ptr, smflow:::.sm_answers(graph), options)
+    smkov:::.sm_create_batch_answered(batch$ptr, smkov:::.sm_answers(graph), options)
   }
   expect_error(create(b), "events not placed")
-  smflow:::.sm_batch_place(b$ptr, integer(), list())
+  smkov:::.sm_batch_place(b$ptr, integer(), list())
   ptr <- create(b)
-  expect_error(smflow:::.sm_run(ptr, 0L, 10L, list(), 1L), "out of bounds")
-  expect_error(smflow:::.sm_run(ptr, 0L, 1L, list(1), 1L), "per-step buffers")
+  expect_error(smkov:::.sm_run(ptr, 0L, 10L, list(), 1L), "out of bounds")
+  expect_error(smkov:::.sm_run(ptr, 0L, 1L, list(1), 1L), "per-step buffers")
 
   # a transition whose intensity has no answer
   model$states <- list(
@@ -419,7 +419,7 @@ test_that("the C++ kernel rejects malformed input instead of crashing", {
     utils::modifyList(model$states[[1]], list(incoming = TRUE, has_point = FALSE))
   )
   unanswered <- batch(2L, list(c(1, 1), NULL), list(c(0, 0), NULL))
-  smflow:::.sm_batch_place(unanswered$ptr, integer(), list())
+  smkov:::.sm_batch_place(unanswered$ptr, integer(), list())
   expect_error(create(unanswered), "one answer per request")
 })
 
@@ -455,7 +455,7 @@ test_that("recording every step hints at record_interval only for large outputs"
   said <- character()
   testthat::local_mocked_bindings(
     sm_hint = function(key, ...) said <<- c(said, paste0(...)),
-    .package = "smflow"
+    .package = "smkov"
   )
   plan <- list(
     ir = list(cf = list(views = list(list(terminal = FALSE, leaves = 1:2)))),
@@ -464,9 +464,9 @@ test_that("recording every step hints at record_interval only for large outputs"
     n = 1000L,
     grid = list(N = 360L)
   )
-  smflow:::hint_large_output(plan)
+  smkov:::hint_large_output(plan)
   expect_identical(said, character())
   plan$n <- 100000L
-  smflow:::hint_large_output(plan)
+  smkov:::hint_large_output(plan)
   expect_match(said, "records every step: about .* of output. Set `record_interval`")
 })

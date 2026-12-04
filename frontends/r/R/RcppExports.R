@@ -2,682 +2,682 @@
 # Generator token: 10BE3573-1514-4C36-9D1C-5A225CD40393
 
 .sm_rep_each <- function(v, i0, i1, each) {
-    .Call(`_smflow_sm_rep_each`, v, i0, i1, each)
+    .Call(`_smkov_sm_rep_each`, v, i0, i1, each)
 }
 
 .sm_rep_times <- function(v, times) {
-    .Call(`_smflow_sm_rep_times`, v, times)
+    .Call(`_smkov_sm_rep_times`, v, times)
 }
 
 .sm_numeric_uninit <- function(n) {
-    .Call(`_smflow_sm_numeric_uninit`, n)
+    .Call(`_smkov_sm_numeric_uninit`, n)
 }
 
 .sm_block_store <- function(out, blk, offset) {
-    invisible(.Call(`_smflow_sm_block_store`, out, blk, offset))
+    invisible(.Call(`_smkov_sm_block_store`, out, blk, offset))
 }
 
 .sm_build_active_map <- function(t_vals, d_vals, triangular, regular_cells, has_tail) {
-    .Call(`_smflow_sm_build_active_map`, t_vals, d_vals, triangular, regular_cells, has_tail)
+    .Call(`_smkov_sm_build_active_map`, t_vals, d_vals, triangular, regular_cells, has_tail)
 }
 
 .sm_gather_active_3d <- function(src, axis_mask, b0, m, time_steps, duration_cells, act_n, act_k, act_dst, n_active) {
-    .Call(`_smflow_sm_gather_active_3d`, src, axis_mask, b0, m, time_steps, duration_cells, act_n, act_k, act_dst, n_active)
+    .Call(`_smkov_sm_gather_active_3d`, src, axis_mask, b0, m, time_steps, duration_cells, act_n, act_k, act_dst, n_active)
 }
 
 .sm_scatter_active_3d <- function(out, vals, b_start, n_ind, stride_b, n_active, src_idx, dst_idx) {
-    invisible(.Call(`_smflow_sm_scatter_active_3d`, out, vals, b_start, n_ind, stride_b, n_active, src_idx, dst_idx))
+    invisible(.Call(`_smkov_sm_scatter_active_3d`, out, vals, b_start, n_ind, stride_b, n_active, src_idx, dst_idx))
 }
 
 .sm_factor <- function(v, dims, sizes) {
-    .Call(`_smflow_sm_factor`, v, dims, sizes)
+    .Call(`_smkov_sm_factor`, v, dims, sizes)
 }
 
 .sm_builtin_kernel <- function(structure) {
-    .Call(`_smflow_sm_builtin_kernel`, structure)
+    .Call(`_smkov_sm_builtin_kernel`, structure)
 }
 
 .sm_math <- function(x, id) {
-    .Call(`_smflow_sm_math`, x, id)
+    .Call(`_smkov_sm_math`, x, id)
 }
 
 .sm_ir_table <- function(code, literals, inputs, size, reference, count) {
-    .Call(`_smflow_sm_ir_table`, code, literals, inputs, size, reference, count)
+    .Call(`_smkov_sm_ir_table`, code, literals, inputs, size, reference, count)
 }
 
 .sm_ir_grid <- function(code, literals, inputs, axes, rows, cols, block_rows, reference, count, threads = 1L) {
-    .Call(`_smflow_sm_ir_grid`, code, literals, inputs, axes, rows, cols, block_rows, reference, count, threads)
+    .Call(`_smkov_sm_ir_grid`, code, literals, inputs, axes, rows, cols, block_rows, reference, count, threads)
 }
 
 .sm_address <- function(x) {
-    .Call(`_smflow_sm_address`, x)
+    .Call(`_smkov_sm_address`, x)
 }
 
 .sm_ptr_valid <- function(ptr) {
-    .Call(`_smflow_sm_ptr_valid`, ptr)
+    .Call(`_smkov_sm_ptr_valid`, ptr)
 }
 
 .sm_kernel_abi <- function() {
-    .Call(`_smflow_sm_kernel_abi`)
+    .Call(`_smkov_sm_kernel_abi`)
 }
 
 .sm_cpu_flags <- function() {
-    .Call(`_smflow_sm_cpu_flags`)
+    .Call(`_smkov_sm_cpu_flags`)
 }
 
 .sm_simd_info <- function() {
-    .Call(`_smflow_sm_simd_info`)
+    .Call(`_smkov_sm_simd_info`)
 }
 
 .sm_glm_fit_defaults <- function() {
-    .Call(`_smflow_sm_glm_fit_defaults`)
+    .Call(`_smkov_sm_glm_fit_defaults`)
 }
 
 .sm_glm_block_kinds <- function() {
-    .Call(`_smflow_sm_glm_block_kinds`)
+    .Call(`_smkov_sm_glm_block_kinds`)
 }
 
 .sm_glm_expand_interaction <- function(parts_r, n_source_d, rows_r, threads) {
-    .Call(`_smflow_sm_glm_expand_interaction`, parts_r, n_source_d, rows_r, threads)
+    .Call(`_smkov_sm_glm_expand_interaction`, parts_r, n_source_d, rows_r, threads)
 }
 
 .sm_glm_fit_cpp <- function(blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, y_sexp, weights_sexp, offset_sexp, family_r, options_r) {
-    .Call(`_smflow_sm_glm_fit_cpp`, blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, y_sexp, weights_sexp, offset_sexp, family_r, options_r)
+    .Call(`_smkov_sm_glm_fit_cpp`, blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, y_sexp, weights_sexp, offset_sexp, family_r, options_r)
 }
 
 .sm_glm_predict_cpp <- function(blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, beta_r, offset_sexp, family_r, response_scale, r_mat_sexp, pivot_sexp, rank, dispersion, want_se, threads) {
-    .Call(`_smflow_sm_glm_predict_cpp`, blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, beta_r, offset_sexp, family_r, response_scale, r_mat_sexp, pivot_sexp, rank, dispersion, want_se, threads)
+    .Call(`_smkov_sm_glm_predict_cpp`, blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, beta_r, offset_sexp, family_r, response_scale, r_mat_sexp, pivot_sexp, rank, dispersion, want_se, threads)
 }
 
 .sm_glm_predict_terms_cpp <- function(blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, beta_r, col_means_r, term_indices_r, r_mat_sexp, pivot_sexp, rank, dispersion, want_se, threads) {
-    .Call(`_smflow_sm_glm_predict_terms_cpp`, blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, beta_r, col_means_r, term_indices_r, r_mat_sexp, pivot_sexp, rank, dispersion, want_se, threads)
+    .Call(`_smkov_sm_glm_predict_terms_cpp`, blocks_r, n_rows_d, n_cols, n_terms, has_intercept, intercept_col, beta_r, col_means_r, term_indices_r, r_mat_sexp, pivot_sexp, rank, dispersion, want_se, threads)
 }
 
 .sm_glm_quantiles_cpp <- function(x, probs, threads) {
-    .Call(`_smflow_sm_glm_quantiles_cpp`, x, probs, threads)
+    .Call(`_smkov_sm_glm_quantiles_cpp`, x, probs, threads)
 }
 
 .sm_glm_spline_basis <- function(x, knots, bounds, degree, natural, intercept, has_outside, threads) {
-    .Call(`_smflow_sm_glm_spline_basis`, x, knots, bounds, degree, natural, intercept, has_outside, threads)
+    .Call(`_smkov_sm_glm_spline_basis`, x, knots, bounds, degree, natural, intercept, has_outside, threads)
 }
 
 .sm_glm_int_pow_cpp <- function(x, exp, threads) {
-    .Call(`_smflow_sm_glm_int_pow_cpp`, x, exp, threads)
+    .Call(`_smkov_sm_glm_int_pow_cpp`, x, exp, threads)
 }
 
 .sm_glm_log_cpp <- function(x, threads) {
-    .Call(`_smflow_sm_glm_log_cpp`, x, threads)
+    .Call(`_smkov_sm_glm_log_cpp`, x, threads)
 }
 
 .sm_glm_parse_family_cpp <- function(family_name, link_name, quasi_var_name, has_var_power, var_power_in, has_theta, theta_in, estimate_theta) {
-    .Call(`_smflow_sm_glm_parse_family_cpp`, family_name, link_name, quasi_var_name, has_var_power, var_power_in, has_theta, theta_in, estimate_theta)
+    .Call(`_smkov_sm_glm_parse_family_cpp`, family_name, link_name, quasi_var_name, has_var_power, var_power_in, has_theta, theta_in, estimate_theta)
 }
 
 .sm_glm_parse_link <- function(link_name) {
-    .Call(`_smflow_sm_glm_parse_link`, link_name)
+    .Call(`_smkov_sm_glm_parse_link`, link_name)
 }
 
 .sm_glm_classify_contrast_cpp <- function(mat) {
-    .Call(`_smflow_sm_glm_classify_contrast_cpp`, mat)
+    .Call(`_smkov_sm_glm_classify_contrast_cpp`, mat)
 }
 
 .sm_glm_spline_polynomial <- function(knots, bounds, degree, natural, intercept) {
-    .Call(`_smflow_sm_glm_spline_polynomial`, knots, bounds, degree, natural, intercept)
+    .Call(`_smkov_sm_glm_spline_polynomial`, knots, bounds, degree, natural, intercept)
 }
 
 .sm_ir_reachable <- function(graph, out) {
-    .Call(`_smflow_sm_ir_reachable`, graph, out)
+    .Call(`_smkov_sm_ir_reachable`, graph, out)
 }
 
 .sm_ir_text <- function(graph, out) {
-    .Call(`_smflow_sm_ir_text`, graph, out)
+    .Call(`_smkov_sm_ir_text`, graph, out)
 }
 
 .sm_ir_key_text <- function(graph, out) {
-    .Call(`_smflow_sm_ir_key_text`, graph, out)
+    .Call(`_smkov_sm_ir_key_text`, graph, out)
 }
 
 .sm_ir_axes <- function(graph, leaf_axes, order) {
-    .Call(`_smflow_sm_ir_axes`, graph, leaf_axes, order)
+    .Call(`_smkov_sm_ir_axes`, graph, leaf_axes, order)
 }
 
 .sm_ir_split <- function(graph, out, leaf_axes) {
-    .Call(`_smflow_sm_ir_split`, graph, out, leaf_axes)
+    .Call(`_smkov_sm_ir_split`, graph, out, leaf_axes)
 }
 
 .sm_ir_table_roots <- function(graph, out, leaf_axes) {
-    .Call(`_smflow_sm_ir_table_roots`, graph, out, leaf_axes)
+    .Call(`_smkov_sm_ir_table_roots`, graph, out, leaf_axes)
 }
 
 .sm_ir_stage_roots <- function(graph, out, leaf_axes) {
-    .Call(`_smflow_sm_ir_stage_roots`, graph, out, leaf_axes)
+    .Call(`_smkov_sm_ir_stage_roots`, graph, out, leaf_axes)
 }
 
 .sm_ir_recompute <- function(graph, out, leaf_axes) {
-    .Call(`_smflow_sm_ir_recompute`, graph, out, leaf_axes)
+    .Call(`_smkov_sm_ir_recompute`, graph, out, leaf_axes)
 }
 
 .sm_ir_size <- function(graph, out) {
-    .Call(`_smflow_sm_ir_size`, graph, out)
+    .Call(`_smkov_sm_ir_size`, graph, out)
 }
 
 .sm_ir_cpp <- function(graph, out, ext_lengths, formals, part, cuts, duration_cuts) {
-    .Call(`_smflow_sm_ir_cpp`, graph, out, ext_lengths, formals, part, cuts, duration_cuts)
+    .Call(`_smkov_sm_ir_cpp`, graph, out, ext_lengths, formals, part, cuts, duration_cuts)
 }
 
 .sm_ir_lower <- function(graph, out, ext_lengths, formals, columns, emit_code = TRUE) {
-    .Call(`_smflow_sm_ir_lower`, graph, out, ext_lengths, formals, columns, emit_code)
+    .Call(`_smkov_sm_ir_lower`, graph, out, ext_lengths, formals, columns, emit_code)
 }
 
 .sm_ir_table_program <- function(graph, out, inputs) {
-    .Call(`_smflow_sm_ir_table_program`, graph, out, inputs)
+    .Call(`_smkov_sm_ir_table_program`, graph, out, inputs)
 }
 
 .sm_ir_duration_arrivals <- function(values, steps) {
-    .Call(`_smflow_sm_ir_duration_arrivals`, values, steps)
+    .Call(`_smkov_sm_ir_duration_arrivals`, values, steps)
 }
 
 .sm_ir_compile <- function(graph, out, data_names, param_names, allow_jit, stage = NULL, cache_key = "") {
-    .Call(`_smflow_sm_ir_compile`, graph, out, data_names, param_names, allow_jit, stage, cache_key)
+    .Call(`_smkov_sm_ir_compile`, graph, out, data_names, param_names, allow_jit, stage, cache_key)
 }
 
 .sm_ir_jit_cache_clear <- function() {
-    invisible(.Call(`_smflow_sm_ir_jit_cache_clear`))
+    invisible(.Call(`_smkov_sm_ir_jit_cache_clear`))
 }
 
 .sm_ir_recompute_text <- function(bits) {
-    .Call(`_smflow_sm_ir_recompute_text`, bits)
+    .Call(`_smkov_sm_ir_recompute_text`, bits)
 }
 
 .sm_engine_constants <- function() {
-    .Call(`_smflow_sm_engine_constants`)
+    .Call(`_smkov_sm_engine_constants`)
 }
 
 .sm_ir_recompute_by_caller <- function(bits) {
-    .Call(`_smflow_sm_ir_recompute_by_caller`, bits)
+    .Call(`_smkov_sm_ir_recompute_by_caller`, bits)
 }
 
 .sm_run <- function(ptr, n_from, n_to, dyn, threads) {
-    invisible(.Call(`_smflow_sm_run`, ptr, n_from, n_to, dyn, threads))
+    invisible(.Call(`_smkov_sm_run`, ptr, n_from, n_to, dyn, threads))
 }
 
 .sm_run_whole <- function(ptr, threads, kernel, device = NULL) {
-    .Call(`_smflow_sm_run_whole`, ptr, threads, kernel, device)
+    .Call(`_smkov_sm_run_whole`, ptr, threads, kernel, device)
 }
 
 .sm_gpu_devices <- function() {
-    .Call(`_smflow_sm_gpu_devices`)
+    .Call(`_smkov_sm_gpu_devices`)
 }
 
 .sm_cpu_isa <- function() {
-    .Call(`_smflow_sm_cpu_isa`)
+    .Call(`_smkov_sm_cpu_isa`)
 }
 
 .sm_gpu_probe_device <- function(index) {
-    .Call(`_smflow_sm_gpu_probe_device`, index)
+    .Call(`_smkov_sm_gpu_probe_device`, index)
 }
 
 .sm_gpu_block_device <- function(fingerprint, reason) {
-    invisible(.Call(`_smflow_sm_gpu_block_device`, fingerprint, reason))
+    invisible(.Call(`_smkov_sm_gpu_block_device`, fingerprint, reason))
 }
 
 .sm_gpu_clear_blocked <- function() {
-    invisible(.Call(`_smflow_sm_gpu_clear_blocked`))
+    invisible(.Call(`_smkov_sm_gpu_clear_blocked`))
 }
 
 .sm_gpu_set_cache_dir <- function(dir) {
-    invisible(.Call(`_smflow_sm_gpu_set_cache_dir`, dir))
+    invisible(.Call(`_smkov_sm_gpu_set_cache_dir`, dir))
 }
 
 .sm_gpu_clear_programs <- function() {
-    invisible(.Call(`_smflow_sm_gpu_clear_programs`))
+    invisible(.Call(`_smkov_sm_gpu_clear_programs`))
 }
 
 .sm_gpu_cache_revision <- function() {
-    .Call(`_smflow_sm_gpu_cache_revision`)
+    .Call(`_smkov_sm_gpu_cache_revision`)
 }
 
 .sm_gpu_cache_load <- function(path, machine) {
-    .Call(`_smflow_sm_gpu_cache_load`, path, machine)
+    .Call(`_smkov_sm_gpu_cache_load`, path, machine)
 }
 
 .sm_gpu_cache_save <- function(path, machine) {
-    .Call(`_smflow_sm_gpu_cache_save`, path, machine)
+    .Call(`_smkov_sm_gpu_cache_save`, path, machine)
 }
 
 .sm_gpu_last_report <- function() {
-    .Call(`_smflow_sm_gpu_last_report`)
+    .Call(`_smkov_sm_gpu_last_report`)
 }
 
 .sm_gpu_reset_cache <- function() {
-    invisible(.Call(`_smflow_sm_gpu_reset_cache`))
+    invisible(.Call(`_smkov_sm_gpu_reset_cache`))
 }
 
 .sm_gpu_has_fp64 <- function() {
-    .Call(`_smflow_sm_gpu_has_fp64`)
+    .Call(`_smkov_sm_gpu_has_fp64`)
 }
 
 .sm_gpu_register_ir <- function(fn_ptr, graph, out, data_cols, par_names, par_offsets, par_len, par_key = NULL, stage = NULL) {
-    invisible(.Call(`_smflow_sm_gpu_register_ir`, fn_ptr, graph, out, data_cols, par_names, par_offsets, par_len, par_key, stage))
+    invisible(.Call(`_smkov_sm_gpu_register_ir`, fn_ptr, graph, out, data_cols, par_names, par_offsets, par_len, par_key, stage))
 }
 
 .sm_gpu_register_xgboost <- function(fn_ptr) {
-    invisible(.Call(`_smflow_sm_gpu_register_xgboost`, fn_ptr))
+    invisible(.Call(`_smkov_sm_gpu_register_xgboost`, fn_ptr))
 }
 
 .sm_kernel_counts <- function(ptr) {
-    .Call(`_smflow_sm_kernel_counts`, ptr)
+    .Call(`_smkov_sm_kernel_counts`, ptr)
 }
 
 .sm_kernel_lanes <- function(kernel) {
-    .Call(`_smflow_sm_kernel_lanes`, kernel)
+    .Call(`_smkov_sm_kernel_lanes`, kernel)
 }
 
 .sm_shared_states <- function(ptr) {
-    .Call(`_smflow_sm_shared_states`, ptr)
+    .Call(`_smkov_sm_shared_states`, ptr)
 }
 
 .sm_structure <- function(ptr) {
-    .Call(`_smflow_sm_structure`, ptr)
+    .Call(`_smkov_sm_structure`, ptr)
 }
 
 .sm_records <- function(ptr, type, tnames = NULL, states = NULL) {
-    .Call(`_smflow_sm_records`, ptr, type, tnames, states)
+    .Call(`_smkov_sm_records`, ptr, type, tnames, states)
 }
 
 .sm_streams <- function(ptr, rows, threads) {
-    .Call(`_smflow_sm_streams`, ptr, rows, threads)
+    .Call(`_smkov_sm_streams`, ptr, rows, threads)
 }
 
 .sm_all_finite <- function(x, threads) {
-    .Call(`_smflow_sm_all_finite`, x, threads)
+    .Call(`_smkov_sm_all_finite`, x, threads)
 }
 
 .sm_probability <- function(ptr, type) {
-    .Call(`_smflow_sm_probability`, ptr, type)
+    .Call(`_smkov_sm_probability`, ptr, type)
 }
 
 .sm_take_cashflows <- function(ptr, reset_stream) {
-    .Call(`_smflow_sm_take_cashflows`, ptr, reset_stream)
+    .Call(`_smkov_sm_take_cashflows`, ptr, reset_stream)
 }
 
 .sm_openmp_procs <- function() {
-    .Call(`_smflow_sm_openmp_procs`)
+    .Call(`_smkov_sm_openmp_procs`)
 }
 
 .sm_openmp_threads <- function() {
-    .Call(`_smflow_sm_openmp_threads`)
+    .Call(`_smkov_sm_openmp_threads`)
 }
 
 .sm_fused_outlined <- function(states) {
-    .Call(`_smflow_sm_fused_outlined`, states)
+    .Call(`_smkov_sm_fused_outlined`, states)
 }
 
 .sm_batch <- function(grid, model, masses, durations, B, reuse) {
-    .Call(`_smflow_sm_batch`, grid, model, masses, durations, B, reuse)
+    .Call(`_smkov_sm_batch`, grid, model, masses, durations, B, reuse)
 }
 
 .sm_batch_place <- function(ptr, ids, values) {
-    .Call(`_smflow_sm_batch_place`, ptr, ids, values)
+    .Call(`_smkov_sm_batch_place`, ptr, ids, values)
 }
 
 .sm_answer_graph <- function(kind, value, uid, t, d, b, exp_, roots, programs) {
-    .Call(`_smflow_sm_answer_graph`, kind, value, uid, t, d, b, exp_, roots, programs)
+    .Call(`_smkov_sm_answer_graph`, kind, value, uid, t, d, b, exp_, roots, programs)
 }
 
 .sm_answers <- function(graph) {
-    .Call(`_smflow_sm_answers`, graph)
+    .Call(`_smkov_sm_answers`, graph)
 }
 
 .sm_answer_inputs <- function(answers, data, params, block, engine, threads = 1L) {
-    invisible(.Call(`_smflow_sm_answer_inputs`, answers, data, params, block, engine, threads))
+    invisible(.Call(`_smkov_sm_answer_inputs`, answers, data, params, block, engine, threads))
 }
 
 .sm_answer <- function(ptr, answers, which, roots, table, factor, ready, reject, reuse) {
-    invisible(.Call(`_smflow_sm_answer`, ptr, answers, which, roots, table, factor, ready, reject, reuse))
+    invisible(.Call(`_smkov_sm_answer`, ptr, answers, which, roots, table, factor, ready, reject, reuse))
 }
 
 .sm_create_batch_answered <- function(ptr, answers, options) {
-    .Call(`_smflow_sm_create_batch_answered`, ptr, answers, options)
+    .Call(`_smkov_sm_create_batch_answered`, ptr, answers, options)
 }
 
 .sm_prepare_cpp <- function(grid, model, graph, roots, need_density, rec_mask, reuse) {
-    .Call(`_smflow_sm_prepare_cpp`, grid, model, graph, roots, need_density, rec_mask, reuse)
+    .Call(`_smkov_sm_prepare_cpp`, grid, model, graph, roots, need_density, rec_mask, reuse)
 }
 
 .sm_solve_prepared <- function(prep_ptr, data, params, init_masses, init_durations, B, threads, kernel, device, tnames, states, stream_rows) {
-    .Call(`_smflow_sm_solve_prepared`, prep_ptr, data, params, init_masses, init_durations, B, threads, kernel, device, tnames, states, stream_rows)
+    .Call(`_smkov_sm_solve_prepared`, prep_ptr, data, params, init_masses, init_durations, B, threads, kernel, device, tnames, states, stream_rows)
 }
 
 .sm_build_module_artifact <- function(source, flags, cache_dir, module_ext, version_file, plugin_abi, rebuild, cached_only, cache_limit, compile_cb, loaded_paths) {
-    .Call(`_smflow_sm_build_module_artifact`, source, flags, cache_dir, module_ext, version_file, plugin_abi, rebuild, cached_only, cache_limit, compile_cb, loaded_paths)
+    .Call(`_smkov_sm_build_module_artifact`, source, flags, cache_dir, module_ext, version_file, plugin_abi, rebuild, cached_only, cache_limit, compile_cb, loaded_paths)
 }
 
 .sm_retained_module_count <- function(costs) {
-    .Call(`_smflow_sm_retained_module_count`, costs)
+    .Call(`_smkov_sm_retained_module_count`, costs)
 }
 
 .sm_load_runtime_symbols <- function(path, names) {
-    .Call(`_smflow_sm_load_runtime_symbols`, path, names)
+    .Call(`_smkov_sm_load_runtime_symbols`, path, names)
 }
 
 .sm_header_dependencies <- function(root, roots) {
-    .Call(`_smflow_sm_header_dependencies`, root, roots)
+    .Call(`_smkov_sm_header_dependencies`, root, roots)
 }
 
 .sm_header_fingerprint <- function(root, paths) {
-    .Call(`_smflow_sm_header_fingerprint`, root, paths)
+    .Call(`_smkov_sm_header_fingerprint`, root, paths)
 }
 
 .sm_cpp_identifiers <- function(code) {
-    .Call(`_smflow_sm_cpp_identifiers`, code)
+    .Call(`_smkov_sm_cpp_identifiers`, code)
 }
 
 .sm_cpp_split <- function(code, data) {
-    .Call(`_smflow_sm_cpp_split`, code, data)
+    .Call(`_smkov_sm_cpp_split`, code, data)
 }
 
 .sm_emit_native_module <- function(spec, simd) {
-    .Call(`_smflow_sm_emit_native_module`, spec, simd)
+    .Call(`_smkov_sm_emit_native_module`, spec, simd)
 }
 
 .sm_emit_precompiled_native_module <- function(symbol_prefix, spec, simd, header_mark) {
-    .Call(`_smflow_sm_emit_precompiled_native_module`, symbol_prefix, spec, simd, header_mark)
+    .Call(`_smkov_sm_emit_precompiled_native_module`, symbol_prefix, spec, simd, header_mark)
 }
 
 .sm_emit_fused_module <- function(structure, flags, headers_hash) {
-    .Call(`_smflow_sm_emit_fused_module`, structure, flags, headers_hash)
+    .Call(`_smkov_sm_emit_fused_module`, structure, flags, headers_hash)
 }
 
 .sm_md5_lines <- function(lines) {
-    .Call(`_smflow_sm_md5_lines`, lines)
+    .Call(`_smkov_sm_md5_lines`, lines)
 }
 
 .sm_compiler_errors <- function(log) {
-    .Call(`_smflow_sm_compiler_errors`, log)
+    .Call(`_smkov_sm_compiler_errors`, log)
 }
 
 .sm_toolchain_missing <- function(log) {
-    .Call(`_smflow_sm_toolchain_missing`, log)
+    .Call(`_smkov_sm_toolchain_missing`, log)
 }
 
 .sm_compiler_oom <- function(log) {
-    .Call(`_smflow_sm_compiler_oom`, log)
+    .Call(`_smkov_sm_compiler_oom`, log)
 }
 
 .sm_is_reserved_cpp_name <- function(name) {
-    .Call(`_smflow_sm_is_reserved_cpp_name`, name)
+    .Call(`_smkov_sm_is_reserved_cpp_name`, name)
 }
 
 .sm_unknown_flag_warning <- function(log) {
-    .Call(`_smflow_sm_unknown_flag_warning`, log)
+    .Call(`_smkov_sm_unknown_flag_warning`, log)
 }
 
 .sm_resolve_compile_flags <- function(native_isa, is_windows, probe) {
-    .Call(`_smflow_sm_resolve_compile_flags`, native_isa, is_windows, probe)
+    .Call(`_smkov_sm_resolve_compile_flags`, native_isa, is_windows, probe)
 }
 
 .sm_header_scope_roots <- function(scope) {
-    .Call(`_smflow_sm_header_scope_roots`, scope)
+    .Call(`_smkov_sm_header_scope_roots`, scope)
 }
 
 .sm_classify_direct_build <- function(ok, log) {
-    .Call(`_smflow_sm_classify_direct_build`, ok, log)
+    .Call(`_smkov_sm_classify_direct_build`, ok, log)
 }
 
 .sm_normalise_masses <- function(masses) {
-    .Call(`_smflow_sm_normalise_masses`, masses)
+    .Call(`_smkov_sm_normalise_masses`, masses)
 }
 
 .sm_resolve_record_every <- function(steps_per_unit, record_interval) {
-    .Call(`_smflow_sm_resolve_record_every`, steps_per_unit, record_interval)
+    .Call(`_smkov_sm_resolve_record_every`, steps_per_unit, record_interval)
 }
 
 .sm_resolve_horizons <- function(horizons, steps_per_unit, n) {
-    .Call(`_smflow_sm_resolve_horizons`, horizons, steps_per_unit, n)
+    .Call(`_smkov_sm_resolve_horizons`, horizons, steps_per_unit, n)
 }
 
 .sm_grid <- function(horizon, steps_per_unit, record_every, probability_limit, intensity_limit, payment_limit, steps = 0L, allow_partial_record = FALSE, materialize = TRUE) {
-    .Call(`_smflow_sm_grid`, horizon, steps_per_unit, record_every, probability_limit, intensity_limit, payment_limit, steps, allow_partial_record, materialize)
+    .Call(`_smkov_sm_grid`, horizon, steps_per_unit, record_every, probability_limit, intensity_limit, payment_limit, steps, allow_partial_record, materialize)
 }
 
 .sm_record_mask <- function(output, limit) {
-    .Call(`_smflow_sm_record_mask`, output, limit)
+    .Call(`_smkov_sm_record_mask`, output, limit)
 }
 
 .sm_recording_intervals <- function(n_steps, record_every) {
-    .Call(`_smflow_sm_recording_intervals`, n_steps, record_every)
+    .Call(`_smkov_sm_recording_intervals`, n_steps, record_every)
 }
 
 .sm_record_values <- function(mask, times, individuals, states, points, duration_cells) {
-    .Call(`_smflow_sm_record_values`, mask, times, individuals, states, points, duration_cells)
+    .Call(`_smkov_sm_record_values`, mask, times, individuals, states, points, duration_cells)
 }
 
 .sm_reachable <- function(S, from, to, start) {
-    .Call(`_smflow_sm_reachable`, S, from, to, start)
+    .Call(`_smkov_sm_reachable`, S, from, to, start)
 }
 
 .sm_reduce <- function(S, from, to, start) {
-    .Call(`_smflow_sm_reduce`, S, from, to, start)
+    .Call(`_smkov_sm_reduce`, S, from, to, start)
 }
 
 .sm_classify_initial_groups <- function(state_count, from, to, start, masses, individuals, positions = NULL) {
-    .Call(`_smflow_sm_classify_initial_groups`, state_count, from, to, start, masses, individuals, positions)
+    .Call(`_smkov_sm_classify_initial_groups`, state_count, from, to, start, masses, individuals, positions)
 }
 
 .sm_indexed_initial_mass <- function(positions, state) {
-    .Call(`_smflow_sm_indexed_initial_mass`, positions, state)
+    .Call(`_smkov_sm_indexed_initial_mass`, positions, state)
 }
 
 .sm_state_space <- function(states, from, to) {
-    .Call(`_smflow_sm_state_space`, states, from, to)
+    .Call(`_smkov_sm_state_space`, states, from, to)
 }
 
 .sm_plan_model <- function(states, from, to, initial, components, views, record) {
-    .Call(`_smflow_sm_plan_model`, states, from, to, initial, components, views, record)
+    .Call(`_smkov_sm_plan_model`, states, from, to, initial, components, views, record)
 }
 
 .sm_aggregate_groups <- function(n, num_cols, int_cols, weights, init_masses, init_durations, positions = NULL) {
-    .Call(`_smflow_sm_aggregate_groups`, n, num_cols, int_cols, weights, init_masses, init_durations, positions)
+    .Call(`_smkov_sm_aggregate_groups`, n, num_cols, int_cols, weights, init_masses, init_durations, positions)
 }
 
 .sm_sum_individuals <- function(x, weights = NULL, na_as_zero = FALSE) {
-    .Call(`_smflow_sm_sum_individuals`, x, weights, na_as_zero)
+    .Call(`_smkov_sm_sum_individuals`, x, weights, na_as_zero)
 }
 
 .sm_concat_individuals <- function(parts, threads) {
-    .Call(`_smflow_sm_concat_individuals`, parts, threads)
+    .Call(`_smkov_sm_concat_individuals`, parts, threads)
 }
 
 .sm_view_frame_keys <- function(times, individuals, ids) {
-    .Call(`_smflow_sm_view_frame_keys`, times, individuals, ids)
+    .Call(`_smkov_sm_view_frame_keys`, times, individuals, ids)
 }
 
 .sm_portfolio_max_kr <- function(max_steps, steps_per_unit, probability_limit) {
-    .Call(`_smflow_sm_portfolio_max_kr`, max_steps, steps_per_unit, probability_limit)
+    .Call(`_smkov_sm_portfolio_max_kr`, max_steps, steps_per_unit, probability_limit)
 }
 
 .sm_assemble_portfolio_prob <- function(bucket_arrays, bucket_indices, state_maps, n_steps, rec_every, t_max, s_all, kr_max, rank, label) {
-    .Call(`_smflow_sm_assemble_portfolio_prob`, bucket_arrays, bucket_indices, state_maps, n_steps, rec_every, t_max, s_all, kr_max, rank, label)
+    .Call(`_smkov_sm_assemble_portfolio_prob`, bucket_arrays, bucket_indices, state_maps, n_steps, rec_every, t_max, s_all, kr_max, rank, label)
 }
 
 .sm_assemble_portfolio_cf <- function(bucket_leaves, bucket_indices, r_max, n, is_matrix) {
-    .Call(`_smflow_sm_assemble_portfolio_cf`, bucket_leaves, bucket_indices, r_max, n, is_matrix)
+    .Call(`_smkov_sm_assemble_portfolio_cf`, bucket_leaves, bucket_indices, r_max, n, is_matrix)
 }
 
 .sm_portfolio_plan <- function(n_steps, initial_group, reachable_count, record_every, max_kr, has_duration_states, max_batch, prefer_gpu, exact_horizons_only) {
-    .Call(`_smflow_sm_portfolio_plan`, n_steps, initial_group, reachable_count, record_every, max_kr, has_duration_states, max_batch, prefer_gpu, exact_horizons_only)
+    .Call(`_smkov_sm_portfolio_plan`, n_steps, initial_group, reachable_count, record_every, max_kr, has_duration_states, max_batch, prefer_gpu, exact_horizons_only)
 }
 
 .sm_plugin_abi <- function() {
-    .Call(`_smflow_sm_plugin_abi`)
+    .Call(`_smkov_sm_plugin_abi`)
 }
 
 .sm_ir_control <- function(ptr, n, begin) {
-    .Call(`_smflow_sm_ir_control`, ptr, n, begin)
+    .Call(`_smkov_sm_ir_control`, ptr, n, begin)
 }
 
 .sm_ptr_info <- function(ptr) {
-    .Call(`_smflow_sm_ptr_info`, ptr)
+    .Call(`_smkov_sm_ptr_info`, ptr)
 }
 
 .sm_ptr_names <- function(ptr) {
-    .Call(`_smflow_sm_ptr_names`, ptr)
+    .Call(`_smkov_sm_ptr_names`, ptr)
 }
 
 .sm_native_probe <- function(ptr, t, d, x, nx, rows, par) {
-    .Call(`_smflow_sm_native_probe`, ptr, t, d, x, nx, rows, par)
+    .Call(`_smkov_sm_native_probe`, ptr, t, d, x, nx, rows, par)
 }
 
 .sm_native_rows_identical <- function(x, nx, individuals) {
-    .Call(`_smflow_sm_native_rows_identical`, x, nx, individuals)
+    .Call(`_smkov_sm_native_rows_identical`, x, nx, individuals)
 }
 
 .sm_native_append_row_index <- function(x, nx, individuals) {
-    .Call(`_smflow_sm_native_append_row_index`, x, nx, individuals)
+    .Call(`_smkov_sm_native_append_row_index`, x, nx, individuals)
 }
 
 .sm_native_par_gpu_meta <- function(par, layout_code, n_params) {
-    .Call(`_smflow_sm_native_par_gpu_meta`, par, layout_code, n_params)
+    .Call(`_smkov_sm_native_par_gpu_meta`, par, layout_code, n_params)
 }
 
 .sm_staged_budget <- function(individuals, n_times, duration_index, has_duration_stage, base_counts, allow_extended, ext_counts) {
-    .Call(`_smflow_sm_staged_budget`, individuals, n_times, duration_index, has_duration_stage, base_counts, allow_extended, ext_counts)
+    .Call(`_smkov_sm_staged_budget`, individuals, n_times, duration_index, has_duration_stage, base_counts, allow_extended, ext_counts)
 }
 
 .sm_staged_parity <- function(whole_ptr, whole_x, whole_nx, whole_par, staged_ptr, staged_x, staged_nx, staged_par, time, duration, duration_index, individuals) {
-    .Call(`_smflow_sm_staged_parity`, whole_ptr, whole_x, whole_nx, whole_par, staged_ptr, staged_x, staged_nx, staged_par, time, duration, duration_index, individuals)
+    .Call(`_smkov_sm_staged_parity`, whole_ptr, whole_x, whole_nx, whole_par, staged_ptr, staged_x, staged_nx, staged_par, time, duration, duration_index, individuals)
 }
 
 .sm_native_probe_schedule <- function(ptr, individuals, t_first, t_min, t_max, d_first, d_min, d_max, check_endpoints, x, nx, par) {
-    .Call(`_smflow_sm_native_probe_schedule`, ptr, individuals, t_first, t_min, t_max, d_first, d_min, d_max, check_endpoints, x, nx, par)
+    .Call(`_smkov_sm_native_probe_schedule`, ptr, individuals, t_first, t_min, t_max, d_first, d_min, d_max, check_endpoints, x, nx, par)
 }
 
 .sm_native_pack_block <- function(cols, individuals, xgboost_mode, par_groups, layout_code, bytecode_sexp) {
-    .Call(`_smflow_sm_native_pack_block`, cols, individuals, xgboost_mode, par_groups, layout_code, bytecode_sexp)
+    .Call(`_smkov_sm_native_pack_block`, cols, individuals, xgboost_mode, par_groups, layout_code, bytecode_sexp)
 }
 
 .sm_test_pointer <- function(kind, abi, n_data, n_params, tagged, source = NULL) {
-    .Call(`_smflow_sm_test_pointer`, kind, abi, n_data, n_params, tagged, source)
+    .Call(`_smkov_sm_test_pointer`, kind, abi, n_data, n_params, tagged, source)
 }
 
 .sm_native_table <- function(ptr, points, tco, dco, x, nx, par, nb, nn, nk, threads, k_map) {
-    .Call(`_smflow_sm_native_table`, ptr, points, tco, dco, x, nx, par, nb, nn, nk, threads, k_map)
+    .Call(`_smkov_sm_native_table`, ptr, points, tco, dco, x, nx, par, nb, nn, nk, threads, k_map)
 }
 
 .sm_simd_available <- function() {
-    .Call(`_smflow_sm_simd_available`)
+    .Call(`_smkov_sm_simd_available`)
 }
 
 .sm_prob_recordings <- function(times, wanted, steps_per_unit) {
-    .Call(`_smflow_sm_prob_recordings`, times, wanted, steps_per_unit)
+    .Call(`_smkov_sm_prob_recordings`, times, wanted, steps_per_unit)
 }
 
 .sm_prob_frame <- function(times, individuals, states, ids, with_id, steps_per_unit, density, tail, tail_duration, points, starts, recordings, durations, individuals_sel, states_sel) {
-    .Call(`_smflow_sm_prob_frame`, times, individuals, states, ids, with_id, steps_per_unit, density, tail, tail_duration, points, starts, recordings, durations, individuals_sel, states_sel)
+    .Call(`_smkov_sm_prob_frame`, times, individuals, states, ids, with_id, steps_per_unit, density, tail, tail_duration, points, starts, recordings, durations, individuals_sel, states_sel)
 }
 
 .sm_state_frame <- function(times, individuals, states, ids, with_id, values, points, weights, portfolio, recordings, individuals_sel, states_sel, id_first) {
-    .Call(`_smflow_sm_state_frame`, times, individuals, states, ids, with_id, values, points, weights, portfolio, recordings, individuals_sel, states_sel, id_first)
+    .Call(`_smkov_sm_state_frame`, times, individuals, states, ids, with_id, values, points, weights, portfolio, recordings, individuals_sel, states_sel, id_first)
 }
 
 .sm_report_classify <- function(all_fused, limitations) {
-    .Call(`_smflow_sm_report_classify`, all_fused, limitations)
+    .Call(`_smkov_sm_report_classify`, all_fused, limitations)
 }
 
 .sm_r_ast_fits <- function(expression) {
-    .Call(`_smflow_sm_r_ast_fits`, expression)
+    .Call(`_smkov_sm_r_ast_fits`, expression)
 }
 
 .sm_structure_walk <- function(a, b) {
-    .Call(`_smflow_sm_structure_walk`, a, b)
+    .Call(`_smkov_sm_structure_walk`, a, b)
 }
 
 .sm_table_pack_rows <- function(row_order, group_starts, group_ends, group_labels, t_vals, d_vals, vals, has_t, has_d, has_by, has_t_offset, t_method, d_method, t_continuity, d_continuity, t_extrap, d_extrap, has_missing_val, missing_val) {
-    .Call(`_smflow_sm_table_pack_rows`, row_order, group_starts, group_ends, group_labels, t_vals, d_vals, vals, has_t, has_d, has_by, has_t_offset, t_method, d_method, t_continuity, d_continuity, t_extrap, d_extrap, has_missing_val, missing_val)
+    .Call(`_smkov_sm_table_pack_rows`, row_order, group_starts, group_ends, group_labels, t_vals, d_vals, vals, has_t, has_d, has_by, has_t_offset, t_method, d_method, t_continuity, d_continuity, t_extrap, d_extrap, has_missing_val, missing_val)
 }
 
 .sm_table_pointers <- function() {
-    .Call(`_smflow_sm_table_pointers`)
+    .Call(`_smkov_sm_table_pointers`)
 }
 
 .sm_table_group_rows <- function(code_cols, cardinalities, n_rows) {
-    .Call(`_smflow_sm_table_group_rows`, code_cols, cardinalities, n_rows)
+    .Call(`_smkov_sm_table_group_rows`, code_cols, cardinalities, n_rows)
 }
 
 .sm_table_match_groups <- function(query_cols, key_cols, cardinalities, n_rows, n_groups) {
-    .Call(`_smflow_sm_table_match_groups`, query_cols, key_cols, cardinalities, n_rows, n_groups)
+    .Call(`_smkov_sm_table_match_groups`, query_cols, key_cols, cardinalities, n_rows, n_groups)
 }
 
 .sm_table_eval <- function(par, group_id, t_val, d_val, t_off, n_pts, threads) {
-    .Call(`_smflow_sm_table_eval`, par, group_id, t_val, d_val, t_off, n_pts, threads)
+    .Call(`_smkov_sm_table_eval`, par, group_id, t_val, d_val, t_off, n_pts, threads)
 }
 
 .sm_table_tabulate_grouped <- function(tco, dco, group_x, par, nb, nn, nk, threads, k_map) {
-    .Call(`_smflow_sm_table_tabulate_grouped`, tco, dco, group_x, par, nb, nn, nk, threads, k_map)
+    .Call(`_smkov_sm_table_tabulate_grouped`, tco, dco, group_x, par, nb, nn, nk, threads, k_map)
 }
 
 .sm_thread_session <- function() {
-    .Call(`_smflow_sm_thread_session`)
+    .Call(`_smkov_sm_thread_session`)
 }
 
 .sm_thread_choice <- function(handle, key) {
-    .Call(`_smflow_sm_thread_choice`, handle, key)
+    .Call(`_smkov_sm_thread_choice`, handle, key)
 }
 
 .sm_thread_start <- function(handle, key, budget, saved) {
-    .Call(`_smflow_sm_thread_start`, handle, key, budget, saved)
+    .Call(`_smkov_sm_thread_start`, handle, key, budget, saved)
 }
 
 .sm_thread_record <- function(handle, key, used, seconds) {
-    .Call(`_smflow_sm_thread_record`, handle, key, used, seconds)
+    .Call(`_smkov_sm_thread_record`, handle, key, used, seconds)
 }
 
 .sm_machine_fingerprint <- function(openmp_procs) {
-    .Call(`_smflow_sm_machine_fingerprint`, openmp_procs)
+    .Call(`_smkov_sm_machine_fingerprint`, openmp_procs)
 }
 
 .sm_load_thread_calibrations <- function(path, machine) {
-    .Call(`_smflow_sm_load_thread_calibrations`, path, machine)
+    .Call(`_smkov_sm_load_thread_calibrations`, path, machine)
 }
 
 .sm_save_thread_calibration <- function(path, machine, hash, best, cand, times, at) {
-    .Call(`_smflow_sm_save_thread_calibration`, path, machine, hash, best, cand, times, at)
+    .Call(`_smkov_sm_save_thread_calibration`, path, machine, hash, best, cand, times, at)
 }
 
 .sm_load_gpu_probes <- function(path) {
-    .Call(`_smflow_sm_load_gpu_probes`, path)
+    .Call(`_smkov_sm_load_gpu_probes`, path)
 }
 
 .sm_thread_calibration_key <- function(structure, individuals, threads) {
-    .Call(`_smflow_sm_thread_calibration_key`, structure, individuals, threads)
+    .Call(`_smkov_sm_thread_calibration_key`, structure, individuals, threads)
 }
 
 .sm_save_gpu_probe <- function(path, fingerprint, ok, reason, at) {
-    .Call(`_smflow_sm_save_gpu_probe`, path, fingerprint, ok, reason, at)
+    .Call(`_smkov_sm_save_gpu_probe`, path, fingerprint, ok, reason, at)
 }
 
 .sm_view_window <- function(times, from, to, steps_per_unit) {
-    .Call(`_smflow_sm_view_window`, times, from, to, steps_per_unit)
+    .Call(`_smkov_sm_view_window`, times, from, to, steps_per_unit)
 }
 
 .sm_view_frame_slice <- function(times, individuals, ids, with_id, leaves, streamed, from, to, individuals_sel, steps_per_unit) {
-    .Call(`_smflow_sm_view_frame_slice`, times, individuals, ids, with_id, leaves, streamed, from, to, individuals_sel, steps_per_unit)
+    .Call(`_smkov_sm_view_frame_slice`, times, individuals, ids, with_id, leaves, streamed, from, to, individuals_sel, steps_per_unit)
 }
 
 .sm_cashflow_frame <- function(times, horizons, individuals, ids, leaves, leaf_views, leaf_components, leaf_streamed, weights, portfolio, from, to, individuals_sel, steps_per_unit) {
-    .Call(`_smflow_sm_cashflow_frame`, times, horizons, individuals, ids, leaves, leaf_views, leaf_components, leaf_streamed, weights, portfolio, from, to, individuals_sel, steps_per_unit)
+    .Call(`_smkov_sm_cashflow_frame`, times, horizons, individuals, ids, leaves, leaf_views, leaf_components, leaf_streamed, weights, portfolio, from, to, individuals_sel, steps_per_unit)
 }
 
 .sm_xgboost_build <- function(trees, features, base, log_link, label) {
-    .Call(`_smflow_sm_xgboost_build`, trees, features, base, log_link, label)
+    .Call(`_smkov_sm_xgboost_build`, trees, features, base, log_link, label)
 }
 
 .sm_xgboost_pointers <- function() {
-    .Call(`_smflow_sm_xgboost_pointers`)
+    .Call(`_smkov_sm_xgboost_pointers`)
 }
 
 .sm_xgboost_paths <- function(x, par, nb, nx, threads) {
-    .Call(`_smflow_sm_xgboost_paths`, x, par, nb, nx, threads)
+    .Call(`_smkov_sm_xgboost_paths`, x, par, nb, nx, threads)
 }
 

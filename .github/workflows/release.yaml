@@ -58,20 +58,20 @@ jobs:
           mkdir release
           cd release
           R CMD build --compact-vignettes=gs+qpdf ../frontends/r
-          test -f "smflow_$VERSION.tar.gz"
-          sha256sum "smflow_$VERSION.tar.gz"
+          test -f "smkov_$VERSION.tar.gz"
+          sha256sum "smkov_$VERSION.tar.gz"
       - name: Check it as CRAN does
         env:
           NOT_CRAN: "false"
         run: |
-          R CMD check --as-cran "release/smflow_$VERSION.tar.gz"
-          if grep -Eq '^Status:.* (ERROR|WARNING)' smflow.Rcheck/00check.log; then
+          R CMD check --as-cran "release/smkov_$VERSION.tar.gz"
+          if grep -Eq '^Status:.* (ERROR|WARNING)' smkov.Rcheck/00check.log; then
             exit 1
           fi
       - name: Take the release notes from NEWS
         run: |
-          awk -v title="# smflow $VERSION" '
-            /^# smflow / { inside = ($0 == title); next }
+          awk -v title="# smkov $VERSION" '
+            /^# smkov / { inside = ($0 == title); next }
             inside { print }
           ' frontends/r/NEWS.md > release/notes.md
           grep -q '[^[:space:]]' release/notes.md
@@ -81,7 +81,7 @@ jobs:
           {
             echo "### R CMD check --as-cran"
             echo '```'
-            grep -E '(NOTE|WARNING|ERROR)$|^Status:' smflow.Rcheck/00check.log || true
+            grep -E '(NOTE|WARNING|ERROR)$|^Status:' smkov.Rcheck/00check.log || true
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
@@ -93,7 +93,7 @@ jobs:
         if: always()
         with:
           name: check-log
-          path: smflow.Rcheck/00check.log
+          path: smkov.Rcheck/00check.log
 
   publish:
     name: Publish the GitHub release
@@ -115,12 +115,12 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "v$VERSION" -m "smflow $VERSION" "$GITHUB_SHA"
+          git tag -a "v$VERSION" -m "smkov $VERSION" "$GITHUB_SHA"
           git push origin "refs/tags/v$VERSION"
-          gh release create "v$VERSION" "release/smflow_$VERSION.tar.gz" \
-            --verify-tag --title "smflow $VERSION" --notes-file release/notes.md
+          gh release create "v$VERSION" "release/smkov_$VERSION.tar.gz" \
+            --verify-tag --title "smkov $VERSION" --notes-file release/notes.md
           {
             echo "### Submit to CRAN"
-            echo "Upload smflow_$VERSION.tar.gz from the release at https://cran.r-project.org/submit.html"
+            echo "Upload smkov_$VERSION.tar.gz from the release at https://cran.r-project.org/submit.html"
             echo "with the text of frontends/r/cran-comments.md, and confirm the email from CRAN."
           } >> "$GITHUB_STEP_SUMMARY"
