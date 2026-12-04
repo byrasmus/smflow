@@ -45,6 +45,8 @@ reachability, merged groups, and horizon partitions. The planner builds the
 state graph once for all starting states. The [aggregation API](include/smflow/aggregate.h)
 keeps opposite signed zeros distinct in floating-point group keys, since
 model functions can distinguish them.
+Portfolio probability assembly reserves the initial time row and caps the
+recorded intervals to fit the remaining output extent.
 
 `plan::describe_grid()` validates the same inputs as `plan::make_grid()` and
 returns the grid sizes and limits. Its point arrays are empty. Use it for

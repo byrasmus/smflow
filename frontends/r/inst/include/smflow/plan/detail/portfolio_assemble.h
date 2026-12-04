@@ -61,6 +61,10 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
   const std::size_t s_u = static_cast<std::size_t>(s_all);
   const std::size_t k_u = static_cast<std::size_t>(kr_max);
   const std::size_t total = t_u * n_u * s_u * k_u;
+  const auto recorded_rows = [=](int individual) {
+    // Clamp the interval count before adding the row for time zero.
+    return std::min(n_steps[individual] / rec_every, t_max - 1) + 1;
+  };
   const int max_t = std::max(1, smflow::threading::max_threads());
   if (max_t > 1 && total >= 65536u) {
     smflow::threading::for_static(max_t, total, [&](int, std::size_t beg, std::size_t end) {
@@ -126,7 +130,7 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
           const std::size_t src_s_base = src_k_base + static_cast<std::size_t>(ls) * cnt_u * r_bk_u;
           for (int m = 0; m < bk.count; ++m) {
             const int gi = bk.indices[m];
-            const int mv = std::min(t_max, n_steps[gi] / rec_every + 1);
+            const int mv = recorded_rows(gi);
             const int copy_rows = std::min(bk.r_bk, mv);
             double* dst = out + dst_s_base + static_cast<std::size_t>(gi) * t_u;
             const double* src = bk.data + src_s_base + static_cast<std::size_t>(m) * r_bk_u;
@@ -162,7 +166,7 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
         const std::size_t dst_s_base = dst_k_base + static_cast<std::size_t>(gs) * n_u * t_u;
         for (int m = 0; m < bk.count; ++m) {
           const int gi = bk.indices[m];
-          const int mv = std::min(t_max, n_steps[gi] / rec_every + 1);
+          const int mv = recorded_rows(gi);
           double* dst = out + dst_s_base + static_cast<std::size_t>(gi) * t_u;
           std::fill(dst, dst + mv, 0.0);
         }

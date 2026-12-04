@@ -238,6 +238,15 @@ void check_portfolio_probability_assembly() {
         "assemble ind 1 state 0 + post-horizon NaN");
   check(out[9] == 0.0 && out[10] == 0.0 && std::isnan(out[11]),
         "assemble ind 1 unreachable state 1 zero in-horizon, NaN post");
+
+  const int longest[] = {std::numeric_limits<int>::max()};
+  const std::vector<smflow::portfolio::ProbabilityBucketView> two_rows{
+      {d1, idx0, 1, 2, nullptr, 1, 1}};
+  double capped[2] = {};
+  const bool capped_ok =
+      smflow::portfolio::assemble_probability_cm(two_rows, longest, 1, 1, 2, 1, 1, qnan, capped);
+  check(capped_ok && capped[0] == d1[0] && capped[1] == d1[1],
+        "probability assembly clamps a maximum step count before adding the initial time");
 }
 
 }  // namespace
