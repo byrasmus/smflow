@@ -2715,6 +2715,14 @@ struct kernel {
     advance_points<CONST_HAZ, kQuad, kOutline>(g, n);
   }
 
+  // `g` for state SD's density rows, which `lanes` does not have. The type of
+  // the result depends on SD, so a compiler that checks the body of a generic
+  // lambda before its `if constexpr` branches are chosen (Clang) waits for SD.
+  template <class SD, class G>
+  static SM_INLINE const G& with_density(const G& g) {
+    return g;
+  }
+
   // record<false>() for the lanes l < active: a state of such a model has no
   // density, so its mass is its point mass.
   // Recording time r of the lanes l < active, a lane skipped once step1 is
@@ -2735,11 +2743,11 @@ struct kernel {
             constexpr int s = SD::index;
             P v(0.0);
             if constexpr ((kMask & 3) != 0 && !SD::empty) {
-              const double* Ds = g.Dp[s];
+              const double* Ds = with_density<SD>(g).Dp[s];
               if constexpr (SD::scalar) {
                 v = P::load(Ds);
               } else {
-                for (int k = 0; k < g.Wt; ++k)
+                for (int k = 0; k < with_density<SD>(g).Wt; ++k)
                   v += P::load(Ds + static_cast<std::size_t>(k) * kRowLanes);
               }
             }
@@ -2755,17 +2763,20 @@ struct kernel {
               if constexpr ((kMask & 4) != 0)
                 io->rec[2][at] = pv;
               if constexpr ((kMask & 8) != 0) {
-                if constexpr (kHasTail && !SD::empty && !SD::scalar)
-                  io->rec[3][at] = g.Dp[s][static_cast<std::size_t>(g.Wt - 1) * kRowLanes + l];
-                else
+                if constexpr (kHasTail && !SD::empty && !SD::scalar) {
+                  const auto& rows = with_density<SD>(g);
+                  io->rec[3][at] =
+                      rows.Dp[s][static_cast<std::size_t>(rows.Wt - 1) * kRowLanes + l];
+                } else {
                   io->rec[3][at] = 0.0;
+                }
               }
               if constexpr ((kMask & 16) != 0) {
                 const std::size_t stride = TT * B * S;
                 for (int k = 0; k < io->Kr; ++k) {
                   if constexpr (!SD::empty && !SD::scalar)
                     io->rec[4][at + stride * k] =
-                        g.Dp[s][static_cast<std::size_t>(k) * kRowLanes + l];
+                        with_density<SD>(g).Dp[s][static_cast<std::size_t>(k) * kRowLanes + l];
                   else
                     io->rec[4][at + stride * k] = 0.0;
                 }

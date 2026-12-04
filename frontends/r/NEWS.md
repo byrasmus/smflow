@@ -1,5 +1,9 @@
 # smflow (development version)
 
+- Kernels for models where people only start in states, and nobody can enter
+  one, compile with Apple Clang. These models used the slower generic kernel on
+  macOS.
+- Threads on macOS have the stack that a large compiled kernel needs.
 - `predict()` without `newdata` works for `sm_glm(model = TRUE)` fits with
   transformed variables, with `se.fit = TRUE` or `type = "terms"`. It evaluated
   `log(x)` again and could read `x` from the workspace. It also respects `terms`.
