@@ -148,9 +148,10 @@ vcov.sm_glm <- function(object, dispersion = NULL, ...) {
 #' @export
 summary.sm_glm <- function(object, dispersion = NULL, correlation = FALSE, ...) {
   disp <- glm_dispersion(object, dispersion)
-  est_disp <- !(object$family$family %in% c("poisson", "binomial")) &&
-    !startsWith(tolower(object$family$family), "negative binomial") &&
-    is.null(dispersion)
+  fixed <- object$family$family %in%
+    c("poisson", "binomial") ||
+    startsWith(tolower(object$family$family), "negative binomial")
+  est_disp <- (object$sm_glm_spec$estimated_dispersion %||% !fixed) && is.null(dispersion)
 
   p <- object$rank
   aliased <- is.na(object$coefficients)

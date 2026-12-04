@@ -152,6 +152,6 @@ coef(fit)
 head(predict(fit, newdata = df, type = "response"))
 }
 \seealso{
-\code{\link[=predict.sm_glm]{predict.sm_glm()}}, \code{\link[=glm_to_r]{glm_to_r()}}, \code{\link[=sm_glm.fit]{sm_glm.fit()}}, \code{\link[=sm_tweedie]{sm_tweedie()}},
-\code{\link[=sm_negbin]{sm_negbin()}}
+\code{\link[=predict.sm_glm]{predict.sm_glm()}}, \code{\link[=as_sm_glm]{as_sm_glm()}}, \code{\link[=glm_to_r]{glm_to_r()}}, \code{\link[=sm_glm.fit]{sm_glm.fit()}},
+\code{\link[=sm_tweedie]{sm_tweedie()}}, \code{\link[=sm_negbin]{sm_negbin()}}
 }

@@ -17,7 +17,7 @@
 )
 }
 \arguments{
-\item{object}{An \code{sm_glm} object fitted by \code{\link[=sm_glm]{sm_glm()}}.}
+\item{object}{An \code{sm_glm} object from \code{\link[=sm_glm]{sm_glm()}} or \code{\link[=as_sm_glm]{as_sm_glm()}}.}
 
 \item{newdata}{Optional \code{data.frame} in which to evaluate predictors. If
 omitted, returns training predictions when \code{keep_fitted = TRUE} was used.
@@ -46,9 +46,13 @@ A numeric vector (or matrix for \code{type = "terms"}), or a list with
 \code{fit}, \code{se.fit}, and \code{residual.scale} when \code{se.fit = TRUE}.
 }
 \description{
-Computes predictions and optional standard errors from an \code{\link[=sm_glm]{sm_glm()}} fit on
+Computes predictions and optional standard errors from an \code{\link[=sm_glm]{sm_glm()}} fit, or
+from a \code{\link[stats:glm]{stats::glm()}} fit converted with \code{\link[=as_sm_glm]{as_sm_glm()}}, on
 \code{newdata} without materialising an \eqn{N \times P} design matrix, using
 SIMD + OpenMP C++ streaming. Matches \code{\link[stats:predict.glm]{stats::predict.glm()}} across
 \code{type = c("link", "response", "terms")}, \code{se.fit = TRUE}, \code{offset}, and
 \code{na.action}.
+}
+\seealso{
+\code{\link[=as_sm_glm]{as_sm_glm()}} for fits from \code{\link[stats:glm]{stats::glm()}}
 }
