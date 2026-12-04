@@ -1,5 +1,10 @@
 # smflow (development version)
 
+- `predict()` without `newdata` works for `sm_glm(model = TRUE)` fits with
+  transformed variables, with `se.fit = TRUE` or `type = "terms"`. It evaluated
+  `log(x)` again and could read `x` from the workspace. It also respects `terms`.
+- A matrix predictor with one column, for example `scale(x)`, gives a coefficient
+  named `scale(x)` as in `stats::glm()`. The name was `scale(x)1`.
 - Model kernels compile on Linux installations of R whose `Makeconf` has a
   comment after the linker flags. The comment marker was passed to the compiler,
   and the projection used the slower generic kernel.
