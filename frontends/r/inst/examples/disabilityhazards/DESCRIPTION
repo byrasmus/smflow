@@ -1,13 +1,13 @@
 Package: disabilityhazards
 Type: Package
-Title: Compiled Disability Model Intensities for 'smflow'
+Title: Compiled Disability Model Intensities for 'smkov'
 Version: 0.1.0
 Authors@R: person("Rasmus", "Andersen", email = "byrasmus1995@gmail.com", role = c("aut", "cre"))
 Description: Example of a package that ships compiled intensities and payments
-    for 'smflow'. The C++ code is compiled once, when this package is
-    installed, and is called directly from the parallel 'smflow' solver.
+    for 'smkov'. The C++ code is compiled once, when this package is
+    installed, and is called directly from the parallel 'smkov' solver.
 License: MIT + file LICENSE
 Encoding: UTF-8
-Imports: Rcpp, smflow
-LinkingTo: Rcpp, smflow
+Imports: Rcpp, smkov
+LinkingTo: Rcpp, smkov
 RoxygenNote: 7.3.3

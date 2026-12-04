@@ -2,7 +2,7 @@
 #
 # sm_tweedie() and sm_negbin() build self-contained stats-compatible "family"
 # objects using only base/stats functions so fitted sm_glm objects remain
-# compatible with stats::predict.glm() even when smflow is not loaded.
+# compatible with stats::predict.glm() even when smkov is not loaded.
 
 #' Tweedie GLM family
 #'
@@ -196,7 +196,7 @@ glm_link_name <- function(family) {
   name
 }
 
-# Translate any stats/smflow family specification into the C++ FamilySpec list.
+# Translate any stats/smkov family specification into the C++ FamilySpec list.
 glm_parse_family <- function(family) {
   if (is.character(family)) {
     family <- get(family, mode = "function", envir = parent.frame())

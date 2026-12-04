@@ -1,29 +1,28 @@
-// R adapter for built-in fused kernels (runtime/include/smflow/runtime/builtin_kernels.h).
+// R adapter for built-in fused kernels (runtime/include/smkov/runtime/builtin_kernels.h).
 
 #include <Rcpp.h>
-#include <smflow/runtime/builtin_kernels.h>
+#include <smkov/runtime/builtin_kernels.h>
 
 #include <string>
 
-#include "../inst/include/smflow_plugin.h"
+#include "../inst/include/smkov_plugin.h"
 
-SMFLOW_DEFINE_BUILTIN_KERNELS()
+SMKOV_DEFINE_BUILTIN_KERNELS()
 
 namespace {
 
 template <class F>
 Rcpp::RObject fn_xptr(F f) {
-  return Rcpp::RObject(R_MakeExternalPtrFn(smflow::sm_dl_func(f), R_NilValue, R_NilValue));
+  return Rcpp::RObject(R_MakeExternalPtrFn(smkov::sm_dl_func(f), R_NilValue, R_NilValue));
 }
 
 }  // namespace
 
-// Look up a built-in fused kernel compiled into smflow at install time.
+// Look up a built-in fused kernel compiled into smkov at install time.
 // Returns NULL if `structure` is not in the built-in set.
 // [[Rcpp::export(.sm_builtin_kernel, rng = false)]]
 SEXP sm_builtin_kernel(const std::string& structure) {
-  const smflow::runtime::BuiltinKernelEntry* entry =
-      smflow::runtime::find_builtin_kernel(structure);
+  const smkov::runtime::BuiltinKernelEntry* entry = smkov::runtime::find_builtin_kernel(structure);
   if (entry == nullptr) {
     return R_NilValue;
   }

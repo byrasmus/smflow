@@ -91,7 +91,7 @@ cumulated cashflows. By default every step.}
 use less memory.}
 
 \item{threads}{Number of OpenMP threads used by the C++ solver. By default
-all processors are used (override with \code{options(smflow.threads = )}).
+all processors are used (override with \code{options(smkov.threads = )}).
 All parallelism is in C++; R code is never run in parallel. When
 individuals share everything that drives the states and a compiled kernel
 solves them as groups, every thread solves the states once, and fewer
@@ -107,7 +107,7 @@ dimnames and by \code{as.data.frame()}.}
 \item{device}{Execution device: \code{"auto"} (default, picks the fastest
 available device for the model and hardware), \code{"cpu"}, or \code{"gpu"}
 (optionally \code{"gpu:1d"}, \code{"gpu:2d"}, or \code{"gpu:cohort"} to force a GPU
-layout). \code{NULL} reads \code{options(smflow.device = "auto")}. Use \code{\link[=sm_devices]{sm_devices()}}
+layout). \code{NULL} reads \code{options(smkov.device = "auto")}. Use \code{\link[=sm_devices]{sm_devices()}}
 to list the host CPU and any detected IEEE-754 float64 OpenCL GPUs.}
 
 \item{outputs}{Optional named list of exactly the outputs to compute. Use

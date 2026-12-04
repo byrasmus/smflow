@@ -1,6 +1,6 @@
 # Mathematical Method and Numerical Scheme
 
-`smflow` solves forward semi-Markov multi-state equations and evaluates
+`smkov` solves forward semi-Markov multi-state equations and evaluates
 expected state- and transition-dependent flows (such as payments, healthcare
 costs, QALYs, maintenance expenses, or rewards) simultaneously over large
 heterogeneous populations. This document states how transition intensities can
@@ -13,7 +13,7 @@ prior art behind the method.
 The projection takes the intensities $\mu_{ij}(t, d; x)$ as given. They can come
 from rate tables, functions or any fitted model. This section describes the
 generalized linear models fitted by the shared engine
-([`smflow/glm.h`](../core/include/smflow/glm.h), `sm_glm()` in R); see the
+([`smkov/glm.h`](../core/include/smkov/glm.h), `sm_glm()` in R); see the
 [worked R example](../frontends/r/vignettes/from-data.Rmd).
 
 ### Events and exposure
@@ -323,11 +323,11 @@ literature, as does the estimation of intensities:
   policyholder behaviour in the semi-Markov life insurance setup.* Scandinavian
   Actuarial Journal, 2015(8), 660–688.
 
-Several user-facing modeling concepts in `smflow` — declarative state spaces,
+Several user-facing modeling concepts in `smkov` — declarative state spaces,
 function-signature dependency inference, shared derived fields, exact initial
 point masses, and fused probability/cashflow views — were
 inspired by [JACT](https://github.com/stojl/jact), as was the approach to the
 semi-Markov forward equations. The native GLM fitter and the path from an R
-fit to projected rates are smflow designs. They use the shared C++17 engine,
+fit to projected rates are smkov designs. They use the shared C++17 engine,
 with CPU SIMD and optional OpenCL float64. The IR compiler, specialized
 solvers, and C ABI are also independent implementations.

@@ -33,7 +33,7 @@ glm_construct_object <- function(
   spec$rank_tol <- ctrl$rank_tol
 
   # Detach enclosing environments from formula/terms so saveRDS() stays compact
-  # and readRDS() never forces loading smflow when used with stats::predict.glm().
+  # and readRDS() never forces loading smkov when used with stats::predict.glm().
   environment(terms) <- globalenv()
   if (inherits(formula, "formula")) {
     environment(formula) <- globalenv()

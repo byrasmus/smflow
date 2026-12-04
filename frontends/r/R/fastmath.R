@@ -9,7 +9,7 @@
 #' `log1p()`, `expm1()`, `sin()`, `cos()` and `tanh()` are replaced by equally
 #' accurate fast versions, as long as those names refer to the base R
 #' functions. The user's function is not modified. Set
-#' `options(smflow.fast_math = FALSE)` to always use base R.
+#' `options(smkov.fast_math = FALSE)` to always use base R.
 #'
 #' @param x A numeric vector, matrix or array.
 #' @return `exp(x)` with the attributes of `x`.
@@ -95,9 +95,9 @@ fast_math_table <- function() {
 }
 
 use_fast_math <- function() {
-  v <- getOption("smflow.fast_math")
+  v <- getOption("smkov.fast_math")
   if (is.null(v)) {
-    v <- getOption("smflow.fast_exp", TRUE)
+    v <- getOption("smkov.fast_exp", TRUE)
   }
   isTRUE(v)
 }

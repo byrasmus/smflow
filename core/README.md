@@ -1,4 +1,4 @@
-# smflow C and C++ Engine
+# smkov C and C++ Engine
 
 The `core/` directory owns GLM fitting, model planning, and CPU solvers. The
 header-only C++17 implementation also includes `compiler/` for IR and code
@@ -10,8 +10,8 @@ See [docs/method.md](../docs/method.md) for the mathematical scheme and
 dependency graph. The [C and C++ guide](../examples/README.md) shows how to
 link the native targets and run the examples.
 
-The [native GLM interface](include/smflow/glm.h) fits structured designs on
-the threaded CPU. The [OpenCL GLM runtime](../runtime/include/smflow/gpu/glm_opencl.h)
+The [native GLM interface](include/smkov/glm.h) fits structured designs on
+the threaded CPU. The [OpenCL GLM runtime](../runtime/include/smkov/gpu/glm_opencl.h)
 adds device dispatch. In R,
 [the fit-to-projection guide](../frontends/r/vignettes/from-data.Rmd) shows
 how `sm_glm()` and `glm_to_r()` connect fitted rates to the solver.
@@ -20,28 +20,28 @@ how `sm_glm()` and `glm_to_r()` connect fitted rates to the solver.
 
 | Interface | Build requirements | Entry point |
 |---|---|---|
-| **C++17 CPU** | C++17 compiler | [`smflow/solve.h`](../runtime/include/smflow/solve.h) · CMake target `smflow::core` |
-| **C++17 OpenCL GPU** | C++17 compiler and an OpenCL FP64 runtime | [`smflow/gpu.h`](../runtime/include/smflow/gpu.h) · CMake target `smflow::gpu` |
-| **Versioned C ABI** | C++17 compiler for `smflow_c` shared library and C compiler for client | [`smflow/c_api.h`](../abi/include/smflow/c_api.h) · CMake target `smflow_c` |
+| **C++17 CPU** | C++17 compiler | [`smkov/solve.h`](../runtime/include/smkov/solve.h) · CMake target `smkov::core` |
+| **C++17 OpenCL GPU** | C++17 compiler and an OpenCL FP64 runtime | [`smkov/gpu.h`](../runtime/include/smkov/gpu.h) · CMake target `smkov::gpu` |
+| **Versioned C ABI** | C++17 compiler for `smkov_c` shared library and C compiler for client | [`smkov/c_api.h`](../abi/include/smkov/c_api.h) · CMake target `smkov_c` |
 
-### Header layout (`include/smflow/`)
+### Header layout (`include/smkov/`)
 
-Each native layer contributes an `include/smflow/` tree to the same public
+Each native layer contributes an `include/smkov/` tree to the same public
 namespace. Configure CMake from the repository root to compose the include
-paths. `smflow::numerics` exposes the numerical layer. `smflow::compiler`
-adds IR and code generation. `smflow::runtime` exposes the shared C++ API.
+paths. `smkov::numerics` exposes the numerical layer. `smkov::compiler`
+adds IR and code generation. `smkov::runtime` exposes the shared C++ API.
 Public headers include any private implementations from domain-specific
 `detail/` directories.
 
 ## Planning and aggregation
 
-The [portfolio planner](include/smflow/portfolio_plan.h) classifies initial
+The [portfolio planner](include/smkov/portfolio_plan.h) classifies initial
 states from borrowed mass columns and uses those groups to bucket individual
 horizons before CPU or OpenCL execution. Each bucket keeps individuals in
 ascending horizon order and preserves their input order at equal horizons. The
 [portfolio planning test](../tests/core/portfolio_plan.cpp) checks state reachability, merged
 groups, and horizon partitions. The planner builds the state graph once for
-all starting states. The [aggregation API](include/smflow/aggregate.h)
+all starting states. The [aggregation API](include/smkov/aggregate.h)
 keeps opposite signed zeros distinct in floating-point group keys, since
 model functions can distinguish them.
 
@@ -56,12 +56,12 @@ checks exact agreement with ordinary SIMD execution.
 
 ## Optional OpenCL GPU execution
 
-Add the repository root in CMake and link `smflow::gpu`. The GPU runner consumes the
+Add the repository root in CMake and link `smkov::gpu`. The GPU runner consumes the
 same `ModelSpec`, loads the system OpenCL driver dynamically at run time (zero
 build-time GPU SDK), verifies strict IEEE-754 float64 (`cl_khr_fp64`), adapts
 CPU vs. GPU kernel layouts automatically, and falls back transparently to CPU
 when no compatible device is available. With `DevicePreference::Gpu` and
-`allow_cpu_fallback = false`, an unavailable or failed GPU raises `smflow::error`.
+`allow_cpu_fallback = false`, an unavailable or failed GPU raises `smkov::error`.
 An explicit `device_index` must identify an OpenCL GPU.
 Within a solve, the OpenCL planner and kernel generator share the table layout.
 Repeated uses of a table share one packed offset and use the largest required extent.
@@ -80,36 +80,36 @@ to `1e-12` and rejects non-finite results.
 
 ## Versioned C ABI
 
-[`abi/include/smflow/c_api.h`](../abi/include/smflow/c_api.h) defines the stable v1
+[`abi/include/smkov/c_api.h`](../abi/include/smkov/c_api.h) defines the stable v1
 pointer/count descriptors, status codes, cancellation hooks, and handle
 lifetimes. Returned array pointers borrow storage from the result handle until
 the result is freed. The v1 ABI also exposes language-agnostic IR v2 graph
-construction (`smflow_v1_ir_*`), in-process JIT compilation
-(`smflow_v1_ir_compile`), and zero-callback IR or native row-function bindings
-(`smflow_v1_bind_ir`, `smflow_v1_bind_native`, `smflow_v1_bound_function`),
-backed by built-in fused kernels inside `smflow_c`.
+construction (`smkov_v1_ir_*`), in-process JIT compilation
+(`smkov_v1_ir_compile`), and zero-callback IR or native row-function bindings
+(`smkov_v1_bind_ir`, `smkov_v1_bind_native`, `smkov_v1_bound_function`),
+backed by built-in fused kernels inside `smkov_c`.
 
-Enable `SMFLOW_BUILD_C_API` to build `smflow_c`. See the
+Enable `SMKOV_BUILD_C_API` to build `smkov_c`. See the
 [C quickstart](../examples/README.md#c-abi) for a complete client.
 
 ## Portability and build flags
 
 - All public headers compile cleanly with `-std=c++17 -Wall -Wextra -pedantic`.
-- `smflow::numerics` links OpenMP when available and propagates the platform's C++
+- `smkov::numerics` links OpenMP when available and propagates the platform's C++
   thread dependency otherwise. To exercise the fallback, configure CMake with
   `-DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON`.
-- `smflow/jit.h` compiles `smflow::ir::Graph` expressions in memory to
+- `smkov/jit.h` compiles `smkov::ir::Graph` expressions in memory to
   `sm_row_fn` / `sm_points_fn` pointers (x86-64 AVX2+FMA with W^X RX pages and
   transparent fallback to a portable SIMD bytecode evaluator on ARM64,
-  `-DSMFLOW_NO_DISPATCH`, or restricted environments).
+  `-DSMKOV_NO_DISPATCH`, or restricted environments).
 - The CPU JIT and OpenCL share IR optimizations that preserve arithmetic
   operand order and intermediate rounding. Write `expm1()` or `log1p()`
   explicitly when the corresponding small-argument formulas are intended.
-- `smflow::table::IrTable` evaluates axis-table programs with up to 192
+- `smkov::table::IrTable` evaluates axis-table programs with up to 192
   instructions.
-- Define `-DSMFLOW_NO_DISPATCH` to build without x86-64 runtime ISA dispatch
+- Define `-DSMKOV_NO_DISPATCH` to build without x86-64 runtime ISA dispatch
   (portable scalar/auto-vectorized path).
-- For a SIMD-only OpenMP build, define `SMFLOW_OPENMP_SIMD` alongside the
+- For a SIMD-only OpenMP build, define `SMKOV_OPENMP_SIMD` alongside the
   compiler's SIMD-only flag. Full OpenMP builds enable the directives
   through `_OPENMP`.
 - Do not enable `-ffast-math`: the engine relies on strict IEEE-754 handling

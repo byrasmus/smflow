@@ -28,24 +28,24 @@ test_that("arithmetic, elementary functions and the masked functions trace and m
     args <- lapply(stats::setNames(nm = names(formals(f))), function(nm) {
       if (nm %in% c("t", "d")) nm else "col"
     })
-    tr <- smflow:::trace_function(f, args)
+    tr <- smkov:::trace_function(f, args)
     expect_true(tr$ok, info = deparse(body(f))[1])
-    expect_true(smflow:::trace_check(tr, points(), 40), info = deparse(body(f))[1])
+    expect_true(smkov:::trace_check(tr, points(), 40), info = deparse(body(f))[1])
   }
 })
 
 test_that("a condition on a symbolic value stops the trace instead of taking a branch", {
-  tr <- smflow:::trace_function(function(t) if (t > 1) 1 else 2, list(t = "t"))
+  tr <- smkov:::trace_function(function(t) if (t > 1) 1 else 2, list(t = "t"))
   expect_false(tr$ok)
-  tr <- smflow:::trace_function(function(t) lgamma(t), list(t = "t")) # not in IR version 1
+  tr <- smkov:::trace_function(function(t) lgamma(t), list(t = "t")) # not in IR version 1
   expect_false(tr$ok)
 })
 
 test_that("a value that depends on other points traces but fails the check", {
   f <- function(d) max(d, 1) # max() of all points; pmax() is meant
-  tr <- smflow:::trace_function(f, list(d = "d"))
+  tr <- smkov:::trace_function(f, list(d = "d"))
   expect_true(tr$ok)
-  expect_false(smflow:::trace_check(tr, points(), 40))
+  expect_false(smkov:::trace_check(tr, points(), 40))
 })
 
 test_that("tracing does not execute explicit state changes or random draws", {
@@ -55,7 +55,7 @@ test_that("tracing does not execute explicit state changes or random draws", {
     state$calls <<- state$calls + 1L
     x
   }
-  check <- smflow:::trace_function
+  check <- smkov:::trace_function
   update <- check(function(t) increment(t), list(t = "t"))
   expect_false(update$ok)
   expect_identical(update$call[[1L]], quote(`<<-`))
@@ -73,15 +73,15 @@ test_that("numbers from the function's environment stay run-time data", {
   beta <- c(0.0005, 0.08)
   level <- 1.2
   f <- function(t, age) beta[1] * exp(beta[2] * (age + t - 40)) * level
-  tr <- smflow:::trace_function(f, list(t = "t", age = "col"))
+  tr <- smkov:::trace_function(f, list(t = "t", age = "col"))
   expect_true(tr$ok)
   expect_setequal(tr$ext, c("beta", "level"))
-  expect_true(smflow:::trace_check(tr, points(), 40))
-  key <- smflow:::ir_key(tr)
+  expect_true(smkov:::trace_check(tr, points(), 40))
+  key <- smkov:::ir_key(tr)
   beta <- c(0.0007, 0.09)
   level <- 0.8
-  expect_true(smflow:::trace_check(tr, points(), 40)) # the trace reads the new numbers
-  expect_identical(smflow:::ir_key(smflow:::trace_function(f, list(t = "t", age = "col"))), key)
+  expect_true(smkov:::trace_check(tr, points(), 40)) # the trace reads the new numbers
+  expect_identical(smkov:::ir_key(smkov:::trace_function(f, list(t = "t", age = "col"))), key)
 })
 
 test_that("params entries, matrices and loops trace", {
@@ -93,9 +93,9 @@ test_that("params entries, matrices and loops trace", {
     log1p(exp(as.vector(h %*% w2)))
   }
   params <- list(w1 = w, b1 = c(0.1, 0, -0.1), w2 = c(1, -1, 0.5))
-  tr <- smflow:::trace_function(net, list(t = "t", age = "col", w1 = 6L, b1 = 3L, w2 = 3L))
+  tr <- smkov:::trace_function(net, list(t = "t", age = "col", w1 = 6L, b1 = 3L, w2 = 3L))
   expect_true(tr$ok)
-  expect_true(smflow:::trace_check(tr, points(params = params), 40))
+  expect_true(smkov:::trace_check(tr, points(params = params), 40))
   poly <- function(t, d, cf) {
     p <- 0
     for (i in 3:0) {
@@ -103,15 +103,15 @@ test_that("params entries, matrices and loops trace", {
     }
     exp(p)
   }
-  tr <- smflow:::trace_function(poly, list(t = "t", d = "d", cf = 4L))
+  tr <- smkov:::trace_function(poly, list(t = "t", d = "d", cf = 4L))
   expect_true(tr$ok)
-  expect_true(smflow:::trace_check(tr, points(params = list(cf = c(-3, 0.2, -0.1, 0.05))), 40))
+  expect_true(smkov:::trace_check(tr, points(params = list(cf = c(-3, 0.2, -0.1, 0.05))), 40))
 })
 
 test_that("the text form is deterministic and equal subexpressions are one node", {
   f <- function(t, age) (age + t) * 0.5 + (age + t) * 0.5
-  tr <- smflow:::trace_function(f, list(t = "t", age = "col"))
-  txt <- smflow:::ir_text(tr)
+  tr <- smkov:::trace_function(f, list(t = "t", age = "col"))
+  txt <- smkov:::ir_text(tr)
   expect_identical(
     txt,
     c(
@@ -126,13 +126,13 @@ test_that("the text form is deterministic and equal subexpressions are one node"
   )
   g <- function(t, age) (age + t) * 0.5 + (age + t) * 0.5
   expect_identical(
-    smflow:::ir_key(smflow:::trace_function(g, list(t = "t", age = "col"))),
-    smflow:::ir_key(tr)
+    smkov:::ir_key(smkov:::trace_function(g, list(t = "t", age = "col"))),
+    smkov:::ir_key(tr)
   )
   h <- function(t, age) (age + t) * 0.25 + (age + t) * 0.5
   expect_false(identical(
-    smflow:::ir_key(smflow:::trace_function(h, list(t = "t", age = "col"))),
-    smflow:::ir_key(tr)
+    smkov:::ir_key(smkov:::trace_function(h, list(t = "t", age = "col"))),
+    smkov:::ir_key(tr)
   ))
 
   left_first <- function(t, age) {
@@ -145,7 +145,7 @@ test_that("the text form is deterministic and equal subexpressions are one node"
     left <- age + 1
     left + right
   }
-  key <- function(fn) smflow:::ir_key(smflow:::trace_function(fn, list(t = "t", age = "col")))
+  key <- function(fn) smkov:::ir_key(smkov:::trace_function(fn, list(t = "t", age = "col")))
   expect_identical(key(left_first), key(right_first))
 })
 
@@ -162,9 +162,9 @@ test_that("the user's helper functions are traced through, with the masks", {
     args <- lapply(stats::setNames(nm = names(formals(f))), function(nm) {
       if (nm %in% c("t", "d")) nm else "col"
     })
-    tr <- smflow:::trace_function(f, args)
+    tr <- smkov:::trace_function(f, args)
     expect_true(tr$ok, info = deparse(body(f)))
-    expect_true(smflow:::trace_check(tr, points(), 40), info = deparse(body(f)))
+    expect_true(smkov:::trace_check(tr, points(), 40), info = deparse(body(f)))
   }
 })
 
@@ -172,7 +172,7 @@ test_that("the same function gives the same IR key in two fresh sessions", {
   skip_on_cran()
   code <- paste(
     "f <- function(t, d, age) 0.002 * exp(0.08 * (age + t - 20)) * pmax(1 + exp(-d), 1.5);",
-    "cat(smflow:::ir_key(smflow:::trace_function(f, list(t = 't', d = 'd', age = 'col'))))"
+    "cat(smkov:::ir_key(smkov:::trace_function(f, list(t = 't', d = 'd', age = 'col'))))"
   )
   rs <- file.path(R.home("bin"), "Rscript")
   keys <- vapply(1:2, function(i) system2(rs, c("-e", shQuote(code)), stdout = TRUE)[1], "")
@@ -183,24 +183,24 @@ test_that("the same function gives the same IR key in two fresh sessions", {
 test_that("indexing bounds, matrix [[i, j]] and dimension-dropping casts trace safely", {
   w <- c(0.01, 0.02)
   expect_false(
-    smflow:::trace_function(function(t, d) w[5] + 0 * t + 0 * d, list(t = "t", d = "d"))$ok
+    smkov:::trace_function(function(t, d) w[5] + 0 * t + 0 * d, list(t = "t", d = "d"))$ok
   )
 
   M <- matrix(c(1, 2, 3, 4), 2, 2) # nolint: object_name_linter. Uppercase capture.
   pts1 <- list(t = 1.5, d = 0.7, params = list())
   f_idx <- function(t, d) M[[1, 2]] + 0.001 * (t + d)
-  tr_idx <- smflow:::trace_function(f_idx, list(t = "t", d = "d"))
+  tr_idx <- smkov:::trace_function(f_idx, list(t = "t", d = "d"))
   expect_true(tr_idx$ok)
-  expect_true(smflow:::trace_check(tr_idx, pts1, 1L))
+  expect_true(smkov:::trace_check(tr_idx, pts1, 1L))
 
   f_drop <- function(t, d) {
     v <- drop(M[1, , drop = FALSE] * (1 + t))
     u <- as.vector(M[, 1, drop = FALSE] * (1 + d))
     sum(v * u)
   }
-  tr_drop <- smflow:::trace_function(f_drop, list(t = "t", d = "d"))
+  tr_drop <- smkov:::trace_function(f_drop, list(t = "t", d = "d"))
   expect_true(tr_drop$ok)
-  expect_true(smflow:::trace_check(tr_drop, pts1, 1L))
+  expect_true(smkov:::trace_check(tr_drop, pts1, 1L))
 })
 
 test_that("log bases, log2, log10, na.rm checks and vector/matrix helpers trace accurately", {
@@ -212,18 +212,18 @@ test_that("log bases, log2, log10, na.rm checks and vector/matrix helpers trace 
       log2(d + 2) +
       log10(d + 2)
   }
-  tr_log <- smflow:::trace_function(f_log, list(t = "t", d = "d"))
+  tr_log <- smkov:::trace_function(f_log, list(t = "t", d = "d"))
   expect_true(tr_log$ok)
-  expect_true(smflow:::trace_check(tr_log, pts1, 1L))
+  expect_true(smkov:::trace_check(tr_log, pts1, 1L))
 
   expect_false(
-    smflow:::trace_function(function(t, d) sum(t, d, na.rm = TRUE), list(t = "t", d = "d"))$ok
+    smkov:::trace_function(function(t, d) sum(t, d, na.rm = TRUE), list(t = "t", d = "d"))$ok
   )
   expect_false(
-    smflow:::trace_function(function(t, d) pmin(t, d, na.rm = TRUE), list(t = "t", d = "d"))$ok
+    smkov:::trace_function(function(t, d) pmin(t, d, na.rm = TRUE), list(t = "t", d = "d"))$ok
   )
   expect_false(
-    smflow:::trace_function(function(t, d) pmax(t, d, na.rm = TRUE), list(t = "t", d = "d"))$ok
+    smkov:::trace_function(function(t, d) pmax(t, d, na.rm = TRUE), list(t = "t", d = "d"))$ok
   )
 
   f_mat <- function(t, d) {
@@ -246,17 +246,17 @@ test_that("log bases, log2, log10, na.rm checks and vector/matrix helpers trace 
       sum(outer(c(t, 1), c(d, 2), `*`)) +
       sum(outer(c(t, 1), c(d, 2), function(a, b) a * a + b))
   }
-  tr_mat <- smflow:::trace_function(f_mat, list(t = "t", d = "d"))
+  tr_mat <- smkov:::trace_function(f_mat, list(t = "t", d = "d"))
   expect_true(tr_mat$ok)
-  expect_true(smflow:::trace_check(tr_mat, pts1, 1L))
+  expect_true(smkov:::trace_check(tr_mat, pts1, 1L))
 
   f_var <- local({
     matrix <- 0.5
     function(t, d) sum(c(t, d)) + matrix
   })
-  tr_var <- smflow:::trace_function(f_var, list(t = "t", d = "d"))
+  tr_var <- smkov:::trace_function(f_var, list(t = "t", d = "d"))
   expect_true(tr_var$ok)
-  expect_true(smflow:::trace_check(tr_var, pts1, 1L))
+  expect_true(smkov:::trace_check(tr_var, pts1, 1L))
 })
 
 test_that("trig, hyperbolic, logistic, subassignment and sweep/apply trace accurately", {
@@ -278,9 +278,9 @@ test_that("trig, hyperbolic, logistic, subassignment and sweep/apply trace accur
       sum(v) +
       sum(rs)
   }
-  tr <- smflow:::trace_function(f_ops, list(t = "t", d = "d"))
+  tr <- smkov:::trace_function(f_ops, list(t = "t", d = "d"))
   expect_true(tr$ok)
-  expect_true(smflow:::trace_check(tr, pts, 1L))
+  expect_true(smkov:::trace_check(tr, pts, 1L))
 })
 
 test_that("survival distributions, cumsum/cumprod/diff and findInterval trace accurately", {
@@ -305,9 +305,9 @@ test_that("survival distributions, cumsum/cumprod/diff and findInterval trace ac
       findInterval(d, knots) +
       findInterval(t, knots, rightmost.closed = TRUE, all.inside = TRUE)
   }
-  tr <- smflow:::trace_function(f_dist, list(t = "t", d = "d"))
+  tr <- smkov:::trace_function(f_dist, list(t = "t", d = "d"))
   expect_true(tr$ok)
-  expect_true(smflow:::trace_check(tr, pts, 1L))
+  expect_true(smkov:::trace_check(tr, pts, 1L))
 })
 
 test_that("pnorm, plnorm, qexp, qweibull, inverse hyperbolics and round trace accurately", {
@@ -334,22 +334,22 @@ test_that("pnorm, plnorm, qexp, qweibull, inverse hyperbolics and round trace ac
       round(d * 3.14159, 2) +
       round(t * 100 - 55, -1)
   }
-  tr <- smflow:::trace_function(f_more, list(t = "t", d = "d"))
+  tr <- smkov:::trace_function(f_more, list(t = "t", d = "d"))
   expect_true(tr$ok)
   pts <- list(t = c(0.1, 0.5, 1.0, 2.5, 3.0), d = c(0.0, 0.2, 1.0, 2.2, 4.0), params = list())
-  expect_true(smflow:::trace_check(tr, pts, 5L))
+  expect_true(smkov:::trace_check(tr, pts, 5L))
   # Half-to-even rounding on positive and negative halves (digits = 0 and digits = -1)
   f_round <- function(t, d) {
     round(t) + round(d, -1) + round(t * 0.371, 2)
   }
-  tr_r <- smflow:::trace_function(f_round, list(t = "t", d = "d"))
+  tr_r <- smkov:::trace_function(f_round, list(t = "t", d = "d"))
   expect_true(tr_r$ok)
   pts_r <- list(
     t = c(-3.5, -2.5, -1.5, -0.5, 0.5, 1.5, 2.5, 3.5),
     d = c(-35, -25, -15, -5, 5, 15, 25, 35),
     params = list()
   )
-  expect_true(smflow:::trace_check(tr_r, pts_r, 8L))
+  expect_true(smkov:::trace_check(tr_r, pts_r, 8L))
   # End-to-end solve parity across JIT and bytecode modes (zero R callbacks)
   ss <- state_space(c("a", "b"), "a -> b")
   m <- build_model(
@@ -366,12 +366,12 @@ test_that("pnorm, plnorm, qexp, qweibull, inverse hyperbolics and round trace ac
   )
   df <- data.frame(age = c(35, 50, 65))
   ref <- withr::with_options(
-    list(smflow.auto_r = FALSE, smflow.kernel = "generic"),
+    list(smkov.auto_r = FALSE, smkov.kernel = "generic"),
     solve_model(m, "a", 3, 6, data = df, threads = 1L)
   )
   for (mode in c("jit", "interpret")) {
     got <- withr::with_options(
-      list(smflow.auto_r = TRUE, smflow.ir_jit = mode, smflow.kernel = "generic"),
+      list(smkov.auto_r = TRUE, smkov.ir_jit = mode, smkov.kernel = "generic"),
       solve_model(m, "a", 3, 6, data = df, threads = 1L)
     )
     expect_equal(got$probability, ref$probability, tolerance = 1e-12)

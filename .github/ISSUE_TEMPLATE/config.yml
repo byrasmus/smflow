@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: R package guide
-    url: https://github.com/byrasmus/smflow/blob/main/frontends/r/README.md
+    url: https://github.com/byrasmus/smkov/blob/main/frontends/r/README.md
     about: Installation, quickstart, and function overview for the R package.
   - name: C and C++ engine guide
-    url: https://github.com/byrasmus/smflow/blob/main/examples/README.md
+    url: https://github.com/byrasmus/smkov/blob/main/examples/README.md
     about: Standalone C++17, OpenCL GPU, and C ABI build and usage instructions.

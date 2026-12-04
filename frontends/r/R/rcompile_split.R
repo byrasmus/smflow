@@ -443,7 +443,7 @@ r_leaf <- function(e, fn, direct_ir = FALSE) {
   environment(part) <- environment(fn)
   traced <- FALSE
   rc <- NULL
-  if (direct_ir && !isTRUE(getOption("smflow.kernel_counters", FALSE))) {
+  if (direct_ir && !isTRUE(getOption("smkov.kernel_counters", FALSE))) {
     rc <- r_leaf_ir(part, e, part_args)
     traced <- !is.null(rc)
   }

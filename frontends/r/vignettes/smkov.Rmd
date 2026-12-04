@@ -1,0 +1,427 @@
+---
+title: "Getting started with smkov"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Getting started with smkov}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
+# Built without SMKOV_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMKOV_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
+}
+options(smkov.threads = 2)
+```
+
+`smkov` projects who is in which state, and what that costs, for a portfolio
+of people moving between states. Rates may depend on calendar time `t`, on the
+time `d` a person has spent in their current state, and on their own data. This guide
+specifies rates as R functions. To estimate rates from observations, see
+`vignette("from-data", package = "smkov")` for the workflow from transition
+counts and time at risk through a Poisson GLM to a projection.
+
+```{r}
+library(smkov)
+```
+
+## 1. Topology
+
+A state space holds states and allowed transitions only.
+
+```{r}
+ss <- state_space(
+  c("healthy", "disabled", "dead"),
+  c("healthy -> disabled", "healthy -> dead", "disabled -> healthy", "disabled -> dead")
+)
+ss
+ss_exits(ss, "disabled")
+```
+
+## 2. Intensities
+
+Intensities are vectorised R functions. **Their argument names declare their
+inputs**: `t`, `d`, columns of the portfolio `data`, entries of `params`, and
+derived fields. Every argument arrives as an aligned vector, so the function
+is written as if for a single individual.
+
+```{r}
+model <- build_model(
+  ss,
+  transitions = list(
+    "healthy -> disabled" = function(attained_age, sex) {
+      0.0004 * exp(0.06 * (attained_age - 20)) * (1 + 0.2 * sex)
+    },
+    "healthy -> dead" = function(attained_age) 0.00005 * exp(0.09 * (attained_age - 20)),
+    "disabled -> healthy" = function(d) 0.8 * exp(-0.7 * d) + 0.05,
+    "disabled -> dead" = function(d, attained_age) {
+      0.0002 * exp(0.08 * (attained_age - 20)) * (1 + 0.5 * exp(-d))
+    }
+  ),
+  derived = list(attained_age = function(t, age) age + t)
+)
+```
+
+The argument names also decide the cost. `healthy -> disabled` has no `d`, so
+it is tabulated once per individual and time step before the solve.
+`disabled -> healthy` depends on `d` only and is tabulated once for the whole
+portfolio. Only `disabled -> dead`, which needs both `d` and the individual's
+age, has to be evaluated at every step.
+
+## 3. Cashflows and views
+
+```{r}
+cf <- cashflows(
+  ss,
+  premium = cf_state_rate(healthy = cf_scaled("unit", weight = function(salary) -0.05 * salary)),
+  annuity = cf_state_rate(
+    disabled = cf_scaled("phase_in", weight = function(salary) 0.55 * salary)
+  ),
+  death = cf_transition_lump(
+    "healthy -> dead" = function(salary) 2 * salary,
+    "disabled -> dead" = function(salary) 2 * salary
+  ),
+  refund = cf_scheduled_event(when = 5, healthy = function(salary) 0.1 * salary),
+  cores = list(unit = 1, phase_in = function(d) pmin(2 * d, 1))
+)
+views <- list(
+  yearly = view_by_kind(),
+  pv = view_pv(0.02),
+  pv_stress = view_pv(0.01)
+)
+```
+
+`cf_scaled()` shares a duration-dependent payment *core* between components
+that differ only by a per-individual weight; the core is integrated once.
+`refund` returns a tenth of a year's salary to members who are still healthy
+at policy year 5.
+
+All views come out of the same solve. Each one weights and sums the same
+components in its own way, so present values on two discount bases cost one
+solve. `view_pv(0.02)` is the present value at time 0 on a 2% annual rate,
+short for `view_total(weight = sm_discount(0.02), cumulate = TRUE)`;
+`sm_discount()` also gives the discount factors of a force of interest or a
+spot-rate curve.
+
+## 4. Solve
+
+`record_interval = 1` records once per year. Before solving a large portfolio,
+use `sm_check()` to check the reachable states, grid, and requested outputs.
+It returns recording times and estimates numeric storage in bytes before
+allocating the output arrays or building the solver's per-step grid arrays.
+
+Pass a vector to `horizon` for one horizon per individual. When the initial
+state and duration are shared and `data` is omitted, the vector determines
+the size of the portfolio. Use a `prob_*()` output or `probability = NULL`
+with vector horizons. Custom probability functions require a scalar horizon.
+
+Give `data` columns and `params` entries unique, non-empty names. Each
+`data` column is a vector with one value per individual.
+
+```{r}
+portfolio <- data.frame(age = c(30, 45, 58), sex = c(0, 1, 1), salary = c(400000, 500000, 600000))
+sm_check(
+  model,
+  "healthy",
+  horizon = 20,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  views = views
+)
+res <- solve_model(
+  model,
+  "healthy",
+  horizon = 20,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  views = views
+)
+res
+round(res$probability[21, , ], 4)
+res$cashflows$pv
+```
+
+Probabilities are arrays `[time, individual, state]`; streamed cashflows are
+matrices `[interval, individual]`; cumulated views (`cumulate = TRUE`) are vectors.
+
+### Per-individual starting points and horizons
+
+Give each row of `data` its own starting state, duration, and horizon. Here the
+second person starts disabled and is projected for 3.5 years on a monthly grid.
+
+```{r}
+res_horizons <- solve_model(
+  model,
+  initial = c("healthy", "disabled", "healthy"),
+  initial_duration = c(0, 1, 0),
+  horizon = c(5, 3.5, 2),
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  cashflows = cf,
+  outputs = list(occupancy = prob_state(), pv = view_pv(0.03))
+)
+res_horizons$outputs$occupancy[res_horizons$times == 4, , ]
+res_horizons$outputs$pv
+```
+
+```{r check-individual-horizons, include = FALSE}
+occupancy <- res_horizons$outputs$occupancy
+year_four <- occupancy[res_horizons$times == 4, , ]
+stopifnot(
+  "The second person starts disabled" = occupancy[1, 2, "disabled"] == 1,
+  "Only the first person is still in the projection at year four" =
+    abs(sum(year_four[1, ]) - 1) < 1e-12 && all(is.na(year_four[2:3, ]))
+)
+```
+
+Occupancy after an individual's horizon is `NA`. Streamed cashflows include any
+partial final recording interval and are zero in later intervals. Present values
+include only cashflows up to each individual's own horizon.
+
+## 5. Getting results out
+
+`summary()` sums the portfolio: the expected number in each state and each
+component's total. `weights` counts what each row stands for, for example
+the number of policies of a model point.
+
+```{r}
+summary(res, weights = c(120, 80, 40))
+```
+
+`plot()` draws the expected number in each state, or a streamed view's
+payments per interval, for the portfolio or one `individual`.
+
+```{r, fig.width = 6, fig.height = 4}
+plot(res, individual = 2, main = "Member 2 (age 45 at start)")
+plot(res, what = "cashflows", view = "yearly", weights = c(120, 80, 40))
+```
+
+`as.data.frame()` gives long tables for export and joins. A cashflow row
+covers the period from `from` to `to`. Cumulated cashflows end at each
+individual's horizon, or at the longest horizon for portfolio totals.
+
+```{r}
+df <- as.data.frame(res) # probabilities
+max(abs(tapply(df$probability, df[c("time", "id")], sum) - 1)) # each row sums to one
+```
+
+```{r}
+# portfolio cashflows
+cf_tab <- as.data.frame(res, what = "cashflows", view = "yearly", weights = c(120, 80, 40))
+head(cf_tab)
+xtabs(value ~ to + component, data = cf_tab)[1:5, ] # interval x component
+```
+
+A probability output in `outputs` can also come back as a data frame, with
+`as_df = TRUE`. `prob_full()` has one row per time, individual, state and
+duration since the state was entered; the point mass of those still in their
+starting state is added to the density at the same duration. Summed over
+durations, the rows are the `prob_state()` values. `time`, `duration`, `state`
+and `id` select rows in the native engine before the table is built. A solve
+takes one probability output and can include several cashflow views.
+
+```{r}
+by_duration <- solve_model(
+  model,
+  "healthy",
+  horizon = 5,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  outputs = list(full = prob_full(as_df = TRUE, time = 5, id = 1))
+)$outputs$full
+head(by_duration[by_duration$state == "disabled", ])
+sum(by_duration$probability) # all states
+```
+
+For a report on recent disability at year five, request just the first
+three monthly duration bins and the `"disabled"` state directly in `prob_full()`.
+
+```{r filtered-durations}
+selected <- solve_model(
+  model, "healthy", horizon = 5, steps_per_unit = 12, record_interval = 1,
+  data = portfolio[1, , drop = FALSE],
+  outputs = list(full = prob_full(
+    as_df = TRUE, time = 5, duration = (0:2) / 12, state = "disabled"
+  ))
+)$outputs$full
+selected
+```
+
+```{r check-probability-tables, include = FALSE}
+stopifnot(
+  "The unfiltered duration rows conserve probability at year five" =
+    abs(sum(by_duration$probability) - 1) < 1e-12,
+  "The request returns exactly the selected monthly disability rows" =
+    identical(unique(selected$time), 5) &&
+    identical(unique(selected$state), "disabled") &&
+    isTRUE(all.equal(sort(selected$duration), (0:2) / 12)) &&
+    all(selected$probability > 0)
+)
+```
+
+## 6. Recipes: common quantities as cashflows
+
+A cashflow does not have to be money. Give a component the amount 1 and the
+solve answers a question about the people instead, at the same cost and with
+the same step-by-step accuracy as the payments. Adding up recorded
+probabilities afterwards would only see the recording times.
+
+| You want to know | Declare | Read it as |
+|---|---|---|
+| how many claims start | `cf_transition_lump("healthy -> disabled" = 1)` | claims per individual |
+| how long a claim period is expected to last in total | `cf_state_rate(disabled = 1)` | years per individual |
+| how much of that is long-term | `cf_state_rate(disabled = function(d) as.numeric(d >= 2))` | years after the second year of a claim |
+| who is still healthy at retirement | `cf_scheduled_event(when = function(age) pmax(67 - age, 0), healthy = 1)` | probability, zero when retirement is at or beyond the horizon |
+
+The same table works for any state space. To weigh claim years by how long the
+claim has lasted, use `cf_state_rate(disabled = function(d) d)`.
+
+```{r}
+questions <- cashflows(
+  ss,
+  claims = cf_transition_lump("healthy -> disabled" = 1),
+  claim_years = cf_state_rate(disabled = 1),
+  long_term_years = cf_state_rate(disabled = function(d) as.numeric(d >= 2)),
+  healthy_at_67 = cf_scheduled_event(when = function(age) pmax(67 - age, 0), healthy = 1)
+)
+answers <- solve_model(
+  model,
+  "healthy",
+  horizon = 20,
+  steps_per_unit = 12,
+  data = portfolio,
+  cashflows = questions,
+  outputs = list(per_person = view_raw(cumulate = TRUE))
+)
+sapply(answers$outputs$per_person, round, 3) # one row per individual
+```
+
+Test a new model on a case you can solve by hand. With a constant intensity
+`mu`, the expected time alive over `H` years is `(1 - exp(-mu * H)) / mu`:
+
+```{r}
+one <- state_space(c("alive", "dead"), "alive -> dead")
+check <- solve_model(
+  build_model(one, transitions = list("alive -> dead" = 0.05)),
+  "alive",
+  horizon = 10,
+  steps_per_unit = 12,
+  cashflows = cashflows(one, time = cf_state_rate(alive = 1)),
+  outputs = list(time = view_total(cumulate = TRUE))
+)
+c(smkov = check$outputs$time, exact = (1 - exp(-0.05 * 10)) / 0.05)
+```
+
+## 7. Common pitfalls
+
+* `t` is time since the start of the projection, not age. Attained age is
+  `age + t`; declare it once as a derived field, as above.
+* `d` starts again at 0 at every transition into a state.
+* Probabilities are snapshots at the recording times, including `t = 0`.
+  Streamed cashflows are sums over the intervals between them, so they have
+  one row fewer.
+* `record_interval` is a time (`1` is once per time unit). It must be a
+  whole number of steps. For a scalar `horizon`, it must divide that horizon.
+* View weights and `cf_scaled()` weights depend on time and individual
+  inputs, never on `d`.
+* States are kept or dropped by what the initial distribution names, not by
+  its masses: a state listed with mass 0 still keeps the states reachable
+  from it in the solve.
+* Several discount bases or groupings belong in several views of one solve,
+  not in several solves.
+
+`sm_setup_skill(".agents")` puts the same guidance in your project as a skill
+file for AI coding agents; for Claude Code, use `sm_setup_skill(".claude")`.
+
+## 8. Initial distributions
+
+By default, `initial_distribution()` normalises masses per individual. Set
+`normalise = FALSE` to keep the supplied masses.
+
+```{r}
+init <- initial_distribution(list(
+  healthy = list(mass = c(1, 0.5, 0), duration = 0),
+  disabled = list(mass = c(0, 0.5, 1), duration = c(0, 0.5, 2))
+))
+res2 <- solve_model(
+  model,
+  init,
+  horizon = 5,
+  steps_per_unit = 12,
+  data = portfolio,
+  record_interval = 1,
+  probability = prob_components()
+)
+str(res2$probability, max.level = 1)
+```
+
+## 9. Making large portfolios fast
+
+The numerical core is C++ parallelised over individuals with OpenMP (set
+`threads =` or `options(smkov.threads = )`). The remaining cost is
+evaluating your functions, and you control it:
+
+1. **Leave out arguments you do not need.** A function without `d` is far
+   cheaper than one with it.
+2. **Split functions that need `d` and covariates** with `sm_product()`,
+   `sm_sum()` and `sm_loglinear()`; each factor is tabulated separately:
+
+   ```{r}
+   mort_disabled <- sm_product(
+     function(t, age) 0.0002 * exp(0.08 * (age + t - 20)),
+     function(d) 1 + 0.5 * exp(-d)
+   )
+   ```
+
+3. **Write genuinely non-separable functions in C++** with `sm_cpp()`: the
+   value at one point `(t, d)`. They run inside the parallel kernel, several
+   durations at a time. The module is compiled once (about a second) and
+   cached on disk, so later sessions load it instantly:
+
+   ```{r, eval = FALSE}
+   mort_disabled <- sm_cpp("0.0002 * exp(0.08 * (age + t - 20)) * (1 + 0.5 * exp(-d))",
+                           data = "age")
+   # conditions on t or d are written with select()
+   annuity <- sm_cpp("0.55 * salary * select(d >= 0.5, 1.0, 2.0 * d)", data = "salary")
+   ```
+
+   Teams can instead compile such functions in their own package and pass
+   them in with `sm_native()`; `?sm_native` shows the three small pieces that
+   takes, and a complete example package is in
+   `system.file("examples", "disabilityhazards", package = "smkov")`.
+
+   `options(smkov.timing = TRUE)` adds `attr(result, "timing")`: the
+   seconds spent evaluating R functions and in the C++ solver.
+
+4. Use **duration limits** when intensities or payments stop changing after
+   some duration (`duration_limits(intensity = , payment = )`), and
+   `duration_limits(probability = )` to cap the duration grid altogether.
+
+## Further reading
+
+* `vignette("shared-calculations", package = "smkov")`: shared covariates and
+  separable intensities.
+* `vignette("from-data", package = "smkov")`: fit rates from transition
+  data, use existing fitted models, and project probabilities and costs.
+* `vignette("compiled-code", package = "smkov")`: `sm_r()`, `sm_cpp()`,
+  tables, XGBoost models and compiled intensities in your own package.
+* `vignette("valuation", package = "smkov")`: every component
+  kind, event timing, several valuations in one solve, tables out.
+* `vignette("policyholder-behaviour", package = "smkov")`: surrender, paid-up
+  policies and rho-modified probabilities.
+* `vignette("long-horizons", package = "smkov")`: trading accuracy for
+  speed on long horizons.
+* `vignette("performance", package = "smkov")`: what costs, and how to see
+  it.
+* `vignette("validation", package = "smkov")`: checks against closed forms,
+  convergence and sensitivities.

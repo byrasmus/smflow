@@ -1,9 +1,9 @@
 # ---- AST lowering to core IR --------------------------------------------------
 #
-# Lower an inlined base R expression directly into the shared smflow::ir::Graph
-# (compiler/include/smflow/ir.h). No C++ strings are constructed in R: in-process
+# Lower an inlined base R expression directly into the shared smkov::ir::Graph
+# (compiler/include/smkov/ir.h). No C++ strings are constructed in R: in-process
 # JIT (jit.h) and OpenCL GPU (gpu/) consume the IR graph directly, and C++
-# source is emitted lazily by core's smflow::ir::to_cpp() only when an external
+# source is emitted lazily by core's smkov::ir::to_cpp() only when an external
 # compiler module, precompiled package, or work counter requests it.
 
 r_fail <- function(...) sm_abort("sm_r(): ", ...)
@@ -512,4 +512,4 @@ r_ir_arith <- function(f, a, st, unnamed) {
 
 # Helpers for core-emitted C++ modules (R's pmin(), pmax(), %%, %/% and whole
 # powers), included before it in the module from the engine's headers.
-.r_preamble <- "#include <smflow/r_ops.h>"
+.r_preamble <- "#include <smkov/r_ops.h>"

@@ -1,11 +1,11 @@
 # ---- the engine's solver for one batch ----------------------------------------
-# The engine plans a batch (smflow::batch::Batch): the contexts each expression
+# The engine plans a batch (smkov::batch::Batch): the contexts each expression
 # is evaluated in and the requests, in the order below. It answers every request
-# from the bound model (smflow::answer::Answers), asking R for a leaf's table or
+# from the bound model (smkov::answer::Answers), asking R for a leaf's table or
 # factor (answer_table(), answer_factor()), and assembles the model the solver
 # takes. run_batch() solves it, and sm_prepare() looks up its fused kernel.
 
-# The bound model's topology as the engine reads it (smflow::batch::Model),
+# The bound model's topology as the engine reads it (smkov::batch::Model),
 # without initial values. The indices are zero-based. Made once per bound model
 # and kept with it, like answer_roots().
 engine_model <- function(plan) {
@@ -74,7 +74,7 @@ batch_evaluator <- function(plan, rows, full_batch, threads) {
   ev
 }
 
-# What owns a request, by its slot (smflow::batch::Slot).
+# What owns a request, by its slot (smkov::batch::Slot).
 .request_owner <- c(rep("exit", 2L), rep("task", 5L), "attachment", rep("view", 2L))
 
 # The expression a request of the engine is for.
@@ -179,7 +179,7 @@ answered_solver <- function(plan, answered, rows = NULL) {
   probability <- plan$probability
   callback <- is.function(probability)
   # Which records the engine keeps for a prob_*() output
-  # (smflow::plan::Output); a probability function reads every density cell.
+  # (smkov::plan::Output); a probability function reads every density cell.
   records <- if (!is.null(probability) && !callback) {
     probability_record(probability$type, !is.null(plan$grid$P))
   }

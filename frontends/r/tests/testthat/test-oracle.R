@@ -200,7 +200,7 @@ expect_permuted_portfolio <- function(kernel, device, backend) {
   start <- lapply(rev(initial), function(x) lapply(x, function(v) v[rows]))
   names(start) <- unname(labels[names(start)])
   cf <- cashflows(ss, benefit = cf_state_rate(claim = benefit))
-  withr::local_options(smflow.kernel = kernel, smflow.gpu_fallback = FALSE)
+  withr::local_options(smkov.kernel = kernel, smkov.gpu_fallback = FALSE)
   result <- solve_model(
     model,
     initial_distribution(start),

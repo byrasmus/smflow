@@ -259,10 +259,10 @@ views_abs <- function() {
 # compiled function was not used; other hints are ignored. Add "N02" to
 # `keys` where no part may run in R, not even a part of one input.
 no_r_fallback <- function(env = parent.frame(), keys = c("N04", "N05", "N12", "N15", "N16")) {
-  withr::local_options(smflow.hints = TRUE, .local_envir = env)
+  withr::local_options(smkov.hints = TRUE, .local_envir = env)
   testthat::local_mocked_bindings(
     sm_hint = function(key, ...) if (key %in% keys) stop("sm_r() fell back: ", ...),
-    .package = "smflow",
+    .package = "smkov",
     .env = env
   )
 }

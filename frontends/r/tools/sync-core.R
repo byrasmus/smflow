@@ -3,7 +3,7 @@
 # The core is written once and used by every language binding. An R source
 # package can only contain files below its own folder, and the installed
 # headers are also what run-time compiled modules and plugin packages
-# (LinkingTo: smflow) include, so the R package carries a byte-identical
+# (LinkingTo: smkov) include, so the R package carries a byte-identical
 # copy. Edit the core, never the copy, then run from the repository root:
 #
 #   Rscript frontends/r/tools/sync-core.R           # update the copy
@@ -22,8 +22,8 @@ script <- sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)
 pkg <- normalizePath(file.path(dirname(script), ".."), winslash = "/")
 root <- file.path(pkg, "..", "..")
 layers <- c("core", "compiler", "runtime", "abi")
-roots <- file.path(root, layers, "include", "smflow")
-to <- file.path(pkg, "inst", "include", "smflow")
+roots <- file.path(root, layers, "include", "smkov")
+to <- file.path(pkg, "inst", "include", "smkov")
 missing <- roots[!dir.exists(roots)]
 if (length(missing)) {
   stop("cannot find the native headers in ", paste(missing, collapse = ", "), call. = FALSE)
@@ -52,13 +52,13 @@ stale <- setdiff(dst, src)
 if (check) {
   if (length(changed) || length(stale)) {
     message(
-      "inst/include/smflow differs from native headers: ",
+      "inst/include/smkov differs from native headers: ",
       paste(c(changed, stale), collapse = ", "),
       "\nRun Rscript frontends/r/tools/sync-core.R"
     )
     quit(status = 1L)
   }
-  cat("inst/include/smflow matches native headers (", length(src), " files)\n", sep = "")
+  cat("inst/include/smkov matches native headers (", length(src), " files)\n", sep = "")
 } else {
   for (f in changed) {
     dir.create(dirname(file.path(to, f)), recursive = TRUE, showWarnings = FALSE)

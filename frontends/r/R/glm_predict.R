@@ -1,8 +1,8 @@
 # Fast low-memory C++ prediction for sm_glm objects.
 #
-# When smflow is loaded, predict(fit, newdata, ...) dispatches here and streams
+# When smkov is loaded, predict(fit, newdata, ...) dispatches here and streams
 # predictions directly from raw columns without ever allocating an N x P
-# model.matrix(). When smflow is not loaded, the object's class c("sm_glm",
+# model.matrix(). When smkov is not loaded, the object's class c("sm_glm",
 # "glm", "lm") falls through cleanly to stats::predict.glm().
 
 #' Fast low-memory predictions from an `sm_glm` object
@@ -25,7 +25,7 @@
 #' @param terms Term names or positive whole-number positions when `type = "terms"`.
 #' @param na.action Function determining how missing values in `newdata` are
 #'   handled (default [stats::na.pass()]).
-#' @param threads Number of CPU threads (default `NULL` uses `smflow.threads`
+#' @param threads Number of CPU threads (default `NULL` uses `smkov.threads`
 #'   option or all available cores).
 #' @param ... Unused; included for S3 generic compatibility.
 #' @return A numeric vector (or matrix for `type = "terms"`), or a list with

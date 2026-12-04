@@ -3,7 +3,7 @@
 # aggregation, and downstream helpers.
 
 test_that("vector horizons match per-policy solves through their partial final intervals", {
-  withr::local_options(smflow.hints = FALSE)
+  withr::local_options(smkov.hints = FALSE)
   ss <- state_space(
     c("healthy", "disabled", "dead"),
     c("healthy -> disabled", "disabled -> healthy", "disabled -> dead", "healthy -> dead")
@@ -42,7 +42,7 @@ test_that("vector horizons match per-policy solves through their partial final i
   ids <- paste0("P", seq_len(nrow(df)))
 
   res_gen <- withr::with_options(
-    list(smflow.kernel = "generic"),
+    list(smkov.kernel = "generic"),
     solve_model(
       m,
       initial = init_st,
@@ -59,7 +59,7 @@ test_that("vector horizons match per-policy solves through their partial final i
     )
   )
   res_fus <- withr::with_options(
-    list(smflow.kernel = "fused"),
+    list(smkov.kernel = "fused"),
     solve_model(
       m,
       initial = init_st,
@@ -88,7 +88,7 @@ test_that("vector horizons match per-policy solves through their partial final i
     n_i <- as.integer(round(horizons[i] * 12))
     h_ceil <- ceiling(horizons[i])
     ref_full <- withr::with_options(
-      list(smflow.kernel = "generic"),
+      list(smkov.kernel = "generic"),
       solve_model(
         m,
         initial = init_st[i],
@@ -160,7 +160,7 @@ test_that("vector horizons match per-policy solves through their partial final i
 })
 
 test_that("heterogeneous initial states prune states and preserve each probability output", {
-  withr::local_options(smflow.hints = FALSE, smflow.kernel = "generic")
+  withr::local_options(smkov.hints = FALSE, smkov.kernel = "generic")
   # Acyclic illness-death: disabled cannot reach healthy (reachability pruning triggers!)
   ss <- state_space(
     c("healthy", "disabled", "dead"),
@@ -222,7 +222,7 @@ test_that("heterogeneous initial states prune states and preserve each probabili
 })
 
 test_that("horizon buckets retain aggregation, preflight and OpenCL parity", {
-  withr::local_options(smflow.hints = FALSE)
+  withr::local_options(smkov.hints = FALSE)
   ss <- state_space(
     c("healthy", "disabled", "dead"),
     c("healthy -> disabled", "disabled -> dead", "healthy -> dead")
@@ -341,7 +341,7 @@ test_that("horizon buckets retain aggregation, preflight and OpenCL parity", {
 
   # Long-horizon acyclic parity (N >= 64 with mixed fractional horizons, generic vs fused)
   res_coh_gen <- withr::with_options(
-    list(smflow.kernel = "generic"),
+    list(smkov.kernel = "generic"),
     solve_model(
       m,
       initial = "healthy",
@@ -356,7 +356,7 @@ test_that("horizon buckets retain aggregation, preflight and OpenCL parity", {
     )
   )
   res_coh_fus <- withr::with_options(
-    list(smflow.kernel = "fused"),
+    list(smkov.kernel = "fused"),
     solve_model(
       m,
       initial = "healthy",
@@ -374,11 +374,11 @@ test_that("horizon buckets retain aggregation, preflight and OpenCL parity", {
   expect_equal(res_coh_gen$cashflows, res_coh_fus$cashflows, tolerance = 1e-12)
 
   # OpenCL GPU 1D, 2D & cohort parity on heterogeneous vector horizons (including partial intervals)
-  devs <- smflow:::.sm_gpu_devices()
+  devs <- smkov:::.sm_gpu_devices()
   if (nrow(devs) > 0L && any(devs$fp64_ok)) {
     for (dev_mode in c("gpu:1d", "gpu:2d", "gpu:cohort")) {
       res_gpu <- withr::with_options(
-        list(smflow.gpu_fallback = FALSE),
+        list(smkov.gpu_fallback = FALSE),
         solve_model(
           m,
           initial = init_st,
@@ -520,7 +520,7 @@ test_that("preflight with sparse recordings does not allocate full step grids", 
 })
 
 test_that("preflight sizes built-in probability arrays and nested outputs", {
-  withr::local_options(smflow.kernel = "generic")
+  withr::local_options(smkov.kernel = "generic")
   ss <- state_space(c("alive", "dead"), "alive -> dead")
   model <- build_model(ss, list("alive -> dead" = 0.1))
   probabilities <- list(

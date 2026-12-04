@@ -23,7 +23,7 @@ mark_r_fallback <- function(leaf, owner, ev, per_step = FALSE) {
   leaf
 }
 
-# ---- the engine's answers (smflow/answer.h) -----------------------------------
+# ---- the engine's answers (smkov/answer.h) -----------------------------------
 # The engine walks every request of a batch through the bound model itself
 # (.sm_answer()): an expression's terms, the axes a tabulated leaf varies over
 # in the context, and the tables it already has for the batch or, when they
@@ -117,7 +117,7 @@ answer_roots <- function(ir) {
   roots
 }
 
-# A traced leaf's table program as the engine runs it (smflow::answer::Program),
+# A traced leaf's table program as the engine runs it (smkov::answer::Program),
 # or NULL when R makes its table (answer_table()). Each argument is t, d, a
 # data column or a parameter, by zero-based position in `data` and `params`.
 answer_program <- function(plan, ev) {

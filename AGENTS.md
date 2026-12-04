@@ -1,4 +1,4 @@
-# Working on smflow
+# Working on smkov
 
 Follow [CONTRIBUTING.md](CONTRIBUTING.md) for layer boundaries, numerical
 parity, formatting, and testing. [The release process](docs/releasing.md)
@@ -20,7 +20,7 @@ defines the Git workflow for people and agents.
   measure against the base on identical inputs and check numerical parity.
 - Update executable examples, help pages, and the bundled agent guide with
   public behavior changes. Add user-visible changes under
-  `# smflow (development version)` in R NEWS.
+  `# smkov (development version)` in R NEWS.
 - Use a separate reviewer agent for release pull requests. Give it the diff
   and evidence, ask for findings against the release checklist, and record
   its verdict in the pull request. Do not review your own work or post
@@ -77,9 +77,9 @@ and scalar, compiled and generic kernels, batches and single people, CPU and GPU
 - [ ] Each fixed bug has a regression test that fails without the fix.
 - [ ] A refactor gives byte-identical generated code or bit-identical results.
 - [ ] Changes to IR passes, lowering, emitters, the evaluator or `fastmath` pass
-      `smflow_random_programs 20000` from the CMake build, besides `ctest`.
-      Changes to the solvers or the planning pass `smflow_random_portfolios 1000`.
-- [ ] The same numbers come from AVX2 dispatch and `-DSMFLOW_NO_DISPATCH`, from
+      `smkov_random_programs 20000` from the CMake build, besides `ctest`.
+      Changes to the solvers or the planning pass `smkov_random_portfolios 1000`.
+- [ ] The same numbers come from AVX2 dispatch and `-DSMKOV_NO_DISPATCH`, from
       the generic and the compiled kernel, from one and several threads, and from
       CPU and OpenCL. List the combinations you could not run.
 - [ ] A new fast path has a test against the general path that also asserts that

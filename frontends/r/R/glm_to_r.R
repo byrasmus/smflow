@@ -1,17 +1,17 @@
 # Convert fitted sm_glm / stats::glm / stats::lm objects into standalone,
-# vectorised, IR-traceable R functions of (t, d, ...) for smflow's solver.
+# vectorised, IR-traceable R functions of (t, d, ...) for smkov's solver.
 #
 # Generated functions contain zero calls to predict(), model.matrix(), or
 # splines::ns()/bs() at run time: orthogonal polynomials expand via their exact
 # 3-term recurrence and B-splines / natural splines compile into exact
-# piecewise Horner polynomials, so smflow's tracer automatically axis-splits
+# piecewise Horner polynomials, so smkov's tracer automatically axis-splits
 # them and lowers them to AVX2+FMA JIT and OpenCL FP64 GPU kernels.
 
-#' Convert a fitted GLM into a standalone `smflow` R function
+#' Convert a fitted GLM into a standalone `smkov` R function
 #'
 #' Generates a self-contained, vectorised R function (typically of `(t, d, ...)`)
 #' from an [sm_glm()], [stats::glm()], or [stats::lm()] object. Because the
-#' generated function uses only elementary vectorised arithmetic, `smflow`'s
+#' generated function uses only elementary vectorised arithmetic, `smkov`'s
 #' tracer automatically axis-splits it across time `t`, duration `d`, and
 #' individual covariates and compiles it to AVX2+FMA JIT (CPU) and OpenCL FP64
 #' (GPU) kernels.
@@ -48,7 +48,7 @@
 #'   compares against character level names such as `sex == "M"`) or `"code"`
 #'   (compares against 1-based integer factor codes such as `sex == 2`, which
 #'   allows full IR/JIT/GPU compilation when passing numeric codes in `data`).
-#'   When used inside [solve_model()] or [sm_prepare()], `smflow` validates
+#'   When used inside [solve_model()] or [sm_prepare()], `smkov` validates
 #'   fitted factor levels, integer codes (`1..nlevels`), and `cut()` break
 #'   ranges once per solve before evaluating (with zero inner-loop overhead).
 #'   Calling the returned function directly in R evaluates without per-call

@@ -18,7 +18,7 @@
 #'   session. It holds native state that [saveRDS()] does not keep; save the model
 #'   and call `sm_prepare()` again after loading it.
 #' @examples
-#' old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE)
+#' old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE)
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' m <- build_model(ss, transitions = list(
 #'   "alive -> dead" = function(t, age, scale) scale * 0.001 * exp(0.08 * (age + t - 30))
@@ -170,7 +170,7 @@ sm_prepare <- function(
   # Pre-resolve compiled fused kernel once (using a 1-row structural probe) so
   # the first timed solve_model(prep, ...) pays zero lookup or compile cost.
   kernel <- NULL
-  kernel_opt <- getOption("smflow.kernel", "auto")
+  kernel_opt <- getOption("smkov.kernel", "auto")
   if (!callback && !identical(kernel_opt, "generic")) {
     probe_plan <- plan
     probe_plan$clock <- new_clock()

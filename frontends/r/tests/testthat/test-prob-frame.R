@@ -65,7 +65,7 @@ frame_near <- function(x, values) {
 }
 
 test_that("prob_full(as_df = TRUE) adds up to prob_state() with one row per duration", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   cases <- list(
     grid_start = list(initial_duration = 0),
     between_cells = list(initial_duration = c(0.1, 0.5, 1.25)),
@@ -123,7 +123,7 @@ test_that("prob_full(as_df = TRUE) adds up to prob_state() with one row per dura
 })
 
 test_that("the duration column places cells, point masses and the tail", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   full <- frame_solve(prob_full(as_df = TRUE), initial_duration = 0.1)
   arrays <- full$probability
   table <- full$outputs$p
@@ -160,7 +160,7 @@ test_that("the duration column places cells, point masses and the tail", {
 })
 
 test_that("the duration column gives the closed-form mean time since entry", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   ss <- state_space(c("alive", "dead"), "alive -> dead")
   model <- build_model(ss, transitions = list("alive -> dead" = 0.4))
   table <- solve_model(
@@ -179,7 +179,7 @@ test_that("the duration column gives the closed-form mean time since entry", {
 })
 
 test_that("each prob_*(as_df = TRUE) table holds its recorded arrays", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   id <- c("a", "b", "c")
   state <- frame_solve(prob_state(as_df = TRUE), id = id)
   expect_identical(state$outputs$p, as.data.frame(state)[c("id", "time", "state", "probability")])
@@ -213,7 +213,7 @@ test_that("each prob_*(as_df = TRUE) table holds its recorded arrays", {
 })
 
 test_that("a selected time must be recorded, however it was computed", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   solve_at <- function(time) {
     solve_model(
       frame_model(),
@@ -272,7 +272,7 @@ test_that("selections are checked and belong to `outputs`", {
 })
 
 test_that("state and id filters match subset() across all prob_*(as_df = TRUE) outputs", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   ids <- c("p1", "p2", "p3")
 
   full_all <- frame_solve(prob_full(as_df = TRUE), id = ids)$outputs$p
@@ -343,7 +343,7 @@ test_that("state and id filters match subset() across all prob_*(as_df = TRUE) o
 })
 
 test_that("how a table is returned does not plan the solve anew", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   old <- .sm_env$plans
   withr::defer(.sm_env$plans <- old)
   .sm_env$plans <- list()
@@ -361,7 +361,7 @@ test_that("how a table is returned does not plan the solve anew", {
 })
 
 test_that("as_df tables of aggregated and prepared solves", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   data <- data.frame(age = c(40, 40, 70))
   state <- frame_solve(prob_state(), data = data, aggregate = TRUE)
   total <- frame_solve(prob_full(as_df = TRUE), data = data, aggregate = TRUE)$outputs$p
@@ -424,7 +424,7 @@ test_that("as_df tables of aggregated and prepared solves", {
 
 test_that("as_df is checked and only changes `outputs`", {
   expect_error(prob_full(as_df = NA), "`as_df` must be TRUE or FALSE")
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   plain <- solve_model(
     frame_model(),
     "healthy",

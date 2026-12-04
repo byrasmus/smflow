@@ -9,13 +9,13 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# Built without SMKOV_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
 # nothing and writes no cache; the numbers are the same.
-compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+compile <- identical(Sys.getenv("SMKOV_VIGNETTE_COMPILE"), "true")
 if (!compile) {
-  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+  options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
 }
-options(smflow.threads = 2)
+options(smkov.threads = 2)
 ```
 
 For a horizon of `H` years with `S` steps per year, the general solver can
@@ -25,7 +25,7 @@ can use exact specializations automatically. Three optional cutoffs reduce
 work for the remaining long-horizon problems.
 
 ```{r}
-library(smflow)
+library(smkov)
 ss <- state_space(c("a", "b"), c("a -> b", "b -> a"))
 f <- function(t, d, x) 0.1 + 0.02 * (d + x + 0.01 * t) + 0.05 * sin(d)
 model <- build_model(ss, transitions = list("a -> b" = f, "b -> a" = f))

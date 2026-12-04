@@ -59,7 +59,7 @@ can name the columns before it, formulas that stand on their own earlier in
 only serve later ones; those are not computed on their own.
 }
 \examples{
-old <- options(smflow.kernel = "generic")  # no compiling (see ?solve_model)
+old <- options(smkov.kernel = "generic")  # no compiling (see ?solve_model)
 ss <- state_space(c("alive", "dead"), "alive -> dead")
 m <- build_model(ss, transitions = list("alive -> dead" = 0.1))
 cf <- cashflows(ss,

@@ -2,7 +2,7 @@
 # (R/rcompile.R). The crosscheck against the same R functions in every
 # context they are used in is in test-engine.R.
 
-rc_code <- function(f) smflow:::r_translate(f, emit_code = TRUE)$code
+rc_code <- function(f) smkov:::r_translate(f, emit_code = TRUE)$code
 
 # A model with `intensity` on disabled -> dead and `payment` as a state rate
 # and a lump on the same transition.

@@ -1,20 +1,20 @@
-#ifndef SMFLOW_R_GRID_INPUTS_H
-#define SMFLOW_R_GRID_INPUTS_H
+#ifndef SMKOV_R_GRID_INPUTS_H
+#define SMKOV_R_GRID_INPUTS_H
 
 #include <Rcpp.h>
 
 #include <cstddef>
 
-#include "../inst/include/smflow/plan.h"
-#include "../inst/include/smflow/tabulate.h"
+#include "../inst/include/smkov/plan.h"
+#include "../inst/include/smkov/tabulate.h"
 
-namespace smflow_r {
+namespace smkov_r {
 
-inline smflow::plan::Limit limit_from_r(SEXP value) {
+inline smkov::plan::Limit limit_from_r(SEXP value) {
   if (Rf_isNull(value)) {
     return {};
   }
-  smflow::plan::Limit limit;
+  smkov::plan::Limit limit;
   limit.set = true;
   limit.value = Rcpp::as<double>(value);
   return limit;
@@ -28,16 +28,16 @@ class TableCoordinate {
               Rcpp::as<double>(input["sb"]), Rcpp::as<double>(input["sn"]),
               Rcpp::as<double>(input["sk"])} {}
 
-  const smflow::table::TableCoord& view() const {
+  const smkov::table::TableCoord& view() const {
     return view_;
   }
 
  private:
   // Keep the coerced vector alive while the engine borrows its buffer.
   Rcpp::NumericVector values_;
-  smflow::table::TableCoord view_;
+  smkov::table::TableCoord view_;
 };
 
-}  // namespace smflow_r
+}  // namespace smkov_r
 
-#endif  // SMFLOW_R_GRID_INPUTS_H
+#endif  // SMKOV_R_GRID_INPUTS_H

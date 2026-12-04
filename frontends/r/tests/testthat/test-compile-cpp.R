@@ -6,7 +6,7 @@
 test_that("sm_cpp() falls back to scalar code and says so when SIMD is required", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
-  withr::local_options(smflow.cpp_cache = withr::local_tempdir())
+  withr::local_options(smkov.cpp_cache = withr::local_tempdir())
   scalar_only <- "double v = d > 1.0 ? 0.02 : 0.01; return v * salary / 1e5;"
   f <- sm_cpp(scalar_only, data = "salary")
   expect_s3_class(f, "sm_spec")
@@ -18,34 +18,34 @@ test_that("sm_cpp() falls back to scalar code and says so when SIMD is required"
 
 
 test_that("the sm_cpp() cache key follows the contents of the installed headers", {
-  hash <- smflow:::headers_hash()
+  hash <- smkov:::headers_hash()
   expect_match(hash, "^[0-9a-f]{32}$")
-  expect_identical(smflow:::headers_hash(), hash)
-  inc <- system.file("include", package = "smflow")
-  native_deps <- smflow:::header_deps(
+  expect_identical(smkov:::headers_hash(), hash)
+  inc <- system.file("include", package = "smkov")
+  native_deps <- smkov:::header_deps(
     inc,
-    c("smflow_plugin.h", "smflow/r_ops.h", "smflow/xgboost.h")
+    c("smkov_plugin.h", "smkov/r_ops.h", "smkov/xgboost.h")
   )
   expect_true(all(
-    c("smflow_plugin.h", "smflow/plugin.h", "smflow/fastmath.h", "smflow/simd.h") %in% native_deps
+    c("smkov_plugin.h", "smkov/plugin.h", "smkov/fastmath.h", "smkov/simd.h") %in% native_deps
   ))
-  expect_false(any(c("smflow/solver.h", "smflow/plan.h", "smflow/fused.h") %in% native_deps))
-  fused_deps <- smflow:::header_deps(inc, "smflow/fused.h")
+  expect_false(any(c("smkov/solver.h", "smkov/plan.h", "smkov/fused.h") %in% native_deps))
+  fused_deps <- smkov:::header_deps(inc, "smkov/fused.h")
   expect_true(all(
-    c("smflow/fused.h", "smflow/kernel.h", "smflow/fastmath.h", "smflow/simd.h") %in% fused_deps
+    c("smkov/fused.h", "smkov/kernel.h", "smkov/fastmath.h", "smkov/simd.h") %in% fused_deps
   ))
-  expect_false(any(c("smflow/solver.h", "smflow/plan.h") %in% fused_deps))
+  expect_false(any(c("smkov/solver.h", "smkov/plan.h") %in% fused_deps))
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
   dir <- withr::local_tempdir()
-  withr::local_options(smflow.cpp_cache = dir, smflow.hints = FALSE)
+  withr::local_options(smkov.cpp_cache = dir, smkov.hints = FALSE)
   modules <- function() length(list.files(dir, pattern = paste0("\\", .Platform$dynlib.ext, "$")))
   sm_cpp("0.1 + 0.0 * d", simd = FALSE)
   expect_identical(modules(), 1L)
   sm_cpp("0.1 + 0.0 * d", simd = FALSE) # same code, same headers: reused
   expect_identical(modules(), 1L)
   # headers with other contents: the cached module must not be reused
-  env <- smflow:::.sm_env
+  env <- smkov:::.sm_env
   old_hash <- env$headers_hash
   withr::defer(env$headers_hash <- old_hash)
   env$headers_hash <- "0123456789abcdef0123456789abcdef"
@@ -56,28 +56,28 @@ test_that("the sm_cpp() cache key follows the contents of the installed headers"
 test_that("compile flags stored by an earlier version are chosen again", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
-  withr::local_options(smflow.cpp_cache = withr::local_tempdir(), smflow.cpp_native_isa = TRUE)
-  env <- smflow:::.sm_env
+  withr::local_options(smkov.cpp_cache = withr::local_tempdir(), smkov.cpp_native_isa = TRUE)
+  env <- smkov:::.sm_env
   old <- env$compile_flags_native
   withr::defer(env$compile_flags_native <- old)
-  stored <- smflow:::cpp_toolchain_new()
+  stored <- smkov:::cpp_toolchain_new()
   stored$compile_flags_native <- "-DSM_STORED_FLAGS"
-  smflow:::cpp_toolchain_write_disk(stored)
+  smkov:::cpp_toolchain_write_disk(stored)
   env$compile_flags_native <- NULL
-  expect_identical(smflow:::cpp_compile_flags(), "-DSM_STORED_FLAGS")
+  expect_identical(smkov:::cpp_compile_flags(), "-DSM_STORED_FLAGS")
   stored$version <- stored$version - 1L
-  smflow:::cpp_toolchain_write_disk(stored)
+  smkov:::cpp_toolchain_write_disk(stored)
   env$compile_flags_native <- NULL
   # without this flag Clang leaves the kernels' SIMD multiply-adds unfused
-  expect_match(smflow:::cpp_compile_flags(), "-ffp-contract=fast", fixed = TRUE)
+  expect_match(smkov:::cpp_compile_flags(), "-ffp-contract=fast", fixed = TRUE)
 })
 
 test_that("sm_cpp() says so when it falls back to scalar code", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
-  skip_if_not(smflow:::.sm_simd_available(), "no SIMD support in this build")
-  withr::local_options(smflow.cpp_cache = withr::local_tempdir(), smflow.hints = TRUE)
-  env <- smflow:::.sm_env
+  skip_if_not(smkov:::.sm_simd_available(), "no SIMD support in this build")
+  withr::local_options(smkov.cpp_cache = withr::local_tempdir(), smkov.hints = TRUE)
+  env <- smkov:::.sm_env
   old <- env$hinted
   withr::defer(env$hinted <- old)
   env$hinted <- NULL
@@ -85,7 +85,7 @@ test_that("sm_cpp() says so when it falls back to scalar code", {
     f <- sm_cpp("double v = d > 1.0 ? 0.02 : 0.01; return v;"),
     "N09:.*compiled as scalar code"
   )
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   ss <- state_space(c("alive", "dead"), "alive -> dead")
   m <- build_model(ss, transitions = list("alive -> dead" = f))
   scalar <- solve_model(m, "alive", 2, 4)
@@ -102,9 +102,9 @@ test_that("sm_cpp() says so when it falls back to scalar code", {
 test_that("dual-pack SIMD matches scalar across single-point, dual, single-pack and padded rows", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
-  skip_if_not(smflow:::.sm_simd_available(), "no SIMD support in this build")
+  skip_if_not(smkov:::.sm_simd_available(), "no SIMD support in this build")
   local_test_cache()
-  withr::local_options(smflow.hints = FALSE)
+  withr::local_options(smkov.hints = FALSE)
   code <- "
     real h[8], y[8];
     const real z = 0.01 * age + 0.1 * t + 0.2 * d;

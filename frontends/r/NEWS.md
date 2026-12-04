@@ -1,4 +1,4 @@
-# smflow (development version)
+# smkov (development version)
 
 - Kernels for models where people only start in states, and nobody can enter
   one, compile with Apple Clang. These models used the slower generic kernel on
@@ -27,7 +27,7 @@
   computed with a dispersion of 1, also in `summary()` and `vcov()`. Predictions
   without `newdata` include the rows that `na.exclude` left out.
 
-# smflow 0.2.0
+# smkov 0.2.0
 
 First public release.
 

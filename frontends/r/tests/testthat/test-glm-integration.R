@@ -34,7 +34,7 @@ test_that("GLM formula fits and term predictions match stats::glm", {
   expect_equal(t_sm$se.fit, t_ref$se.fit, tolerance = 1e-7)
 })
 
-test_that("saved sm_glm objects work with stats::predict.glm() when smflow is NOT loaded", {
+test_that("saved sm_glm objects work with stats::predict.glm() when smkov is NOT loaded", {
   set.seed(505)
   n <- 250L
   df <- data.frame(
@@ -52,7 +52,7 @@ test_that("saved sm_glm objects work with stats::predict.glm() when smflow is NO
   )
   nd <- df[1:25, ]
 
-  # Predictions with smflow loaded (fast low-memory C++ path)
+  # Predictions with smkov loaded (fast low-memory C++ path)
   p_sm_resp <- predict(fit, newdata = nd, type = "response", se.fit = TRUE)
   p_sm_link <- predict(fit, newdata = nd, type = "link")
   p_sm_terms <- predict(fit, newdata = nd, type = "terms")
@@ -64,17 +64,17 @@ test_that("saved sm_glm objects work with stats::predict.glm() when smflow is NO
   saveRDS(fit, rds_fit)
   saveRDS(nd, rds_nd)
 
-  # Subprocess with --vanilla and WITHOUT loading smflow (and without training data in memory)
+  # Subprocess with --vanilla and WITHOUT loading smkov (and without training data in memory)
   rscript <- file.path(R.home("bin"), "Rscript")
   scr_file <- tempfile(fileext = ".R")
   on.exit(unlink(scr_file), add = TRUE)
   writeLines(
     c(
-      "stopifnot(!isNamespaceLoaded('smflow'))",
+      "stopifnot(!isNamespaceLoaded('smkov'))",
       sprintf("fit <- readRDS(%s)", deparse1(rds_fit)),
       sprintf("nd <- readRDS(%s)", deparse1(rds_nd)),
       "out <- list(",
-      "  loaded = isNamespaceLoaded('smflow'),",
+      "  loaded = isNamespaceLoaded('smkov'),",
       "  resp = stats::predict(fit, newdata = nd, type = 'response', se.fit = TRUE),",
       "  link = stats::predict(fit, newdata = nd, type = 'link'),",
       "  vcov = stats::vcov(fit)",
@@ -206,7 +206,7 @@ test_that("glm_to_r() matches predict() and integrates with solve_model() via IR
     )
   )
 
-  old <- options(smflow.kernel = "generic")
+  old <- options(smkov.kernel = "generic")
   on.exit(options(old), add = TRUE)
   res_ir <- solve_model(
     m_ir,

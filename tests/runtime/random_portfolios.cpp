@@ -11,7 +11,7 @@
 // and is the reference here. The reference must also keep a total probability of
 // one.
 //
-//   smflow_random_portfolios [models] [first seed]
+//   smkov_random_portfolios [models] [first seed]
 //
 // A failure prints the seed; run `1 <seed>` to repeat it.
 
@@ -25,11 +25,11 @@
 #include <string>
 #include <vector>
 
-#include "smflow/solve.h"
+#include "smkov/solve.h"
 
 namespace {
 
-namespace model = smflow::model;
+namespace model = smkov::model;
 using model::Function;
 
 constexpr double kTolerance = 1e-12;
@@ -64,7 +64,7 @@ struct RandomModel {
   int horizon = 1;
   int steps = 1;
   int records = 1;
-  smflow::plan::Output probability = smflow::plan::OUTPUT_STATE;
+  smkov::plan::Output probability = smkov::plan::OUTPUT_STATE;
   std::vector<double> covariate;  // one for each person
 };
 
@@ -140,7 +140,7 @@ RandomModel make_model(unsigned seed) {
   m.horizon = random.pick({2, 4, 8});
   m.steps = random.pick(kSteps);
   m.records = random.pick({2, 4, 8, 16});
-  m.probability = random.pick({smflow::plan::OUTPUT_STATE, smflow::plan::OUTPUT_COMPONENTS});
+  m.probability = random.pick({smkov::plan::OUTPUT_STATE, smkov::plan::OUTPUT_COMPONENTS});
   const int people = random.pick(kPortfolioSizes);
   for (int person = 0; person < people; ++person)
     m.covariate.push_back(random.uniform());
@@ -148,7 +148,7 @@ RandomModel make_model(unsigned seed) {
 }
 
 // Projects `count` people from `first`.
-model::Result project(const RandomModel& m, smflow::plan::Output probability, int first, int count,
+model::Result project(const RandomModel& m, smkov::plan::Output probability, int first, int count,
                       int threads) {
   const double* x = m.covariate.data() + first;
   const auto person = [x](int i) { return x[i]; };
@@ -264,7 +264,7 @@ bool check_model(unsigned seed) {
   const model::Result threaded = project(m, m.probability, 0, people, 3);
   bool ok = true;
   for (int person = 0; person < people && ok; ++person) {
-    const model::Result reference = project(m, smflow::plan::OUTPUT_FULL, person, 1, 1);
+    const model::Result reference = project(m, smkov::plan::OUTPUT_FULL, person, 1, 1);
     const std::vector<double> probability = occupancy(reference, 0);
     const std::vector<double> paid = payments(reference, 0);
     const auto check = [&](const char* what, double error) {

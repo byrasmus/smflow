@@ -1,5 +1,5 @@
 name: Bug report
-description: Report a numerical mismatch, crash, build error, or unexpected behavior in smflow.
+description: Report a numerical mismatch, crash, build error, or unexpected behavior in smkov.
 labels: ["bug"]
 body:
   - type: markdown
@@ -14,7 +14,7 @@ body:
         - R package (r/)
         - C++17 core (core/)
         - C++ OpenCL GPU (runtime/)
-        - C ABI (smflow_c)
+        - C ABI (smkov_c)
     validations:
       required: true
   - type: textarea

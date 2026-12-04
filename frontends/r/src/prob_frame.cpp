@@ -1,10 +1,10 @@
-// R binding of probability frames (smflow/prob_frame.h): borrows the recorded
+// R binding of probability frames (smkov/prob_frame.h): borrows the recorded
 // arrays and writes data frame columns directly in C++, covering both
 // duration-level tables (prob_density, prob_point_mass, prob_tail, prob_full)
 // and state-level tables (prob_state, prob_density_marginal, prob_components,
 // and as.data.frame.sm_result()).
 
-#include "../inst/include/smflow/prob_frame.h"
+#include "../inst/include/smkov/prob_frame.h"
 
 #include <Rcpp.h>
 
@@ -14,7 +14,7 @@
 #include "r_errors.h"
 
 using namespace Rcpp;
-namespace prob_frame = smflow::prob_frame;
+namespace prob_frame = smkov::prob_frame;
 
 namespace {
 

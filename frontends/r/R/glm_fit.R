@@ -175,8 +175,8 @@ glm_pack_fit_options <- function(
     keep_fitted = keep_fitted,
     compute_aic = TRUE,
     device_mode = device_mode,
-    gpu_device = as.integer(getOption("smflow.gpu_device", -1L)),
-    gpu_fallback = isTRUE(getOption("smflow.gpu_fallback", TRUE))
+    gpu_device = as.integer(getOption("smkov.gpu_device", -1L)),
+    gpu_fallback = isTRUE(getOption("smkov.gpu_fallback", TRUE))
   )
 }
 
@@ -239,7 +239,7 @@ glm_fit_constants <- function() {
 }
 
 glm_parse_device <- function(device) {
-  d <- device %||% getOption("smflow.device", "auto")
+  d <- device %||% getOption("smkov.device", "auto")
   if (!is.character(d) || length(d) != 1L || is.na(d)) {
     sm_abort("`device` must be 'auto', 'cpu', or 'gpu'.")
   }
@@ -384,7 +384,7 @@ glm_prepare_response <- function(y_raw, weights, family_id) {
 }
 
 # Build a compact P x P stats-compatible "qr" object so stats::predict.glm(),
-# stats::vcov(), and stats::summary.glm() work without smflow loaded.
+# stats::vcov(), and stats::summary.glm() work without smkov loaded.
 glm_build_qr <- function(r_mat, pivot, rank, col_names, rank_tol) {
   p <- length(col_names)
   colnames(r_mat) <- col_names[pivot]

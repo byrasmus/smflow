@@ -1,7 +1,7 @@
 #' Compile an R function through the expression IR
 #'
 #' `sm_r()` takes an intensity or payment written as an ordinary R function
-#' and lowers it directly into the shared expression IR (`smflow::ir::Graph`),
+#' and lowers it directly into the shared expression IR (`smkov::ir::Graph`),
 #' which [solve_model()] compiles in-process (AVX2+FMA JIT or portable SIMD
 #' bytecode on CPU, and inlined FP64 on OpenCL GPU) and calls from its parallel
 #' kernel like an [sm_cpp()] function: no R code runs during the solve, also
@@ -66,7 +66,7 @@
 #' @section Compilation:
 #' By default, `sm_r()` compiles in-process from the expression IR (cached in
 #' memory for the session) and needs no external C++ toolchain. When
-#' `options(smflow.ir_jit = "off")` or [sm_precompile()] is used, the engine
+#' `options(smkov.ir_jit = "off")` or [sm_precompile()] is used, the engine
 #' emits C++ from the IR on demand and compiles a disk-cached module with the
 #' C++ toolchain (Rtools on Windows). An `sm_r()` function can be used wherever
 #' an intensity or a payment can, also inside [sm_product()] and [sm_sum()],
@@ -89,7 +89,7 @@
 #' `rates[cbind(i, j)]`. Supported functions may be qualified with
 #' `base::`, `stats::`, or `utils::`.
 #'
-#' To opt out, set `options(smflow.auto_r = FALSE)`. Set before the model,
+#' To opt out, set `options(smkov.auto_r = FALSE)`. Set before the model,
 #' the cashflows and the views are built, it keeps plain functions exactly as
 #' they are. Set later, before a solve, it still means that nothing of a plain
 #' function is compiled: the parts are evaluated in R.

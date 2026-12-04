@@ -35,7 +35,7 @@ reaches a target.
 }
 
 Payment functions follow the same conventions as intensities (see
-\link{smflow-package}). Use \code{\link[=cf_scaled]{cf_scaled()}} to share one duration-dependent
+\link{smkov-package}). Use \code{\link[=cf_scaled]{cf_scaled()}} to share one duration-dependent
 payment "core" between several components that differ only by a weight;
 the core is then integrated once per step.
 }

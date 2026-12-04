@@ -421,7 +421,7 @@ test_that("the plan follows the columns of a table, not their names", {
 })
 
 test_that("view_table() and view_*(as_df = TRUE) filter by from, to and id without re-planning", {
-  withr::local_options(smflow.device = "cpu")
+  withr::local_options(smkov.device = "cpu")
   ids <- c("p1", "p2")
   full <- solve_formulas(
     outputs = list(

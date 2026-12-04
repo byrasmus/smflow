@@ -1,10 +1,10 @@
-# smflow in C and C++
+# smkov in C and C++
 
 The examples use the [shared native engine](../core/README.md). Build them
 from the repository root with CMake 3.20+ and a C++17 compiler.
 
 These projection examples use supplied rates. To estimate rates first,
-see the [native GLM interface](../core/include/smflow/glm.h) or the
+see the [native GLM interface](../core/include/smkov/glm.h) or the
 [R fit-to-projection guide](../frontends/r/vignettes/from-data.Rmd).
 
 ## Quickstart
@@ -15,13 +15,13 @@ It projects healthy, disabled, and dead states over 30 years with monthly
 steps and annual recordings. It requests occupancy, yearly cashflows, and
 present values at a 2% annual discount rate.
 
-The example builds a `smflow::model::Model`, sets the grid and outputs in a
-`SolveRequest`, and calls `smflow::model::solve()`. The program prints each
+The example builds a `smkov::model::Model`, sets the grid and outputs in a
+`SolveRequest`, and calls `smkov::model::solve()`. The program prints each
 person's final state probabilities, final-year cashflow, and present value.
 
 ```sh
 cmake -S . -B build-cpp
-cmake --build build-cpp --target smflow_portfolio
+cmake --build build-cpp --target smkov_portfolio
 ctest --test-dir build-cpp -R "^portfolio$" --verbose
 ```
 
@@ -32,32 +32,32 @@ With Visual Studio or Xcode, pass `--config Release` to `cmake --build` and
 
 The [C portfolio example](portfolio.c) uses the same scenario and
 outputs with the versioned C ABI. It passes arrays and callbacks to
-`smflow_v1_prepare()` and `smflow_v1_solve()`, reads the outputs, and frees
+`smkov_v1_prepare()` and `smkov_v1_solve()`, reads the outputs, and frees
 the model and result handles. For zero-callback native speed from C or foreign
 languages, the [C ABI test](../tests/abi/c_api.c) also exercises the v1
-IR builder (`smflow_v1_ir_*`), in-process JIT (`smflow_v1_bind_ir`), and native
-row-function bindings (`smflow_v1_bind_native`) backed by built-in fused
+IR builder (`smkov_v1_ir_*`), in-process JIT (`smkov_v1_bind_ir`), and native
+row-function bindings (`smkov_v1_bind_native`) backed by built-in fused
 kernels.
 
 On Unix, the example and the ABI test link the math library because they
 call `exp()` directly.
 
 ```sh
-cmake -S . -B build-cpp -DSMFLOW_BUILD_C_API=ON
-cmake --build build-cpp --target smflow_portfolio_c
+cmake -S . -B build-cpp -DSMKOV_BUILD_C_API=ON
+cmake --build build-cpp --target smkov_portfolio_c
 ctest --test-dir build-cpp -R "^portfolio_c$" --verbose
 ```
 
-## Add smflow to a CMake project
+## Add smkov to a CMake project
 
 ```cmake
-add_subdirectory(path/to/smflow smflow)
-target_link_libraries(my_app PRIVATE smflow::core)
+add_subdirectory(path/to/smkov smkov)
+target_link_libraries(my_app PRIVATE smkov::core)
 ```
 
-Include [`smflow/solve.h`](../runtime/include/smflow/solve.h) for the named model
-API. C clients enable `SMFLOW_BUILD_C_API`, link `smflow_c`, and include
-[`smflow/c_api.h`](../abi/include/smflow/c_api.h).
+Include [`smkov/solve.h`](../runtime/include/smkov/solve.h) for the named model
+API. C clients enable `SMKOV_BUILD_C_API`, link `smkov_c`, and include
+[`smkov/c_api.h`](../abi/include/smkov/c_api.h).
 
 ## OpenCL and verification
 
@@ -66,7 +66,7 @@ planner, CPU fallback, and agreement with a compatible float64 GPU. OpenCL
 loads at runtime. Enable the program when configuring from the repository root.
 
 ```sh
-cmake -S . -B build-cpp -DSMFLOW_BUILD_C_API=ON -DSMFLOW_BUILD_GPU_EXAMPLES=ON
+cmake -S . -B build-cpp -DSMKOV_BUILD_C_API=ON -DSMKOV_BUILD_GPU_EXAMPLES=ON
 cmake --build build-cpp --parallel
 ctest --test-dir build-cpp --output-on-failure
 ```

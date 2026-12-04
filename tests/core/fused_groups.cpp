@@ -1,7 +1,7 @@
 // Verify shared fused SIMD results against ordinary lanes with the same model.
 
-#include <smflow/fused.h>
-#include <smflow/solver.h>
+#include <smkov/fused.h>
+#include <smkov/solver.h>
 
 #include <cmath>
 #include <cstdio>
@@ -10,7 +10,7 @@
 
 namespace {
 
-using namespace smflow::fused;
+using namespace smkov::fused;
 
 struct GroupModel
     : model<0, 23, 1, 1, 0,
@@ -32,7 +32,7 @@ struct Fixture {
   static constexpr double kInitial[] = {1.0, 0.0, 0.0};
   std::vector<double> exit_rates;
   std::vector<double> amounts;
-  smflow::ModelSpec spec;
+  smkov::ModelSpec spec;
 
   explicit Fixture(int individuals, bool varies_amount, bool varies_event)
       : exit_rates(kSteps), amounts(individuals) {
@@ -60,7 +60,7 @@ struct Fixture {
     spec.states[1].incoming = true;
     spec.states[1].exits.push_back({2, table(exit_rates.data(), exit_rates.size(), 0, 1), {}});
     spec.states[2].incoming = true;
-    smflow::TaskSpec payment;
+    smkov::TaskSpec payment;
     payment.kind = SCHEDULED;
     payment.point =
         varies_amount ? table(amounts.data(), amounts.size(), 1, 0) : table(&kAmount, 1, 0, 0);
@@ -72,9 +72,9 @@ struct Fixture {
     spec.views = {{{}, {}, false, {{0}}}, {{}, {}, true, {{0}}}};
   }
 
-  static smflow::ExprSpec table(const double* values, std::size_t len, long individuals,
-                                long duration) {
-    smflow::FactorSpec factor;
+  static smkov::ExprSpec table(const double* values, std::size_t len, long individuals,
+                               long duration) {
+    smkov::FactorSpec factor;
     factor.v = values;
     factor.len = len;
     factor.sb = individuals;
@@ -84,8 +84,8 @@ struct Fixture {
 };
 
 template <class Kernel>
-smflow::KernelEntry entry(bool group) {
-  smflow::KernelEntry result;
+smkov::KernelEntry entry(bool group) {
+  smkov::KernelEntry result;
   result.group = group;
   result.lanes = [] { return Kernel::kLanes; };
   result.work = [](const sm_kernel_io* io) { return sizeof(double) * Kernel::workspace(io); };
@@ -102,7 +102,7 @@ bool identical(const std::vector<double>& a, const std::vector<double>& b) {
          (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(double)) == 0);
 }
 
-bool identical(const smflow::Solver& a, const smflow::Solver& b) {
+bool identical(const smkov::Solver& a, const smkov::Solver& b) {
   for (int type = 0; type < 5; ++type) {
     if (!identical(a.rec[type], b.rec[type]))
       return false;
@@ -146,7 +146,7 @@ bool close_vec(const std::vector<double>& a, const std::vector<double>& b, doubl
 }
 
 bool check_native_row_lanes() {
-#if SM_HAVE_SIMD && !defined(SMFLOW_COUNTERS)
+#if SM_HAVE_SIMD && !defined(SMKOV_COUNTERS)
   static_assert(NativeRowLanesKernel::kUseRowLanes,
                 "native point/payment leaves must activate SIMD row lanes");
 #endif
@@ -163,8 +163,8 @@ bool check_native_row_lanes() {
     x_cov[b] = 1.0 + 0.25 * b;
 
   double par_dummy = 0.0;
-  auto make_native = [&](smflow::sm_row_fn fn) -> smflow::ExprSpec {
-    smflow::FactorSpec f;
+  auto make_native = [&](smkov::sm_row_fn fn) -> smkov::ExprSpec {
+    smkov::FactorSpec f;
     f.fn = fn;
     f.t = {t_vals.data(), t_vals.size(), 0, 1, 0};
     f.d = {d_zero.data(), d_zero.size(), 0, 0, 0};
@@ -176,7 +176,7 @@ bool check_native_row_lanes() {
     return {{{f}}};
   };
 
-  smflow::ModelSpec spec;
+  smkov::ModelSpec spec;
   spec.B = kInd;
   spec.S = 3;
   spec.N = kSteps;
@@ -198,7 +198,7 @@ bool check_native_row_lanes() {
   spec.states[1].exits.push_back(
       {2, Fixture::table(exit_rates.data(), exit_rates.size(), 0, 1), {}});
   spec.states[2].incoming = true;
-  smflow::TaskSpec rate;
+  smkov::TaskSpec rate;
   rate.kind = STATE_RATE;
   rate.state = 0;
   rate.point = make_native(&native_pay_fn);
@@ -207,10 +207,10 @@ bool check_native_row_lanes() {
   spec.views = {{{}, {}, false, {{0}}}, {{}, {}, true, {{0}}}};
 
   const auto ke = entry<NativeRowLanesKernel>(false);
-  smflow::Solver ref(spec);
-  smflow::Solver fused(spec);
-  smflow::solve_whole(ref, 1, nullptr, [] {});
-  smflow::solve_whole(fused, 1, &ke, [] {});
+  smkov::Solver ref(spec);
+  smkov::Solver fused(spec);
+  smkov::solve_whole(ref, 1, nullptr, [] {});
+  smkov::solve_whole(fused, 1, &ke, [] {});
   return close_vec(ref.rec[0], fused.rec[0], 1e-12) &&
          close_vec(ref.stream_rec, fused.stream_rec, 1e-12) &&
          close_vec(ref.terminal, fused.terminal, 1e-12);
@@ -238,14 +238,14 @@ struct DurWeightedModel
             list<att<0, 1, expr<>>>, list<wview<1, 0, 0, expr<>, expr<>, src<0>>>> {};
 
 bool check_sched_group_weighted_views() {
-#ifndef SMFLOW_COUNTERS
+#ifndef SMKOV_COUNTERS
   static_assert(kernel<SchedWeightedModel>::kSchedGroupEligible,
                 "fixture must exercise sched_group_step");
 #endif
   Fixture fixture(17, false, true);
   fixture.spec.rec_mask = SchedWeightedModel::rec_mask;
   const double second_amount = 25.0;
-  smflow::TaskSpec second = fixture.spec.tasks.front();
+  smkov::TaskSpec second = fixture.spec.tasks.front();
   second.point = Fixture::table(&second_amount, 1, 0, 0);
   second.ev_idx.front() = 9;
   fixture.spec.tasks.push_back(std::move(second));
@@ -255,16 +255,16 @@ bool check_sched_group_weighted_views() {
   fixture.spec.views[0].coeffs = {{-2.5, 0.25}};
   fixture.spec.views[1].coeffs = {{-1.75, 0.5}};
   const auto ke = entry<kernel<SchedWeightedModel>>(true);
-  smflow::Solver ref(fixture.spec);
-  smflow::Solver grouped(fixture.spec);
-  smflow::solve_whole(ref, 1, nullptr, [] {});
-  smflow::solve_whole(grouped, 1, &ke, [] {});
+  smkov::Solver ref(fixture.spec);
+  smkov::Solver grouped(fixture.spec);
+  smkov::solve_whole(ref, 1, nullptr, [] {});
+  smkov::solve_whole(grouped, 1, &ke, [] {});
   return grouped.shared_states && close_vec(ref.stream_rec, grouped.stream_rec, 1e-12) &&
          close_vec(ref.terminal, grouped.terminal, 1e-12);
 }
 
 bool check_dur_group_weighted_views() {
-#ifndef SMFLOW_COUNTERS
+#ifndef SMKOV_COUNTERS
   static_assert(kernel<DurWeightedModel>::kDurGroupEligible,
                 "fixture must exercise dur_group_step");
 #endif
@@ -273,7 +273,7 @@ bool check_dur_group_weighted_views() {
   std::vector<double> exit_rates(kSteps);
   for (int cell = 0; cell < kSteps; ++cell)
     exit_rates[cell] = 0.05 + 0.002 * cell;
-  smflow::ModelSpec spec;
+  smkov::ModelSpec spec;
   spec.B = kInd;
   spec.S = 3;
   spec.N = kSteps;
@@ -295,7 +295,7 @@ bool check_dur_group_weighted_views() {
   spec.states[1].exits.push_back(
       {2, Fixture::table(exit_rates.data(), exit_rates.size(), 0, 1), {}});
   spec.states[2].incoming = true;
-  smflow::TaskSpec dur;
+  smkov::TaskSpec dur;
   dur.kind = DURATION;
   dur.state = 1;
   dur.value = Fixture::table(&amount, 1, 0, 0);
@@ -305,34 +305,34 @@ bool check_dur_group_weighted_views() {
     dur.dur_cell[individual] = 2 + (individual % 5);
   spec.tasks.push_back(std::move(dur));
   spec.atts.push_back({0, true, {}});
-  smflow::ViewSpec vw;
+  smkov::ViewSpec vw;
   vw.terminal = true;
   vw.sources = {{0}};
   vw.coeffs = {{-3.25}};
   spec.views = {std::move(vw)};
 
   const auto ke = entry<kernel<DurWeightedModel>>(true);
-  smflow::Solver ref(spec);
-  smflow::Solver grouped(spec);
-  smflow::solve_whole(ref, 1, nullptr, [] {});
-  smflow::solve_whole(grouped, 1, &ke, [] {});
+  smkov::Solver ref(spec);
+  smkov::Solver grouped(spec);
+  smkov::solve_whole(ref, 1, nullptr, [] {});
+  smkov::solve_whole(grouped, 1, &ke, [] {});
   return grouped.shared_states && close_vec(ref.terminal, grouped.terminal, 1e-12);
 }
 
 }  // namespace
 
 int main() {
-#if SM_HAVE_SIMD && !defined(SMFLOW_COUNTERS)
+#if SM_HAVE_SIMD && !defined(SMKOV_COUNTERS)
   static_assert(GroupKernel::kLanes > 1, "fixture must exercise SIMD row lanes");
 #endif
   const auto lanes = entry<GroupKernel>(false);
   const auto groups = entry<GroupKernel>(true);
   for (int scenario = 0; scenario < 3; ++scenario) {
     const Fixture fixture(97, scenario == 1, scenario == 2);
-    smflow::Solver base(fixture.spec);
-    smflow::Solver shared(fixture.spec);
-    smflow::solve_whole(base, 1, &lanes, [] {});
-    smflow::solve_whole(shared, 3, &groups, [] {});
+    smkov::Solver base(fixture.spec);
+    smkov::Solver shared(fixture.spec);
+    smkov::solve_whole(base, 1, &lanes, [] {});
+    smkov::solve_whole(shared, 3, &groups, [] {});
     if (!shared.shared_states || !identical(base, shared)) {
       std::fputs("grouped fused outputs differ from ordinary lanes\n", stderr);
       return 1;

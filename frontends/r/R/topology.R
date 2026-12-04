@@ -39,7 +39,7 @@ state_space <- function(states, transitions) {
   if (anyNA(tr)) {
     sm_abort("`transitions` contains an NA endpoint. Use a state name for each endpoint.")
   }
-  # checked and ordered by the engine (smflow::model::make_state_space())
+  # checked and ordered by the engine (smkov::model::make_state_space())
   checked <- .sm_state_space(states, as.character(tr[, 1L]), as.character(tr[, 2L]))
   tr <- cbind(from = states[checked$from], to = states[checked$to])
   structure(

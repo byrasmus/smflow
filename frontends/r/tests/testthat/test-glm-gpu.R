@@ -83,7 +83,7 @@ test_that("sm_glm OpenCL FP64 GPU backend matches CPU elementwise", {
 test_that("OpenCL GLM validates fitting options before using them", {
   devices <- sm_devices()
   skip_if_not(any(devices$type == "gpu" & devices$usable), "No usable FP64 OpenCL GPU available")
-  withr::local_options(smflow.gpu_fallback = FALSE)
+  withr::local_options(smkov.gpu_fallback = FALSE)
   design <- cbind(1, c(-1, 0, 1))
   response <- c(2, 5, 8)
 
@@ -104,7 +104,7 @@ test_that("OpenCL GLM validates fitting options before using them", {
 test_that("OpenCL GLM preserves aligned starts when compression is requested", {
   devices <- sm_devices()
   skip_if_not(any(devices$type == "gpu" & devices$usable), "No usable FP64 OpenCL GPU available")
-  withr::local_options(smflow.gpu_fallback = FALSE)
+  withr::local_options(smkov.gpu_fallback = FALSE)
   rows <- seq_len(512L)
   data <- data.frame(x = rows %% 2L, y = 2 + rows %% 3L, eta = 0.1 * (rows %% 7L))
   take <- rev(rows)[seq_len(256L)]
@@ -138,7 +138,7 @@ test_that("OpenCL GLM preserves aligned starts when compression is requested", {
 test_that("OpenCL GLM matches CPU on ill-centred predictors and non-canonical recovery", {
   devices <- sm_devices()
   skip_if_not(any(devices$type == "gpu" & devices$usable), "No usable FP64 OpenCL GPU available")
-  withr::local_options(smflow.gpu_fallback = FALSE)
+  withr::local_options(smkov.gpu_fallback = FALSE)
 
   set.seed(910)
   n <- 1000L
