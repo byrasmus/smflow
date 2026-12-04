@@ -81,8 +81,8 @@
 #'   `weights`, and `residuals`; when `FALSE`, omits those \eqn{O(N)} vectors
 #'   to keep fitted objects compact.
 #' @return An object of class `c("sm_glm", "glm", "lm")`.
-#' @seealso [predict.sm_glm()], [glm_to_r()], [sm_glm.fit()], [sm_tweedie()],
-#'   [sm_negbin()]
+#' @seealso [predict.sm_glm()], [as_sm_glm()], [glm_to_r()], [sm_glm.fit()],
+#'   [sm_tweedie()], [sm_negbin()]
 #' @examples
 #' set.seed(1)
 #' df <- data.frame(

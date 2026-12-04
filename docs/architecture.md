@@ -233,7 +233,7 @@ exports only its own include tree to C clients.
   - Symbolic tracing & IR: `trace.R`, `trace_symbolic.R`, `trace_mask*.R`, `ir.R`, `ir_axis.R`, `ir_lower.R`, `rcompile*.R`.
   - Compiled functions & packaging: `native.R`, `native_*.R`, `cpp_split.R`, `kernel_cache.R`, `precompile.R`, `precompile_registry.R`.
   - Tabulation & predictors: `evaluate*.R`, `table.R`, `table_layout.R`, `table_model.R`, `table_model_grid.R`, `batch_predict.R`, `batch_predict_eval.R`, `fitted_intensities.R`, `xgboost.R`.
-  - Structured GLM: `glm.R` (formula fitting), `glm_fit.R` (matrix fitting and shared fit inputs), `glm_formula_rows.R` (shared row selection for formula variables and supplemental inputs), `glm_methods.R`, `glm_family.R`, `glm_design.R`, `glm_design_blocks.R`, `glm_design_predict.R`, `glm_predict.R`, `glm_to_r.R`, `glm_to_r_emit.R`.
+  - Structured GLM: `glm.R` (formula fitting), `glm_fit.R` (matrix fitting and shared fit inputs), `glm_formula_rows.R` (shared row selection for formula variables and supplemental inputs), `glm_methods.R`, `glm_convert.R` (conversion of `stats::glm()` fits), `glm_family.R`, `glm_design.R`, `glm_design_blocks.R`, `glm_design_predict.R`, `glm_predict.R`, `glm_to_r.R`, `glm_to_r_emit.R`.
 - **`frontends/r/src/`:** Thin Rcpp/C-API adapters that include public `smkov/` headers:
   - Solvers & planning: `kernel.cpp`, `plan.cpp`, `structure.cpp`, `builtin_kernels.cpp`, `blocks.cpp`.
   - IR, math & predictors: `ir.cpp`, `fastmath.cpp`, `table.cpp`, `xgboost.cpp`, `glm.cpp`.
@@ -319,7 +319,7 @@ implementation changes to their source files and relevant checks. See the
 | Add a probability output | `frontends/r/R/outputs.R`, `core/include/smkov/plan.h`, `solver.h`, `fused.h`, `gpu/kernel_gen.h`; tests in `test-result.R`, `test-engine.R`. |
 | Change grid or event snapping | `core/include/smkov/plan.h` (+ `frontends/r/tools/sync-core.R`), `frontends/r/src/plan.cpp`; verify `tests/integration/planning.cpp`, `test-oracle.R`, `test-golden.R`. |
 | Change IR passes or lowering | `compiler/include/smkov/` (`ir.h`, `tabulate.h`, `gpu/ir_opencl.h`) or R tracing in `frontends/r/R/`; verify `tests/compiler/ir.cpp`, `tests/compiler/random_programs.cpp`, `test-trace.R`, `test-ir.R`, `test-gpu.R`. |
-| Optimize a solver hot loop | Evaluate CPU (`solver.h`, `fused.h`, fast paths) and GPU (`gpu/kernel_gen.h`, `gpu/planner.h`, `gpu/runner.h`); verify `test-fused.R`, `test-engine.R`, `test-gpu.R`, `test-golden.R`. |
+| Optimize a solver hot loop | Evaluate CPU (`solver.h`, `fused.h`, fast paths) and GPU (`gpu/kernel_gen.h`, `gpu/planner.h`, `gpu/runner.h`); verify `tests/runtime/random_portfolios.cpp`, `test-fused.R`, `test-engine.R`, `test-gpu.R`, `test-golden.R`. |
 | Change heterogeneous portfolios | `portfolio_plan.h` for grouping borrowed mass columns or initial indices by reachability and bucketing horizons, `frontends/r/R/portfolio_inputs.R` for horizon normalization, `frontends/r/R/portfolio.R` for solve execution, and `frontends/r/R/portfolio_results.R` for R output assembly. Verify `test-portfolio.R` and `test-gpu.R`. |
 | Validate solve inputs in R | `frontends/r/R/solve_plan.R` checks data columns and input names for ordinary, heterogeneous, and prepared solves. Validate columns before slicing policy rows. Verify `test-validation.R`. |
 | Validate custom probability results | `frontends/r/R/solve_result.R` checks the shape and names of an R callback's output before stacking recordings and concatenating batches. Verify `test-analytic.R`. |

@@ -10,17 +10,17 @@
 #' Convert a fitted GLM into a standalone `smkov` R function
 #'
 #' Generates a self-contained, vectorised R function (typically of `(t, d, ...)`)
-#' from an [sm_glm()], [stats::glm()], or [stats::lm()] object. Because the
-#' generated function uses only elementary vectorised arithmetic, `smkov`'s
-#' tracer automatically axis-splits it across time `t`, duration `d`, and
-#' individual covariates and compiles it to AVX2+FMA JIT (CPU) and OpenCL FP64
-#' (GPU) kernels.
+#' from an [sm_glm()], [stats::glm()], or [stats::lm()] object. The tracer can
+#' split the generated function across time `t`, duration `d`, and individual
+#' covariates and compile it for the CPU JIT and OpenCL FP64 kernels.
 #'
 #' Supports main effects, interactions (`:`, `*`, `^`), `I()`, `log()`,
 #' `log1p()`, `exp()`, `sqrt()`, `abs()`, `pmax()`, `pmin()`, `scale()`,
 #' `poly()` (raw and orthogonal), `splines::bs()`, `splines::ns()`, `cut()`,
 #' `offset()`, factors (treatment and general contrast matrices), and all
 #' standard and power link functions.
+#' For `cut()` with explicit breakpoints, the generated function uses R's
+#' interval order and preserves integer bin codes when `labels = FALSE`.
 #' Natural splines extend linearly outside the boundary knots. B-splines
 #' extend using the fitted basis's boundary polynomials.
 #'
@@ -49,10 +49,11 @@
 #'   (compares against 1-based integer factor codes such as `sex == 2`, which
 #'   allows full IR/JIT/GPU compilation when passing numeric codes in `data`).
 #'   When used inside [solve_model()] or [sm_prepare()], `smkov` validates
-#'   fitted factor levels, integer codes (`1..nlevels`), and `cut()` break
-#'   ranges once per solve before evaluating (with zero inner-loop overhead).
-#'   Calling the returned function directly in R evaluates without per-call
-#'   checks.
+#'   fitted factor levels, integer codes (`1..nlevels`), and fitted `cut()`
+#'   intervals for direct covariates before evaluating policy rates. This also
+#'   applies to buckets that reuse a portfolio plan.
+#'   Computed `cut()` inputs that fall outside the fitted intervals give
+#'   missing values. During a projection, missing rates are rejected.
 #' @param source Logical; if `TRUE`, returns the generated R function source
 #'   code as a character string instead of a closure.
 #' @return A standalone R function whose formal arguments declare its exact
@@ -131,7 +132,6 @@ glm_to_r <- function(
   if (clamp_nonneg) {
     final_expr <- paste0("pmax(", final_expr, ", 0)")
   }
-
   # Order formal arguments cleanly: t, d, then remaining variables alphabetically.
   formal_names <- glm_to_r_order_formals(emitted$used_inputs)
 
@@ -250,6 +250,7 @@ glm_to_r_emit_linear <- function(object, tt, coefs, subs, offset_override, facto
   lines <- character(0)
   used_inputs <- character(0)
   domains <- list()
+  valid <- character(0)
   emitter_frame <- environment() # nolint: object_usage_linter. Updated by new_tmp().
   tmp_id <- 0L
   new_tmp <- function(prefix = ".v") {
@@ -283,10 +284,12 @@ glm_to_r_emit_linear <- function(object, tt, coefs, subs, offset_override, facto
       xlevels = xlevels,
       factor_coding = factor_coding,
       subs = subs,
-      new_tmp = new_tmp
+      new_tmp = new_tmp,
+      terms_env = environment(tt)
     )
     lines <- c(lines, em$lines)
     used_inputs <- c(used_inputs, em$inputs)
+    valid <- c(valid, em$valid)
     if (!is.null(em$domain)) {
       domains[[length(domains) + 1L]] <- em$domain
     }
@@ -401,6 +404,12 @@ glm_to_r_emit_linear <- function(object, tt, coefs, subs, offset_override, facto
   } else {
     "0"
   }
+  if (length(valid)) {
+    # Separate additive masks keep time and individual terms separable. The
+    # valid mask adds negative zero to preserve the sign of a zero predictor.
+    masks <- sprintf("ifelse((%s), -0, 0 / 0)", valid)
+    eta_rhs <- paste(c(eta_rhs, masks), collapse = " + ")
+  }
   lines <- c(lines, paste0(".eta <- ", eta_rhs))
   list(lines = lines, eta_var = ".eta", used_inputs = used_inputs, domains = domains)
 }
@@ -415,8 +424,8 @@ glm_collect_domains <- function(ir) {
   out
 }
 
-# Validate glm_to_r() factor levels, integer codes, and cut() break bounds once
-# per solve (zero overhead inside evaluation or solver loops).
+# Validate glm_to_r() factor levels, integer codes, and cut() break bounds
+# before evaluating a solve or portfolio bucket.
 check_glm_domains <- function(domains, data, params) {
   for (dom in domains) {
     nm <- dom$var
@@ -458,31 +467,52 @@ check_glm_domains <- function(domains, data, params) {
         )
       }
     } else if (identical(dom$kind, "cut")) {
-      if (!is.numeric(v) || anyNA(v)) {
-        sm_abort("glm_to_r(): cut() input '", nm, "' must be finite numeric values.")
-      }
-      lo_ok <- if (isTRUE(dom$right) && !isTRUE(dom$include_lowest)) {
-        all(v > dom$lo)
-      } else {
-        all(v >= dom$lo)
-      }
-      hi_ok <- if (!isTRUE(dom$right) && !isTRUE(dom$include_lowest)) {
-        all(v < dom$hi)
-      } else {
-        all(v <= dom$hi)
-      }
-      if (!lo_ok || !hi_ok) {
-        sm_abort(
-          "glm_to_r(): cut() input '",
-          nm,
-          "' has values outside fitted breaks [",
-          dom$lo,
-          ", ",
-          dom$hi,
-          "]."
-        )
-      }
+      check_glm_cut_domain(dom, v)
     }
   }
   invisible(NULL)
+}
+
+check_glm_cut_domain <- function(domain, values) {
+  if (!is.numeric(values) || anyNA(values)) {
+    sm_abort("glm_to_r(): cut() input '", domain$var, "' must be finite numeric values.")
+  }
+  lo_ok <- if (isTRUE(domain$right) && !isTRUE(domain$include_lowest)) {
+    all(values > domain$lo)
+  } else {
+    all(values >= domain$lo)
+  }
+  hi_ok <- if (!isTRUE(domain$right) && !isTRUE(domain$include_lowest)) {
+    all(values < domain$hi)
+  } else {
+    all(values <= domain$hi)
+  }
+  if (!lo_ok || !hi_ok) {
+    sm_abort(
+      "glm_to_r(): cut() input '",
+      domain$var,
+      "' has values outside fitted breaks [",
+      domain$lo,
+      ", ",
+      domain$hi,
+      "]."
+    )
+  }
+  if (!length(domain$unfitted_intervals)) {
+    return(invisible(NULL))
+  }
+  intervals <- .bincode(
+    values,
+    breaks = domain$breaks,
+    right = domain$right,
+    include.lowest = domain$include_lowest
+  )
+  if (any(intervals %in% domain$unfitted_intervals)) {
+    sm_abort(
+      "glm_to_r(): input '",
+      domain$var,
+      "' falls in a `cut()` interval absent from the fitted data. ",
+      "Use values in fitted intervals or refit with observations in that interval."
+    )
+  }
 }

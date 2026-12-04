@@ -9,6 +9,8 @@ First public release.
   from one projection. Filter output tables by the states, people, and times
   you need. Use prepared models for repeated scenarios and exact aggregation
   for portfolio totals.
+- Convert fits from `stats::glm()` and `MASS::glm.nb()` with `as_sm_glm()`.
+  Predictions then run in the C++ engine without the model matrix of `newdata`.
 - Run projections on multicore CPUs or supported OpenCL GPUs. Automatic device
   selection includes CPU fallback. GLM fitting also supports OpenCL float64.
 - Use the shared C++17 engine from R, C++, and the versioned C interface.
