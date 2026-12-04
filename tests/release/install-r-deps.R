@@ -12,7 +12,12 @@ available <- function() {
 }
 missing <- packages[!available()]
 if (length(missing)) {
-  utils::install.packages(missing, Ncpus = 2L)
+  repos <- getOption("repos")
+  # R on the Windows runner starts without the mirror that setup-r configures.
+  if (identical(unname(repos["CRAN"]), "@CRAN@")) {
+    repos["CRAN"] <- Sys.getenv("RSPM", "https://cloud.r-project.org")
+  }
+  utils::install.packages(missing, repos = repos, Ncpus = 2L)
 }
 missing <- packages[!available()]
 if (length(missing)) {

@@ -17,8 +17,11 @@ The latest revision must pass the required checks. Drafts and merges to
 
 Run the extended checks on the final locally verified revision. Use
 `gh workflow run R-CMD-check.yaml --ref BRANCH -f which=compiled` to test
-runtime compilation on Ubuntu and macOS for compiler, kernel or toolchain
-changes. Choose `compiled-linux` or `compiled-macos` to diagnose one runner.
+runtime compilation on Ubuntu, macOS and Windows for compiler, kernel or
+toolchain changes. Choose `compiled-linux`, `compiled-macos` or
+`compiled-windows` to diagnose one runner. Use `-f which=sanitize-native` after
+changes to the solvers or planning. It runs the tests that need no R with
+AddressSanitizer and UndefinedBehaviorSanitizer.
 The `platforms` and `sanitize` runs remain available for release and changes
 that need their coverage. Select a single sanitizer test with
 `-f which=sanitize -f sanitizer_file=FILE` for diagnosis. On the same commit,

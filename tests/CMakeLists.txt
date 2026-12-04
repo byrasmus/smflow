@@ -13,6 +13,7 @@ smkov_add_test(cohort_topology compiler/cohort_topology.cpp smkov::compiler)
 smkov_add_test(ir compiler/ir.cpp smkov::compiler)
 smkov_add_test(random_programs compiler/random_programs.cpp smkov::compiler)
 smkov_add_test(model runtime/model.cpp smkov::runtime)
+smkov_add_test(random_portfolios runtime/random_portfolios.cpp smkov::runtime)
 smkov_add_test(planning integration/planning.cpp smkov::runtime)
 
 if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
