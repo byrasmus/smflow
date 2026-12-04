@@ -1534,6 +1534,8 @@ void check_extracted_core_services() {
     const double h_scalar[1] = {2.0};
     const auto steps_s = smkov::plan::resolve_horizons(h_scalar, 1, 12, 5);
     check(steps_s.size() == 5 && steps_s[4] == 24, "resolve_horizons broadcasts scalar horizon");
+    check(throws([&] { (void)smkov::plan::resolve_horizons(h_scalar, 1, 12, 0); }),
+          "resolve_horizons rejects an empty batch before broadcasting a scalar");
     bool bad_h = false;
     try {
       const double bad_val[1] = {1.3};

@@ -195,6 +195,23 @@ void check_portfolio_index_limits() {
   check(sparse.buckets.size() == 2 && sparse.buckets.front().initial_group == 0 &&
             sparse.buckets.back().initial_group == kMaxIndex,
         "sparse group labels are preserved without allocating slots for unused groups");
+
+  input.n_steps = {kMaxIndex};
+  input.initial_group = {1};
+  input.exact_horizons_only = true;
+  std::vector<int> shorter;
+  std::vector<int> longer;
+  for (int person = 1; person <= 1024; ++person) {
+    const bool shorter_horizon = person % 2 == 0;
+    input.n_steps.push_back(shorter_horizon ? kMaxIndex - 3 : kMaxIndex - 2);
+    input.initial_group.push_back(0);
+    (shorter_horizon ? shorter : longer).push_back(person);
+  }
+  const auto shifted = plan_portfolio(input);
+  check(shifted.buckets.size() == 3 && shifted.buckets[0].indices == shorter &&
+            shifted.buckets[1].indices == longer &&
+            shifted.buckets[2].indices == std::vector<int>{0},
+        "narrow horizon groups near the index limit retain stable ordering and bucket membership");
 }
 
 void check_portfolio_probability_assembly() {
@@ -221,6 +238,15 @@ void check_portfolio_probability_assembly() {
         "assemble ind 1 state 0 + post-horizon NaN");
   check(out[9] == 0.0 && out[10] == 0.0 && std::isnan(out[11]),
         "assemble ind 1 unreachable state 1 zero in-horizon, NaN post");
+
+  const int longest[] = {std::numeric_limits<int>::max()};
+  const std::vector<smkov::portfolio::ProbabilityBucketView> two_rows{
+      {d1, idx0, 1, 2, nullptr, 1, 1}};
+  double capped[2] = {};
+  const bool capped_ok =
+      smkov::portfolio::assemble_probability_cm(two_rows, longest, 1, 1, 2, 1, 1, qnan, capped);
+  check(capped_ok && capped[0] == d1[0] && capped[1] == d1[1],
+        "probability assembly clamps a maximum step count before adding the initial time");
 }
 
 }  // namespace
