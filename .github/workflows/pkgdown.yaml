@@ -1,9 +1,5 @@
-# Validate documentation changes on PRs and deploy from main on demand.
+# Verify the site on a feature branch or deploy it from main.
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, reopened, synchronize, ready_for_review]
-    paths: ["frontends/r/_pkgdown.yml", "frontends/r/pkgdown/**", "tests/docs/check-site.R", ".github/workflows/pkgdown.yaml"]
   workflow_dispatch:
 
 name: pkgdown
@@ -12,13 +8,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: pkgdown-${{ github.event.pull_request.number || github.ref }}
+  group: pkgdown-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build pkgdown
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,12 +38,12 @@ jobs:
       - name: Verify published pages and links
         run: Rscript --vanilla tests/docs/check-site.R frontends/r/docs
       - uses: actions/upload-pages-artifact@v3
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main'
         with:
           path: frontends/r/docs
 
   deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 10
