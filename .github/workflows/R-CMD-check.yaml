@@ -1,14 +1,6 @@
 # R CMD check, derived from https://github.com/r-lib/actions/tree/v2/examples.
-#
-# To keep the Actions minutes down:
-# - on pull requests to main that are ready for review: the package check on
-#   Ubuntu without the tests that compile at run time, as on CRAN, and the whole
-#   test suite with them on Ubuntu (GCC, x86-64) and macOS (Clang, ARM64).
-#   A longer check belongs in the jobs below;
-# - by hand only (Actions > R-CMD-check > Run workflow, or
-#   `gh workflow run R-CMD-check.yaml`), never on a schedule: macOS, Windows,
-#   R devel and the oldest supported R, Clang, and the tests of the compiled
-#   code under ASan and UBSan.
+# Routine PRs use one Ubuntu job. Dispatch compiled, platform and sanitizer
+# checks for a locally verified revision when that coverage is needed.
 on:
   pull_request:
     branches: [main]
@@ -16,10 +8,15 @@ on:
   workflow_dispatch:
     inputs:
       which:
-        description: "quick checks, the platform matrix, the sanitizer run, or both extended checks"
+        description: "Choose the checks to run (both means platforms and sanitize)"
         type: choice
-        options: [quick, both, platforms, sanitize]
-        default: both
+        options: [quick, compiled-linux, compiled-macos, compiled, platforms, sanitize, both]
+        default: quick
+      sanitizer_file:
+        description: "Test file for sanitize or both"
+        type: choice
+        options: [all, fused, fused-groups, fused-rows, fused-simd, native-safety]
+        default: all
 
 name: R-CMD-check.yaml
 
@@ -28,7 +25,7 @@ permissions: read-all
 # a newer push makes a running check of an older one pointless; a run started
 # by hand is a group of its own, so it does not cancel the check of a push
 concurrency:
-  group: R-CMD-check-${{ github.event_name }}-${{ github.ref }}
+  group: R-CMD-check-${{ github.event_name }}-${{ github.ref }}-${{ inputs.which }}-${{ inputs.sanitizer_file }}
   cancel-in-progress: true
 
 jobs:
@@ -42,6 +39,8 @@ jobs:
       NOT_CRAN: "false"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/build-cache
         with:
           job: check
@@ -51,6 +50,8 @@ jobs:
           use-public-rspm: true
       - name: Install R dependencies
         run: Rscript tests/release/install-r-deps.R
+      - name: Check benchmark evidence
+        run: Rscript --vanilla benchmarks/benchmark.R --check
       - name: Check release metadata
         run: Rscript --vanilla tests/release/check-version.R
       - name: the R package carries the current native headers
@@ -87,14 +88,14 @@ jobs:
   # path with the same numbers, so only these tests notice. GCC and Clang accept
   # different code, and x86-64 and ARM64 take different paths.
   compiled:
-    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || inputs.which == 'quick'
+    if: github.event_name == 'workflow_dispatch' && startsWith(inputs.which, 'compiled')
     runs-on: ${{ matrix.os }}
     name: Compiled kernels (${{ matrix.os }})
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(inputs.which == 'compiled-linux' && '["ubuntu-latest"]' || inputs.which == 'compiled-macos' && '["macos-latest"]' || '["ubuntu-latest", "macos-latest"]') }}
     env:
       NOT_CRAN: "true"
       TESTTHAT_PARALLEL: "TRUE"
@@ -114,8 +115,8 @@ jobs:
       - name: Install the package
         run: R CMD INSTALL --no-docs frontends/r
       # The name of a stored kernel has its source, flags and headers, but not the
-      # version of the compiler. A later push to the pull request starts from
-      # the kernels of the one before.
+      # version of the compiler. A later dispatch on the same branch can reuse
+      # kernels built by the previous run.
       - name: Identify the compiler
         id: compiler
         run: echo "version=$(c++ --version | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
@@ -216,7 +217,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        file: [fused, fused-groups, fused-rows, fused-simd, native-safety]
+        file: ${{ fromJSON(inputs.sanitizer_file && inputs.sanitizer_file != 'all' && format('["{0}"]', inputs.sanitizer_file) || '["fused", "fused-groups", "fused-rows", "fused-simd", "native-safety"]') }}
     container: ghcr.io/r-hub/containers/gcc-asan:latest
     env:
       # R itself leaks by design; every other finding stops the run. R installs
@@ -253,8 +254,9 @@ jobs:
       - name: tests of the compiled code
         env:
           SM_TEST_KERNEL: fused
+          SM_SANITIZER_FILE: ${{ matrix.file }}
         run: |
           Rscript -e 'testthat::test_file(
             commandArgs(TRUE)[1], package = "smflow", load_package = "installed",
             reporter = "summary", stop_on_failure = TRUE
-          )' "frontends/r/tests/testthat/test-${{ matrix.file }}.R"
+          )' "frontends/r/tests/testthat/test-$SM_SANITIZER_FILE.R"
