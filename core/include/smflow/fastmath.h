@@ -17,6 +17,8 @@
 #ifndef SMFLOW_MATH_H
 #define SMFLOW_MATH_H
 
+#include <cstddef>
+
 #include "math/detail/fastmath_polynomials.h"
 
 namespace smflow {

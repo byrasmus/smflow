@@ -44,6 +44,7 @@ and scalar, compiled and generic kernels, batches and single people, CPU and GPU
 | Code that only runs under pressure | `&` and `\|` were wrong once their operands were spilled to the stack | More live values than registers, not only small examples |
 | Two versions of one operation | SIMD `ceiling(0)` gave `-0`, so `x / ceiling(0)` gave `-Inf` | The same inputs in every lane width, with signed zeros, NaN and infinities |
 | Silent fallback | Every kernel build failed on Ubuntu, and models used the slower kernel | A test that requires the fast path, and the recorded reason when it is missing |
+| A green check that skipped the test | Kernels that did not compile with Apple Clang, while the checks skipped every test that compiles | Reading the list of skipped tests, and running them on each compiler before merging |
 | A copied rule that drifted | Grouped solves lost a sign, and an option was ignored for portfolios | Every fast path against the general one, for every option |
 | Input checked by a comparison | NaN passes `x < 0`, and a missing integer became a large index | Missing, NaN, infinite, negative and overflowing input at each public function |
 | Shared mutable state | Two fits at once mixed each other's GPU arguments | Two callers at the same time, and one against several threads |

@@ -6,6 +6,7 @@
 
 #include <Rcpp.h>
 
+#include <cstring>
 #include <limits>
 #include <vector>
 

@@ -9,7 +9,9 @@
 #include <Rcpp.h>
 
 #include <algorithm>
+#include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../inst/include/smflow/aggregate.h"

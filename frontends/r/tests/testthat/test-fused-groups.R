@@ -2,7 +2,8 @@ test_that("individuals who share the states are solved as a group with the same 
   # when no exit hazard varies over individuals and all
   # start the same way, the compiled kernel solves the states once per group
   # and the cashflows per member. Members differ in salary, event times and
-  # duration targets. Every member must get exactly what it gets alone.
+  # duration targets. Every member must get what it gets alone, up to rounding:
+  # a lone member can take another pass, and ARM64 then moves the last bit.
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
@@ -73,8 +74,8 @@ test_that("individuals who share the states are solved as a group with the same 
         prob_state(),
         duration_limits = duration_limits(probability = limit)
       )
-      expect_identical(unname(alone$cashflows$pv), unname(group$cashflows$pv[b]))
-      expect_identical(unname(alone$probability[, 1, ]), unname(group$probability[, b, ]))
+      expect_lt(worst_diff(alone$cashflows$pv, group$cashflows$pv[b]), 1e-14)
+      expect_lt(worst_diff(alone$probability[, 1, ], group$probability[, b, ]), 1e-14)
     }
   }
   # one thread, shuffled rows and no reuse give the same numbers
@@ -281,14 +282,17 @@ test_that("shared group cashflows are computed once and match the generic kernel
           data[b, , drop = FALSE],
           duration_limits = duration_limits(probability = limit)
         )
-        expect_identical(one(alone$cashflows, 1), one(group$cashflows, b))
+        # A lone member's payments are summed in the pass that advances the
+        # states, a group's after it. On some CPUs the two round the last bit
+        # differently, and the thread count decides who is solved alone.
+        expect_lt(worst_diff(one(alone$cashflows, 1), one(group$cashflows, b)), 1e-14)
       }
     }
     ref <- run(data)
-    expect_identical(run(data, threads = 1L)$cashflows, ref$cashflows)
+    expect_lt(worst_diff(run(data, threads = 1L)$cashflows, ref$cashflows), 1e-14)
     withr::with_options(
       list(smflow.reuse = FALSE),
-      expect_identical(run(data)$cashflows, ref$cashflows)
+      expect_lt(worst_diff(run(data)$cashflows, ref$cashflows), 1e-14)
     )
   }
   # Cashflows in which nothing reads a column: the group is alike in every

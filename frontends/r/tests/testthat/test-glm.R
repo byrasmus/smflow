@@ -496,11 +496,14 @@ test_that("sm_glm objects work with stats model diagnostics, confint, drop1, ano
 
   # stats::glm.control()-compatible control list enables confint, drop1, add1, step, and anova.
   expect_identical(names(fit_p$control), c("epsilon", "maxit", "trace"))
-  expect_equal(
-    suppressMessages(stats::confint(fit_p)),
-    suppressMessages(stats::confint(ref_p)),
-    tolerance = 1e-6
-  )
+  # before R 4.4 the profile methods of confint() are in MASS
+  if (getRversion() >= "4.4.0" || nzchar(system.file(package = "MASS"))) {
+    expect_equal(
+      suppressMessages(stats::confint(fit_p)),
+      suppressMessages(stats::confint(ref_p)),
+      tolerance = 1e-6
+    )
+  }
   expect_equal(stats::drop1(fit_p)$AIC, stats::drop1(ref_p)$AIC, tolerance = 1e-8)
   fit_p_env <- fit_p
   environment(fit_p_env$formula) <- environment()
