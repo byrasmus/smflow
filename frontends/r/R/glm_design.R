@@ -251,22 +251,33 @@ glm_build_design_train <- function(
     n_terms = assembled$n_terms,
     has_intercept = assembled$has_intercept,
     intercept_col = assembled$intercept_col,
-    spec = list(
-      var_names = var_names,
-      var_exprs = var_exprs,
-      predvars = predvars,
-      resp_idx = resp_idx,
-      offset_idxs = offset_idxs,
-      block_specs = assembled$block_specs,
-      col_names = assembled$col_names,
-      assign = assembled$assign,
-      n_cols = assembled$n_cols,
-      n_terms = assembled$n_terms,
-      term_labels = attr(tt, "term.labels"),
-      has_intercept = assembled$has_intercept,
-      intercept_col = assembled$intercept_col,
-      var_meta = glm_extract_var_meta(pred_info, var_exprs, eval_vals, resp_idx, offset_idxs)
+    spec = glm_design_spec(
+      tt,
+      var_names,
+      var_exprs,
+      assembled,
+      glm_predictor_meta(pred_info)
     )
+  )
+}
+
+# What predict.sm_glm() needs to build the design for new rows.
+glm_design_spec <- function(tt, var_names, var_exprs, assembled, var_meta) {
+  list(
+    var_names = var_names,
+    var_exprs = var_exprs,
+    predvars = attr(tt, "predvars") %||% attr(tt, "variables"),
+    resp_idx = attr(tt, "response"),
+    offset_idxs = attr(tt, "offset"),
+    block_specs = assembled$block_specs,
+    col_names = assembled$col_names,
+    assign = assembled$assign,
+    n_cols = assembled$n_cols,
+    n_terms = assembled$n_terms,
+    term_labels = attr(tt, "term.labels"),
+    has_intercept = assembled$has_intercept,
+    intercept_col = assembled$intercept_col,
+    var_meta = var_meta
   )
 }
 

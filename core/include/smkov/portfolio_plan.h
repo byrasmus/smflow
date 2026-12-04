@@ -82,6 +82,45 @@ struct Level {
   double sum_work = 0.0;
 };
 
+inline void sort_horizons(std::vector<int>& order, const std::vector<int>& n_steps, int max_steps) {
+  constexpr std::size_t kMinCountingSortSize = 1024;
+  constexpr int kMaxCountingSortSpan = 65536;
+  const auto by_horizon = [&](int left, int right) { return n_steps[left] < n_steps[right]; };
+  if (order.size() < kMinCountingSortSize) {
+    std::stable_sort(order.begin(), order.end(), by_horizon);
+    return;
+  }
+
+  int first = 0;
+  int last = max_steps;
+  if (last > kMaxCountingSortSpan) {
+    // A long horizon in another structural group should not rule out counting
+    // sort here. Use the span of this group, which also bounds the scratch space.
+    first = n_steps[order.front()];
+    last = first;
+    for (int index : order) {
+      const int steps = n_steps[index];
+      first = std::min(first, steps);
+      last = std::max(last, steps);
+      if (last - first > kMaxCountingSortSpan) {
+        std::stable_sort(order.begin(), order.end(), by_horizon);
+        return;
+      }
+    }
+  }
+
+  std::vector<int> offsets(static_cast<std::size_t>(last - first) + 2, 0);
+  for (int index : order) {
+    ++offsets[n_steps[index] - first + 1];
+  }
+  std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
+  std::vector<int> sorted(order.size());
+  for (int index : order) {
+    sorted[offsets[n_steps[index] - first]++] = index;
+  }
+  order.swap(sorted);
+}
+
 // Compress > kMaxLevels unique step levels into contiguous quantile blocks so
 // the O(U^2) dynamic program stays sub-millisecond even for 1M policies.
 inline std::vector<Level> build_levels(const std::vector<int>& order,
@@ -213,26 +252,7 @@ inline PortfolioPlan plan_portfolio(const PlanInput& in) {
         sparse_labels.empty() ? static_cast<int>(group_pos) : sparse_labels[group_pos];
     ++plan.n_initial_groups;
 
-    // Stable sort by step count ascending keeps original order among ties.
-    // Use O(n) stable counting sort when n_steps fits in a small integer range.
-    if (order.size() >= 1024 && max_steps >= 0 && max_steps <= 65536) {
-      std::vector<int> counts(static_cast<std::size_t>(max_steps + 2), 0);
-      for (int idx : order) {
-        ++counts[static_cast<std::size_t>(in.n_steps[idx] + 1)];
-      }
-      for (int s = 1; s <= max_steps + 1; ++s) {
-        counts[static_cast<std::size_t>(s)] += counts[static_cast<std::size_t>(s - 1)];
-      }
-      std::vector<int> sorted(order.size());
-      for (int idx : order) {
-        const int pos = counts[static_cast<std::size_t>(in.n_steps[idx])]++;
-        sorted[static_cast<std::size_t>(pos)] = idx;
-      }
-      order.swap(sorted);
-    } else {
-      std::stable_sort(order.begin(), order.end(),
-                       [&](int a, int b) { return in.n_steps[a] < in.n_steps[b]; });
-    }
+    detail::sort_horizons(order, in.n_steps, max_steps);
 
     const std::vector<detail::Level> levels = detail::build_levels(
         order, in.n_steps, in.max_kr, in.has_duration_states, in.exact_horizons_only);

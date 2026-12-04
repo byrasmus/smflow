@@ -31,6 +31,7 @@ reference:
       - sm_glm
       - sm_glm.fit
       - predict.sm_glm
+      - as_sm_glm
       - glm_to_r
       - sm_tweedie
       - sm_negbin
