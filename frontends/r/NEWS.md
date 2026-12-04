@@ -1,5 +1,8 @@
 # smkov (development version)
 
+- `as_sm_glm()` converts a fit from `stats::glm()` or `MASS::glm.nb()` without
+  fitting again. `predict()` then runs in the C++ engine without the model matrix
+  of `newdata`, and the object is smaller to store.
 - `glm_to_r()` follows R's interval order for unsorted `cut()` breakpoints and
   preserves numeric bin codes and reused factor labels.
 - Portfolio buckets that reuse a plan validate the fitted factor levels, factor

@@ -7,13 +7,14 @@
 
 #' Fast low-memory predictions from an `sm_glm` object
 #'
-#' Computes predictions and optional standard errors from an [sm_glm()] fit on
+#' Computes predictions and optional standard errors from an [sm_glm()] fit, or
+#' from a [stats::glm()] fit converted with [as_sm_glm()], on
 #' `newdata` without materialising an \eqn{N \times P} design matrix, using
 #' SIMD + OpenMP C++ streaming. Matches [stats::predict.glm()] across
 #' `type = c("link", "response", "terms")`, `se.fit = TRUE`, `offset`, and
 #' `na.action`.
 #'
-#' @param object An `sm_glm` object fitted by [sm_glm()].
+#' @param object An `sm_glm` object from [sm_glm()] or [as_sm_glm()].
 #' @param newdata Optional `data.frame` in which to evaluate predictors. If
 #'   omitted, returns training predictions when `keep_fitted = TRUE` was used.
 #'   A zero-row data frame returns zero predictions. Infinite predictors and
@@ -30,6 +31,7 @@
 #' @param ... Unused; included for S3 generic compatibility.
 #' @return A numeric vector (or matrix for `type = "terms"`), or a list with
 #'   `fit`, `se.fit`, and `residual.scale` when `se.fit = TRUE`.
+#' @seealso [as_sm_glm()] for fits from [stats::glm()]
 #' @export
 predict.sm_glm <- function(
   object,
@@ -315,7 +317,12 @@ glm_predict_terms_run <- function(
   # stats::predict.lm(..., type = "terms") centres the columns, and reports the
   # removed constant, only when the model has an intercept.
   if (!isTRUE(spec$has_intercept)) {
-    spec$col_means <- numeric(length(spec$col_means))
+    spec$col_means <- numeric(spec$n_cols)
+  } else if (is.null(spec$col_means)) {
+    sm_abort(
+      "`type = \"terms\"` needs the column means of the model matrix, and the fit given to ",
+      "as_sm_glm() had no model frame. Fit with `model = TRUE`."
+    )
   }
   beta_clean <- ifelse(is.na(object$coefficients), 0.0, object$coefficients)
   const_val <- sum(beta_clean * spec$col_means)

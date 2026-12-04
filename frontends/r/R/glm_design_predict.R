@@ -1,44 +1,17 @@
-# Prediction design-matrix assembly and basis metadata extraction for sm_glm().
+# Prediction design-matrix assembly for sm_glm().
 
-# Capture lightweight basis metadata (poly/ns/bs/scale/cut/levels) for glm_to_r().
-glm_extract_var_meta <- function(pred_info, var_exprs, eval_vals, resp_idx, offset_idxs) {
-  meta <- vector("list", length(var_exprs))
-  for (i in seq_along(var_exprs)) {
-    if (i == resp_idx || i %in% offset_idxs) {
-      next
+# How predict.sm_glm() reads each formula variable; NULL for the response and
+# offsets.
+glm_predictor_meta <- function(pred_info) {
+  lapply(pred_info, function(info) {
+    if (is.null(info)) {
+      return(NULL)
     }
-    val <- eval_vals[[i]]
-    pi <- pred_info[[i]]
-    info <- list(kind = pi$kind, expr = var_exprs[[i]])
-    if (identical(pi$kind, "factor")) {
-      info$levels <- pi$levels
-      info$was_logical <- isTRUE(pi$was_logical)
-    } else if (inherits(val, "poly")) {
-      info$basis <- "poly"
-      info$coefs <- attr(val, "coefs", exact = TRUE)
-      info$degree <- attr(val, "degree", exact = TRUE)
-    } else if (inherits(val, "ns")) {
-      info$basis <- "ns"
-      info$knots <- attr(val, "knots", exact = TRUE)
-      info$boundary_knots <- attr(val, "Boundary.knots", exact = TRUE)
-      info$intercept <- isTRUE(attr(val, "intercept", exact = TRUE))
-    } else if (inherits(val, "bs")) {
-      info$basis <- "bs"
-      info$knots <- attr(val, "knots", exact = TRUE)
-      info$boundary_knots <- attr(val, "Boundary.knots", exact = TRUE)
-      info$degree <- attr(val, "degree", exact = TRUE)
-      info$intercept <- isTRUE(attr(val, "intercept", exact = TRUE))
-    } else if (
-      !is.null(attr(val, "scaled:center", exact = TRUE)) ||
-        !is.null(attr(val, "scaled:scale", exact = TRUE))
-    ) {
-      info$basis <- "scale"
-      info$center <- attr(val, "scaled:center", exact = TRUE)
-      info$scale <- attr(val, "scaled:scale", exact = TRUE)
+    if (!identical(info$kind, "factor")) {
+      return(list(kind = info$kind))
     }
-    meta[[i]] <- info
-  }
-  meta
+    list(kind = "factor", levels = info$levels, was_logical = isTRUE(info$was_logical))
+  })
 }
 
 # Build zero-copy C++ blocks on `newdata` for predict.sm_glm() without model.matrix().
