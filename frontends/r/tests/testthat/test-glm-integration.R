@@ -229,6 +229,32 @@ test_that("glm_to_r() matches predict() and integrates with solve_model() via IR
   expect_equal(res_ir$probability, res_pred$probability, tolerance = 1e-11)
 })
 
+test_that("glm_to_r() preserves fitted cut() intervals and labels", {
+  train <- data.frame(x = seq(0, 3, by = 0.5), y = c(1, 1, 1, 2, 2, 4, 4))
+  fits <- list(
+    stats::lm(y ~ cut(x, breaks = c(2, 0, 3, 1), include.lowest = TRUE), data = train),
+    stats::lm(
+      y ~ cut(x, breaks = c(2, 0, 3, 1), labels = FALSE, include.lowest = TRUE),
+      data = train
+    ),
+    stats::lm(
+      y ~ cut(x, breaks = c(0, 1, 2, 3), labels = c("low", "high", "high"), include.lowest = TRUE),
+      data = train
+    )
+  )
+  points <- data.frame(x = c(0, 0.5, 1, 1.5, 2, 2.5, 3))
+  for (fit in fits) {
+    expect_equal(
+      glm_to_r(fit)(x = points$x),
+      unname(stats::predict(fit, newdata = points)),
+      tolerance = 1e-12
+    )
+  }
+  rate <- glm_to_r(fits[[2L]])
+  expect_true(all(is.na(rate(x = c(-1, 4)))))
+  expect_no_error(sm_r(rate))
+})
+
 test_that("glm_to_r() validates unseen levels, out-of-range codes, and cut() bounds per solve", {
   set.seed(11)
   n <- 300
@@ -271,6 +297,24 @@ test_that("glm_to_r() validates unseen levels, out-of-range codes, and cut() bou
     solve_model(m_code, "a", 2, 4, data = data.frame(age = c(30, 75), sex = c(1, 2))),
     "outside fitted breaks"
   )
+
+  # With one policy per bucket the valid, longer policy sets up the plan.
+  # The shorter policy must be checked when it reuses that plan.
+  check_portfolio <- function(model, age, sex) {
+    solve_model(
+      model,
+      "a",
+      horizon = c(2, 1),
+      steps_per_unit = 4,
+      data = data.frame(age = age, sex = sex),
+      batch_size = 1L,
+      threads = 1L,
+      device = "cpu"
+    )
+  }
+  expect_error(check_portfolio(m_lvl, c(30, 50), c("F", "X")), "unseen level")
+  expect_error(check_portfolio(m_code, c(30, 50), c(1, 3)), "whole numbers in 1..2")
+  expect_error(check_portfolio(m_code, c(30, 75), c(1, 2)), "outside fitted breaks")
 
   prep <- sm_prepare(m_code, "a", 2, 4, data = ok_data)
   expect_error(

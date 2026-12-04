@@ -10,17 +10,17 @@
 #' Convert a fitted GLM into a standalone `smflow` R function
 #'
 #' Generates a self-contained, vectorised R function (typically of `(t, d, ...)`)
-#' from an [sm_glm()], [stats::glm()], or [stats::lm()] object. Because the
-#' generated function uses only elementary vectorised arithmetic, `smflow`'s
-#' tracer automatically axis-splits it across time `t`, duration `d`, and
-#' individual covariates and compiles it to AVX2+FMA JIT (CPU) and OpenCL FP64
-#' (GPU) kernels.
+#' from an [sm_glm()], [stats::glm()], or [stats::lm()] object. The tracer can
+#' split the generated function across time `t`, duration `d`, and individual
+#' covariates and compile it for the CPU JIT and OpenCL FP64 kernels.
 #'
 #' Supports main effects, interactions (`:`, `*`, `^`), `I()`, `log()`,
 #' `log1p()`, `exp()`, `sqrt()`, `abs()`, `pmax()`, `pmin()`, `scale()`,
 #' `poly()` (raw and orthogonal), `splines::bs()`, `splines::ns()`, `cut()`,
 #' `offset()`, factors (treatment and general contrast matrices), and all
 #' standard and power link functions.
+#' For `cut()` with explicit breakpoints, the generated function uses R's
+#' interval order and preserves integer bin codes when `labels = FALSE`.
 #' Natural splines extend linearly outside the boundary knots. B-splines
 #' extend using the fitted basis's boundary polynomials.
 #'
@@ -50,7 +50,8 @@
 #'   allows full IR/JIT/GPU compilation when passing numeric codes in `data`).
 #'   When used inside [solve_model()] or [sm_prepare()], `smflow` validates
 #'   fitted factor levels, integer codes (`1..nlevels`), and `cut()` break
-#'   ranges once per solve before evaluating (with zero inner-loop overhead).
+#'   ranges before evaluating policy rates, including in buckets that reuse
+#'   a portfolio plan.
 #'   Calling the returned function directly in R evaluates without per-call
 #'   checks.
 #' @param source Logical; if `TRUE`, returns the generated R function source
@@ -283,7 +284,8 @@ glm_to_r_emit_linear <- function(object, tt, coefs, subs, offset_override, facto
       xlevels = xlevels,
       factor_coding = factor_coding,
       subs = subs,
-      new_tmp = new_tmp
+      new_tmp = new_tmp,
+      terms_env = environment(tt)
     )
     lines <- c(lines, em$lines)
     used_inputs <- c(used_inputs, em$inputs)
@@ -415,8 +417,8 @@ glm_collect_domains <- function(ir) {
   out
 }
 
-# Validate glm_to_r() factor levels, integer codes, and cut() break bounds once
-# per solve (zero overhead inside evaluation or solver loops).
+# Validate glm_to_r() factor levels, integer codes, and cut() break bounds
+# before evaluating a solve or portfolio bucket.
 check_glm_domains <- function(domains, data, params) {
   for (dom in domains) {
     nm <- dom$var

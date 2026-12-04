@@ -185,10 +185,13 @@ people who die later.
 ## Use an existing fitted model
 
 `glm_to_r()` also accepts supported formulas fitted with `stats::glm()` or
-`stats::lm()`. When the fit uses splines, the generated function preserves
-the fitted boundary extrapolation. For other models with a compatible `predict()` method,
-`intensity_from_model()` takes a feature function that builds the model's
-inputs. The feature function's arguments declare the rate's dependencies.
+`stats::lm()`. The generated function preserves spline boundary extrapolation
+and `cut()` intervals, including numeric bin codes from `labels = FALSE`.
+When projecting a portfolio, use the fitted factor levels and keep policy
+covariates within the original break ranges. For other models with a compatible
+`predict()` method, `intensity_from_model()` takes a feature function that
+builds the model's inputs. The feature function's arguments declare the
+rate's dependencies.
 
 ```{r}
 onset_predict <- intensity_from_model(fit, function(t, d, age) {

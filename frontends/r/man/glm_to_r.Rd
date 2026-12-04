@@ -52,7 +52,8 @@ compares against character level names such as \code{sex == "M"}) or \code{"code
 allows full IR/JIT/GPU compilation when passing numeric codes in \code{data}).
 When used inside \code{\link[=solve_model]{solve_model()}} or \code{\link[=sm_prepare]{sm_prepare()}}, \code{smflow} validates
 fitted factor levels, integer codes (\verb{1..nlevels}), and \code{cut()} break
-ranges once per solve before evaluating (with zero inner-loop overhead).
+ranges before evaluating policy rates, including in buckets that reuse
+a portfolio plan.
 Calling the returned function directly in R evaluates without per-call
 checks.}
 
@@ -66,11 +67,9 @@ the source text), or a character string when \code{source = TRUE}.
 }
 \description{
 Generates a self-contained, vectorised R function (typically of \verb{(t, d, ...)})
-from an \code{\link[=sm_glm]{sm_glm()}}, \code{\link[stats:glm]{stats::glm()}}, or \code{\link[stats:lm]{stats::lm()}} object. Because the
-generated function uses only elementary vectorised arithmetic, \code{smflow}'s
-tracer automatically axis-splits it across time \code{t}, duration \code{d}, and
-individual covariates and compiles it to AVX2+FMA JIT (CPU) and OpenCL FP64
-(GPU) kernels.
+from an \code{\link[=sm_glm]{sm_glm()}}, \code{\link[stats:glm]{stats::glm()}}, or \code{\link[stats:lm]{stats::lm()}} object. The tracer can
+split the generated function across time \code{t}, duration \code{d}, and individual
+covariates and compile it for the CPU JIT and OpenCL FP64 kernels.
 }
 \details{
 Supports main effects, interactions (\code{:}, \code{*}, \code{^}), \code{I()}, \code{log()},
@@ -78,6 +77,8 @@ Supports main effects, interactions (\code{:}, \code{*}, \code{^}), \code{I()}, 
 \code{poly()} (raw and orthogonal), \code{splines::bs()}, \code{splines::ns()}, \code{cut()},
 \code{offset()}, factors (treatment and general contrast matrices), and all
 standard and power link functions.
+For \code{cut()} with explicit breakpoints, the generated function uses R's
+interval order and preserves integer bin codes when \code{labels = FALSE}.
 Natural splines extend linearly outside the boundary knots. B-splines
 extend using the fitted basis's boundary polynomials.
 }

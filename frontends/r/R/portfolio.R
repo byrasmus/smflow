@@ -60,6 +60,9 @@ solve_bucket_core <- function(
       data
     }
     plan$n <- n_individuals
+    if (length(plan$glm_domains)) {
+      check_glm_domains(plan$glm_domains, plan$data, plan$params)
+    }
   }
   plan$stop_step <- stop_step
   post_horizon_na <- !is.null(stop_step) || n_steps_max %% settings$record_every != 0L

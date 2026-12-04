@@ -9,13 +9,21 @@ glm_to_r_emit_var <- function(
   xlevels,
   factor_coding,
   subs,
-  new_tmp
+  new_tmp,
+  terms_env
 ) {
   head_nm <- glm_call_name(pred_expr)
 
   # ---- 0. cut(x, breaks, ...) -> pure IR-traceable interval indicators ----
   if (identical(head_nm, "cut")) {
-    return(glm_to_r_emit_cut(pred_expr, var_name, xlevels, subs, new_tmp))
+    return(glm_to_r_emit_cut(
+      pred_expr,
+      xlevels[[var_name]],
+      data_class,
+      subs,
+      new_tmp,
+      terms_env
+    ))
   }
 
   # ---- 1. Factor / character / logical ----
@@ -125,59 +133,16 @@ glm_to_r_emit_var <- function(
   )
 }
 
-glm_to_r_emit_cut <- function(pred_expr, var_name, xlevels, subs, new_tmp) {
+glm_to_r_emit_cut <- function(pred_expr, fitted_levels, data_class, subs, new_tmp, terms_env) {
   mc <- match.call(base::cut.default, pred_expr)
   x_sub <- glm_to_r_subst_expr(mc$x, subs)
   breaks <- eval(mc$breaks, envir = baseenv())
-  if (!is.numeric(breaks) || length(breaks) < 2L) {
-    sm_abort("glm_to_r(): `cut()` must have explicit numeric `breaks` vector of length >= 2.")
+  if (!is.numeric(breaks) || length(breaks) < 2L || anyNA(breaks) || anyDuplicated(breaks) > 0L) {
+    sm_abort("glm_to_r(): `cut()` needs a vector of at least two distinct numeric breaks.")
   }
-  right <- if (!is.null(mc$right)) {
-    isTRUE(eval(mc$right, envir = baseenv()))
-  } else {
-    TRUE
-  }
-  inc_low <- if (!is.null(mc$include.lowest)) {
-    isTRUE(eval(mc$include.lowest, envir = baseenv()))
-  } else {
-    FALSE
-  }
-  lvls <- xlevels[[var_name]] %||%
-    levels(cut(breaks[1L], breaks = breaks, right = right, include.lowest = inc_low))
-
-  xv <- new_tmp(".cx")
-  lines <- paste0(xv, " <- ", deparse1(x_sub))
-  n_int <- length(breaks) - 1L
-  conds <- character(n_int)
-  for (k in seq_len(n_int)) {
-    lo <- glm_fmt_num(breaks[k])
-    hi <- glm_fmt_num(breaks[k + 1L])
-    lo_op <- if (right && !(inc_low && k == 1L)) {
-      ">"
-    } else {
-      ">="
-    }
-    hi_op <- if (!right && !(inc_low && k == n_int)) {
-      "<"
-    } else {
-      "<="
-    }
-    conds[k] <- paste0(
-      "ifelse((",
-      xv,
-      " ",
-      lo_op,
-      " ",
-      lo,
-      ") & (",
-      xv,
-      " ",
-      hi_op,
-      " ",
-      hi,
-      "), 1, 0)"
-    )
-  }
+  breaks <- sort(as.double(breaks))
+  right <- isTRUE(eval(mc$right %||% TRUE, envir = terms_env))
+  inc_low <- isTRUE(eval(mc$include.lowest %||% FALSE, envir = terms_env))
   dom <- if (is.symbol(x_sub) && !(as.character(x_sub) %in% c("t", "d"))) {
     list(
       kind = "cut",
@@ -188,16 +153,65 @@ glm_to_r_emit_cut <- function(pred_expr, var_name, xlevels, subs, new_tmp) {
       include_lowest = inc_low
     )
   }
+  xv <- new_tmp(".cx")
+  inputs <- all.vars(x_sub)
+  bounds <- vapply(breaks, glm_fmt_num, "")
+  lines <- paste0(xv, " <- ", deparse1(x_sub))
+  level_exprs <- glm_to_r_cut_indicators(xv, bounds, right, inc_low)
+  if (identical(data_class, "numeric")) {
+    code <- new_tmp(".bin")
+    # Exactly one interval contributes its code. Use 0 / 0 for the out-of-range
+    # result so the emitted expression also works in sm_r(), which rejects NA literals.
+    weighted <- paste(sprintf("%d * %s", seq_along(level_exprs), level_exprs), collapse = " + ")
+    lines <- c(
+      lines,
+      paste0(code, " <- ", weighted),
+      sprintf("%s <- ifelse(%s == 0, 0 / 0, %s)", code, code, code)
+    )
+    return(list(kind = "numeric", col_exprs = code, domain = dom, lines = lines, inputs = inputs))
+  }
+
+  if (length(fitted_levels) != length(level_exprs)) {
+    # A label can cover several intervals, and fitting can drop unused levels.
+    endpoints <- if (right) breaks[-1L] else breaks[-length(breaks)]
+    bins <- cut(
+      endpoints,
+      breaks = breaks,
+      labels = eval(mc$labels, envir = terms_env),
+      right = right,
+      include.lowest = inc_low,
+      dig.lab = eval(mc$dig.lab %||% 3L, envir = terms_env)
+    )
+    fitted_levels <- fitted_levels %||% levels(bins)
+    per_level <- split(level_exprs, factor(bins, levels = fitted_levels))
+    level_exprs <- vapply(per_level, paste, "", collapse = " + ", USE.NAMES = FALSE)
+    level_exprs <- paste0("(", level_exprs, ")")
+  }
   list(
     kind = "factor",
     var_expr = xv,
-    levels = lvls,
-    level_exprs = conds,
+    levels = fitted_levels,
+    level_exprs = level_exprs,
     factor_coding = "expr",
     was_logical = FALSE,
     domain = dom,
     lines = lines,
-    inputs = all.vars(x_sub)
+    inputs = inputs
+  )
+}
+
+glm_to_r_cut_indicators <- function(x, bounds, right, include_lowest) {
+  intervals <- seq_len(length(bounds) - 1L)
+  lower_op <- ifelse(!right | (include_lowest & intervals == 1L), ">=", ">")
+  upper_op <- ifelse(right | (include_lowest & intervals == length(intervals)), "<=", "<")
+  sprintf(
+    "ifelse((%s %s %s) & (%s %s %s), 1, 0)",
+    x,
+    lower_op,
+    bounds[intervals],
+    x,
+    upper_op,
+    bounds[intervals + 1L]
   )
 }
 

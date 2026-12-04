@@ -1,5 +1,9 @@
 # smflow (development version)
 
+- `glm_to_r()` follows R's interval order for unsorted `cut()` breakpoints and
+  preserves numeric bin codes and reused factor labels.
+- Portfolio buckets that reuse a plan validate the fitted factor levels, factor
+  codes, and `cut()` bounds before evaluating rates.
 - Large portfolios with a narrow range of horizons within each initial-state
   group take less time to plan, even when one group has much longer horizons.
 - Kernels for models where people only start in states, and nobody can enter
