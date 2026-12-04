@@ -1,23 +1,7 @@
-# Fill the build cache that new pull requests start from. A pull request can
-# read the caches of main, but not those of another pull request. Runs only
-# when a merge changes compiled code; the checks themselves run on the PR.
+# Seed a shared cache from main when needed after compiler or header changes.
 name: Build cache
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "core/**"
-      - "compiler/**"
-      - "runtime/**"
-      - "abi/**"
-      - "tests/**/*.cpp"
-      - "examples/**"
-      - "CMakeLists.txt"
-      - "frontends/r/src/**"
-      - "frontends/r/inst/include/**"
-      - ".github/actions/build-cache/**"
-      - ".github/workflows/build-cache.yaml"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +14,7 @@ concurrency:
 jobs:
   fill:
     name: Fill the build cache
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

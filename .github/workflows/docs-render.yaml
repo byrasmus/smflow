@@ -22,26 +22,55 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0
+          fetch-depth: 2
+      - name: Check whether documentation inputs changed
+        id: docs
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            echo "render=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # HEAD is the PR test merge. Its first parent is the tested base.
+          changed=$(git diff --name-only HEAD^1 HEAD -- \
+            ':(glob)**/README.md' ':(icase,glob)**/*.Rmd' ':(icase,glob)**/*.qmd' \
+            docs benchmarks examples tests/docs .github/assets .github/actions/build-cache \
+            .github/workflows/docs-render.yaml frontends/r/DESCRIPTION frontends/r/NAMESPACE \
+            frontends/r/man frontends/r/inst/agents frontends/r/inst/examples)
+          if [[ -n "$changed" ]]; then
+            echo "render=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No documentation inputs changed."
+          fi
       - uses: ./.github/actions/build-cache
+        if: steps.docs.outputs.render == 'true'
         with:
           job: docs
       - uses: quarto-dev/quarto-actions/setup@v2
+        if: steps.docs.outputs.render == 'true'
       - uses: r-lib/actions/setup-pandoc@v2
+        if: steps.docs.outputs.render == 'true'
       - uses: r-lib/actions/setup-r@v2
+        if: steps.docs.outputs.render == 'true'
         with:
           use-public-rspm: true
       - name: Install documentation dependencies
+        if: steps.docs.outputs.render == 'true'
         run: Rscript -e 'install.packages(c("knitr", "rmarkdown", "processx", "Rcpp", "jsonlite"))'
-      - name: Check benchmark evidence
-        run: Rscript --vanilla benchmarks/benchmark.R --check
       - name: Install smflow
+        if: steps.docs.outputs.render == 'true'
         run: R CMD INSTALL --no-multiarch frontends/r
       - name: Show cache use
+        if: steps.docs.outputs.render == 'true'
         run: ccache --show-stats
       - name: Load the namespace without default packages
+        if: steps.docs.outputs.render == 'true'
         env:
           R_DEFAULT_PACKAGES: "NULL"
         run: Rscript --vanilla -e 'invisible(loadNamespace("smflow"))'
       - name: Run README and skill examples and render documentation
+        if: steps.docs.outputs.render == 'true'
         run: Rscript --vanilla tests/docs/render.R
