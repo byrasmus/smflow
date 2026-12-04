@@ -2,7 +2,8 @@ test_that("individuals who share the states are solved as a group with the same 
   # when no exit hazard varies over individuals and all
   # start the same way, the compiled kernel solves the states once per group
   # and the cashflows per member. Members differ in salary, event times and
-  # duration targets. Every member must get exactly what it gets alone.
+  # duration targets. Every member must get what it gets alone, up to rounding:
+  # a lone member can take another pass, and ARM64 then moves the last bit.
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
@@ -73,8 +74,8 @@ test_that("individuals who share the states are solved as a group with the same 
         prob_state(),
         duration_limits = duration_limits(probability = limit)
       )
-      expect_identical(unname(alone$cashflows$pv), unname(group$cashflows$pv[b]))
-      expect_identical(unname(alone$probability[, 1, ]), unname(group$probability[, b, ]))
+      expect_lt(worst_diff(alone$cashflows$pv, group$cashflows$pv[b]), 1e-14)
+      expect_lt(worst_diff(alone$probability[, 1, ], group$probability[, b, ]), 1e-14)
     }
   }
   # one thread, shuffled rows and no reuse give the same numbers

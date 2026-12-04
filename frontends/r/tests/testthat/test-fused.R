@@ -485,7 +485,7 @@ test_that("a structure longer than an R variable name is handled", {
   # The structure text is the key of a compiled kernel. For large models it is
   # longer than R allows for a variable name (10,000 bytes); it must never be
   # used as one. The build is mocked to fail, so nothing is compiled here.
-  local_fused()
+  local_fused(fresh = TRUE)
   states <- paste0("s", 1:13)
   pairs <- utils::combn(13, 2)
   labels <- paste(states[pairs[1, ]], "->", states[pairs[2, ]])

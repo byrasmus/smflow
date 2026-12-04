@@ -1,10 +1,10 @@
 # R CMD check, derived from https://github.com/r-lib/actions/tree/v2/examples.
 #
 # To keep the Actions minutes down:
-# - on pull requests to main that are ready for review: Ubuntu, R release
-#   (2 to 4 minutes, depending on how much has to be compiled). Nothing that
-#   takes longer than 10 minutes starts automatically: the job stops at 10
-#   minutes, and a longer check belongs in the jobs below;
+# - on pull requests to main that are ready for review: the package check on
+#   Ubuntu without the tests that compile at run time, as on CRAN, and the whole
+#   test suite with them on Ubuntu (GCC, x86-64) and macOS (Clang, ARM64).
+#   A longer check belongs in the jobs below;
 # - by hand only (Actions > R-CMD-check > Run workflow, or
 #   `gh workflow run R-CMD-check.yaml`), never on a schedule: macOS, Windows,
 #   R devel and the oldest supported R, Clang, and the tests of the compiled
@@ -81,6 +81,46 @@ jobs:
           if test -f smflow.Rcheck/tests/testthat.Rout.fail; then
             tail -n 100 smflow.Rcheck/tests/testthat.Rout.fail
           fi
+
+  # Every test, also the ones that CRAN skips: they compile kernels and R
+  # functions at run time. A kernel that does not build falls back to a slower
+  # path with the same numbers, so only these tests notice. GCC and Clang accept
+  # different code, and x86-64 and ARM64 take different paths.
+  compiled:
+    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || inputs.which == 'quick'
+    runs-on: ${{ matrix.os }}
+    name: Compiled kernels (${{ matrix.os }})
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    env:
+      NOT_CRAN: "true"
+      TESTTHAT_PARALLEL: "TRUE"
+      TESTTHAT_CPUS: "3"
+      MAKEFLAGS: -j3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/build-cache
+        if: runner.os == 'Linux'
+        with:
+          job: compiled
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Install R dependencies
+        run: Rscript tests/release/install-r-deps.R
+      - name: Install the package
+        run: R CMD INSTALL --no-docs frontends/r
+      - name: Run every test
+        env:
+          SM_TEST_CACHE: ${{ runner.temp }}/smflow-test-cache
+        run: |
+          Rscript -e 'testthat::test_dir(
+            "frontends/r/tests/testthat", package = "smflow",
+            load_package = "installed", reporter = "check", stop_on_failure = TRUE
+          )'
 
   platforms:
     if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'platforms')
@@ -166,8 +206,9 @@ jobs:
         file: [fused, fused-groups, fused-rows, fused-simd, native-safety]
     container: ghcr.io/r-hub/containers/gcc-asan:latest
     env:
-      # R itself leaks by design; every other finding stops the run
-      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1
+      # R itself leaks by design; every other finding stops the run. R installs
+      # a signal handler, which would hide the C++ stack of an invalid access.
+      ASAN_OPTIONS: detect_leaks=0:abort_on_error=1:allow_user_segv_handler=0
       UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
       SM_TEST_THREADS: "2"
       # every test, including those skipped on CRAN (setup-r sets this in the
@@ -193,6 +234,9 @@ jobs:
           echo "CXX17FLAGS: $(R CMD config CXX17FLAGS)"
       - name: install
         run: R CMD INSTALL --preclean frontends/r
+      # a kernel compiles about three times faster without optimisation
+      - name: compiler flags of the kernels
+        run: sed -i 's/-O1/-O0/' ~/.R/Makevars
       - name: tests of the compiled code
         env:
           SM_TEST_KERNEL: fused
