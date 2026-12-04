@@ -1,4 +1,4 @@
-url: https://byrasmus.github.io/smflow/
+url: https://byrasmus.github.io/smkov/
 
 template:
   bootstrap: 5
@@ -7,7 +7,7 @@ template:
     primary: "#0284c7"
 
 home:
-  title: "smflow: GLM fitting and semi-Markov projections"
+  title: "smkov: GLM fitting and semi-Markov projections"
   description: >
     Fit transition rates with native GLMs and project state probabilities,
     durations, and expected cashflows on CPU or an OpenCL float64 GPU.
@@ -100,7 +100,7 @@ articles:
     navbar: ~
     contents:
       - from-data
-      - smflow
+      - smkov
       - valuation
       - shared-calculations
   - title: Modeling & performance

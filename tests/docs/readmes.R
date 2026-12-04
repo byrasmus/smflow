@@ -25,14 +25,14 @@ run_r_blocks <- function(path) {
 }
 
 check_agent_skill <- function() {
-  path <- "frontends/r/inst/agents/smflow/SKILL.md"
-  installed <- smflow::sm_agent_skill()
+  path <- "frontends/r/inst/agents/smkov/SKILL.md"
+  installed <- smkov::sm_agent_skill()
   lines <- readLines(path, encoding = "UTF-8", warn = FALSE)
   if (
     !identical(readLines(installed, encoding = "UTF-8", warn = FALSE), lines)
   ) {
     stop(
-      "Reinstall smflow before checking the bundled agent skill.",
+      "Reinstall smkov before checking the bundled agent skill.",
       call. = FALSE
     )
   }
@@ -224,7 +224,7 @@ write_quickstart_figure <- function(example, path) {
 
 check_compiled_example <- function() {
   example <- "frontends/r/inst/examples/disabilityhazards"
-  scratch <- tempfile("smflow-compiled-example-")
+  scratch <- tempfile("smkov-compiled-example-")
   stopifnot(dir.create(scratch), file.copy(example, scratch, recursive = TRUE))
   on.exit(unlink(scratch, recursive = TRUE))
   lib <- file.path(scratch, "library")
@@ -274,10 +274,10 @@ main <- function(args) {
     stop("Usage: Rscript tests/docs/readmes.R [--figure PATH]", call. = FALSE)
   }
   options(
-    smflow.device = "cpu",
-    smflow.threads = 2L,
-    smflow.kernel = "generic",
-    smflow.hints = FALSE
+    smkov.device = "cpu",
+    smkov.threads = 2L,
+    smkov.kernel = "generic",
+    smkov.hints = FALSE
   )
   grDevices::pdf(NULL)
   on.exit(grDevices::dev.off())

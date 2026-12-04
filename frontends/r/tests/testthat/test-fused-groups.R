@@ -87,7 +87,7 @@ test_that("individuals who share the states are solved as a group with the same 
   shuffled <- run(data[perm, ])
   expect_identical(unname(shuffled$cashflows$pv), unname(ref$cashflows$pv[perm]))
   withr::with_options(
-    list(smflow.reuse = FALSE),
+    list(smkov.reuse = FALSE),
     expect_identical(run(data)$cashflows, ref$cashflows)
   )
 })
@@ -126,14 +126,14 @@ test_that("states with the same hazards share them in a compiled kernel with the
   set.seed(11)
   data <- data.frame(x = runif(9, 0.5, 2))
   seen <- character()
-  structure <- smflow:::.sm_structure
+  structure <- smkov:::.sm_structure
   local_mocked_bindings(
     .sm_structure = function(ptr) {
       s <- structure(ptr)
       seen <<- c(seen, s)
       s
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   for (by_x in c(FALSE, TRUE)) {
     # TRUE: the hazards vary over individuals, so no group
@@ -157,7 +157,7 @@ test_that("states with the same hazards share them in a compiled kernel with the
       generic <- with_kernel("generic", run(duration_limits = duration_limits(probability = limit)))
       for (outline in c(FALSE, TRUE)) {
         fused <- withr::with_options(
-          list(smflow.fused_outline = outline),
+          list(smkov.fused_outline = outline),
           run(duration_limits = duration_limits(probability = limit))
         )
         info <- paste("by_x", by_x, "limit", format(limit), "outline", outline)
@@ -291,7 +291,7 @@ test_that("shared group cashflows are computed once and match the generic kernel
     ref <- run(data)
     expect_lt(worst_diff(run(data, threads = 1L)$cashflows, ref$cashflows), 1e-14)
     withr::with_options(
-      list(smflow.reuse = FALSE),
+      list(smkov.reuse = FALSE),
       expect_lt(worst_diff(run(data)$cashflows, ref$cashflows), 1e-14)
     )
   }
@@ -344,7 +344,7 @@ test_that("shared group cashflows are computed once and match the generic kernel
   }
   expect_identical(run_plain(weights, threads = 1L)$cashflows, group$cashflows)
   withr::with_options(
-    list(smflow.reuse = FALSE),
+    list(smkov.reuse = FALSE),
     expect_identical(run_plain(weights)$cashflows, group$cashflows)
   )
 })
@@ -429,7 +429,7 @@ test_that("row transfers, varying payments and survivors share the input density
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  withr::local_options(smflow.kernel_counters = TRUE)
+  withr::local_options(smkov.kernel_counters = TRUE)
   ss <- state_space(c("a", "b", "dead"), c("a -> b", "b -> dead"))
   cf <- cashflows(
     ss,
@@ -482,7 +482,7 @@ test_that("density counters locate the first repeated read across individuals", 
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  withr::local_options(smflow.kernel_counters = TRUE, smflow.reuse = FALSE)
+  withr::local_options(smkov.kernel_counters = TRUE, smkov.reuse = FALSE)
   ss <- state_space(c("a", "b", "dead"), c("a -> b", "a -> dead"))
   model <- build_model(ss, transitions = list("a -> b" = 0.2, "a -> dead" = 0.1))
   cf <- cashflows(
@@ -550,7 +550,7 @@ test_that("scalar density shares one read across transfers, payments and advance
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  withr::local_options(smflow.kernel_counters = TRUE)
+  withr::local_options(smkov.kernel_counters = TRUE)
   ss <- state_space(c("a", "b", "dead"), c("a -> b", "b -> dead"))
   model <- build_model(ss, transitions = list("a -> b" = 0.2, "b -> dead" = 0.1))
   cf <- cashflows(

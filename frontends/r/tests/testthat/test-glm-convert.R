@@ -200,13 +200,13 @@ test_that("converted fits predict in the engine without a model matrix", {
   data <- convert_data()
   fast <- as_sm_glm(stats::glm(y ~ x * f, stats::poisson(), data))
   calls <- 0L
-  engine <- smflow:::.sm_glm_predict_cpp
+  engine <- smkov:::.sm_glm_predict_cpp
   testthat::local_mocked_bindings(
     .sm_glm_predict_cpp = function(...) {
       calls <<- calls + 1L
       engine(...)
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   stats::predict(fast, data)
   expect_identical(calls, 1L)

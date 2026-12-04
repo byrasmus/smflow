@@ -25,7 +25,7 @@
 #' Code that uses `double` for values depending on `t` or `d` (or `if` on
 #' them) still works: `sm_cpp()` then compiles it as ordinary scalar code,
 #' which is typically two to four times slower, and says so once per session
-#' (`options(smflow.hints = FALSE)` switches that off). `simd = TRUE`
+#' (`options(smkov.hints = FALSE)` switches that off). `simd = TRUE`
 #' turns the fallback into an error that shows what the compiler objected
 #' to; `simd = FALSE` skips the SIMD attempt.
 #'
@@ -79,12 +79,12 @@
 #'
 #' @section Compilation:
 #' The module is compiled the first time it is used and cached on disk in
-#' `tools::R_user_dir("smflow", "cache")` (change with
-#' `options(smflow.cpp_cache = dir)`), so later R sessions load it
+#' `tools::R_user_dir("smkov", "cache")` (change with
+#' `options(smkov.cpp_cache = dir)`), so later R sessions load it
 #' without recompiling. Only machine code is cached, never results. The cache
 #' holds at most 1 GB: when a new module takes it over, the modules used
 #' longest ago are removed (lower the limit with
-#' `options(smflow.cpp_cache_limit = bytes)`).
+#' `options(smkov.cpp_cache_limit = bytes)`).
 #' Compilation needs a C++ toolchain (Rtools on Windows) and uses the
 #' instruction-set extensions of the CPU it runs on. To compile intensities
 #' when a package is installed instead, see [sm_native()].
@@ -246,8 +246,8 @@ parse_cpp_params <- function(params) {
 #'
 #' `sm_native()` wraps a function pointer created in compiled code, typically
 #' in your own package, so it is built once when that package is installed.
-#' Add `LinkingTo: smflow, Rcpp` and `Imports: smflow, Rcpp` to
-#' your package, include `<smflow_plugin.h>` and write the value at one
+#' Add `LinkingTo: smkov, Rcpp` and `Imports: smkov, Rcpp` to
+#' your package, include `<smkov_plugin.h>` and write the value at one
 #' point `(t, d)` with `SM_POINT_SOURCE()` (which attaches the C++ source text
 #' so [sm_report()] classifies the leaf as tier `A-opaque`, or use
 #' `SM_POINT_FUNCTION()` for a pointer-only tier `B` leaf):
@@ -261,7 +261,7 @@ parse_cpp_params <- function(params) {
 #' );
 #' // [[Rcpp::export]]
 #' SEXP disabled_mortality_pointer() {
-#'   return smflow::sm_point<disabled_mortality>("age", "a", "b", "c");
+#'   return smkov::sm_point<disabled_mortality>("age", "a", "b", "c");
 #' }
 #' ```
 #'
@@ -274,13 +274,13 @@ parse_cpp_params <- function(params) {
 #' The rules for the function body are those of [sm_cpp()]: values that
 #' depend on `t` or `d` are declared `real`, and `select()` replaces `?:`.
 #'
-#' A complete example package ships with smflow in
-#' `system.file("examples", "disabilityhazards", package = "smflow")`.
+#' A complete example package ships with smkov in
+#' `system.file("examples", "disabilityhazards", package = "smkov")`.
 #' The lower-level row interface (`sm_pointer<N_DATA, N_PARAMS, &fn>()`, a
 #' function that fills `out[k]` for the durations `d[0..n)`) is described in
 #' the header.
 #'
-#' @param pointer An external pointer from `smflow::sm_point<>()`,
+#' @param pointer An external pointer from `smkov::sm_point<>()`,
 #'   `sm_pointer<>()` or `sm_row_pointer()`.
 #' @param data Names of data columns passed to the function. Taken from the
 #'   pointer when the names were compiled in; if given as well, they must
@@ -307,16 +307,16 @@ sm_native <- function(pointer, data = NULL, params = NULL, depends = c("t", "d")
   info <- .sm_ptr_info(pointer)
   if (is.null(info)) {
     sm_abort(
-      "`pointer` was not created with smflow::sm_point(), sm_pointer() or ",
+      "`pointer` was not created with smkov::sm_point(), sm_pointer() or ",
       "sm_row_pointer(); see system.file(\"examples\", \"disabilityhazards\", ",
-      "package = \"smflow\")."
+      "package = \"smkov\")."
     )
   }
   if (info[2L] != .sm_plugin_abi()) {
     sm_abort(
       "`pointer` was built against plugin interface version ",
       info[2L],
-      " but this smflow uses version ",
+      " but this smkov uses version ",
       .sm_plugin_abi(),
       "; reinstall the package that provides it."
     )
@@ -389,7 +389,7 @@ sm_native <- function(pointer, data = NULL, params = NULL, depends = c("t", "d")
 #' Compiler flags for packages with compiled intensities
 #'
 #' Prints the lines to put in `src/Makevars.win` of a package that provides
-#' compiled intensities through `<smflow_plugin.h>` (see [sm_native()]).
+#' compiled intensities through `<smkov_plugin.h>` (see [sm_native()]).
 #' They let the header build its run-time selected AVX2 code on Windows
 #' x86-64, where the assembler has to be told to use unaligned moves for
 #' 256-bit values. The lines add the flags only when the compiler targets

@@ -36,7 +36,7 @@ offsets raise an error.}
 \item{na.action}{Function determining how missing values in \code{newdata} are
 handled (default \code{\link[stats:na.fail]{stats::na.pass()}}).}
 
-\item{threads}{Number of CPU threads (default \code{NULL} uses \code{smflow.threads}
+\item{threads}{Number of CPU threads (default \code{NULL} uses \code{smkov.threads}
 option or all available cores).}
 
 \item{...}{Unused; included for S3 generic compatibility.}

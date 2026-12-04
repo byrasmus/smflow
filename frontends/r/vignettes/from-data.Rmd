@@ -9,13 +9,13 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# Built without SMKOV_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
 # nothing and writes no cache; the numbers are the same.
-compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+compile <- identical(Sys.getenv("SMKOV_VIGNETTE_COMPILE"), "true")
 if (!compile) {
-  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+  options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
 }
-options(smflow.threads = 2)
+options(smkov.threads = 2)
 ```
 
 This guide fits a disability onset GLM from your own experience, takes
@@ -43,7 +43,7 @@ state duration, and the projection grid.
 ## 1. Fit the onset rate
 
 ```{r}
-library(smflow)
+library(smkov)
 set.seed(7)
 n <- 20000
 train <- data.frame(
@@ -275,4 +275,4 @@ stopifnot(
 
 For gradient-boosted trees, `sm_xgboost()` compiles a saved XGBoost model
 into the solver, and `sm_cpp()` takes any rate written as a C++ expression.
-Both are covered in `vignette("compiled-code", package = "smflow")`.
+Both are covered in `vignette("compiled-code", package = "smkov")`.

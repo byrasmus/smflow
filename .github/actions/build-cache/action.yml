@@ -47,7 +47,7 @@ runs:
           echo "CMAKE_CXX_COMPILER_LAUNCHER=ccache"
           echo "MAKEFLAGS=-j$(nproc)"
         } >> "$GITHUB_ENV"
-        # Not ccache's compiler links on PATH: smflow resolves the compiler to
+        # Not ccache's compiler links on PATH: smkov resolves the compiler to
         # its real path, which would be ccache itself. No -g: nothing reads the
         # debug information.
         mkdir -p ~/.R

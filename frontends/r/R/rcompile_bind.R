@@ -70,7 +70,7 @@ trace_arg_kinds <- function(args, params = NULL) {
   })
 }
 
-# Where a staged row finds its tables (smflow::jit): after its own parameters
+# Where a staged row finds its tables (smkov::jit): after its own parameters
 # and data columns. `uses_d` says which of the `cuts` are tables over duration.
 ir_stage_config <- function(row, cuts, uses_d) {
   list(
@@ -336,7 +336,7 @@ r_bind <- function(rc, env, data, params, fields) {
   code <- rc$code
   ir_nodes <- rc$ir_nodes
   if (
-    isTRUE(getOption("smflow.kernel_counters", FALSE)) &&
+    isTRUE(getOption("smkov.kernel_counters", FALSE)) &&
       !length(ir_nodes$node) &&
       !is.null(rc$ir_lazy_cpp)
   ) {
@@ -373,7 +373,7 @@ r_bind <- function(rc, env, data, params, fields) {
   if (!is.null(rc$ir_key)) {
     out$ir_key <- rc$ir_key
   }
-  if (length(ir_nodes$node) && isTRUE(getOption("smflow.kernel_counters", FALSE))) {
+  if (length(ir_nodes$node) && isTRUE(getOption("smkov.kernel_counters", FALSE))) {
     out$ir_nodes <- ir_nodes
   }
   out

@@ -1,4 +1,4 @@
-library(smflow)
+library(smkov)
 
 states <- state_space(
   c("healthy", "disabled", "dead"),

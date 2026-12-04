@@ -312,7 +312,7 @@ test_that("every view adds up to the same payments in each recording interval", 
 })
 
 test_that("cashflow dependencies omit unused functions and retain competing exits", {
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   calls <- c(hazard = 0L, weight = 0L, event = 0L)
   test_scope <- environment()
   ss <- state_space(
@@ -461,7 +461,7 @@ test_that("a view weight can be a table, a combinator or a fitted model", {
 
 test_that("a view weight is tabulated, not evaluated in R", {
   local_report()
-  withr::local_options(smflow.kernel = "generic")
+  withr::local_options(smkov.kernel = "generic")
   # the weight is the only function of this model
   tiers <- function(r) sm_report(r)$table$tier
   people <- weight_people
@@ -540,11 +540,11 @@ test_that("a compiled sm_cpp() function can weigh a view", {
 })
 
 test_that("table leaves tabulate logical data columns in tier A with exact reference parity", {
-  withr::local_options(smflow.report = TRUE, smflow.auto_r = TRUE)
+  withr::local_options(smkov.report = TRUE, smkov.auto_r = TRUE)
   people <- data.frame(age = c(40, 55, 40), male = c(FALSE, TRUE, TRUE))
   wt <- function(t, age, male) exp(-1 - 0.02 * (age + t) + 0.3 * ifelse(male, 1, 0))
   got <- solve_weighted(wt, data = people)
-  ref <- withr::with_options(list(smflow.auto_r = FALSE), solve_weighted(wt, data = people))
+  ref <- withr::with_options(list(smkov.auto_r = FALSE), solve_weighted(wt, data = people))
   expect_equal(got$cashflows$truth, ref$cashflows$truth, tolerance = 1e-12)
   tab <- sm_report(got)$table
   wt_rows <- tab[grepl("weight", tab$leaf, ignore.case = TRUE), , drop = FALSE]
@@ -552,6 +552,6 @@ test_that("table leaves tabulate logical data columns in tier A with exact refer
 
   wt_not <- function(male) 1 + 0.5 * (!male)
   got_not <- solve_weighted(wt_not, data = people)
-  ref_not <- withr::with_options(list(smflow.auto_r = FALSE), solve_weighted(wt_not, data = people))
+  ref_not <- withr::with_options(list(smkov.auto_r = FALSE), solve_weighted(wt_not, data = people))
   expect_equal(got_not$cashflows$truth, ref_not$cashflows$truth, tolerance = 1e-12)
 })

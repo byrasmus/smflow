@@ -93,7 +93,7 @@ cumulated cashflows. By default every step.}
 use less memory.}
 
 \item{threads}{Number of OpenMP threads used by the C++ solver. By default
-all processors are used (override with \code{options(smflow.threads = )}).
+all processors are used (override with \code{options(smkov.threads = )}).
 All parallelism is in C++; R code is never run in parallel. When
 individuals share everything that drives the states and a compiled kernel
 solves them as groups, every thread solves the states once, and fewer
@@ -109,7 +109,7 @@ dimnames and by \code{as.data.frame()}.}
 \item{device}{Execution device: \code{"auto"} (default, picks the fastest
 available device for the model and hardware), \code{"cpu"}, or \code{"gpu"}
 (optionally \code{"gpu:1d"}, \code{"gpu:2d"}, or \code{"gpu:cohort"} to force a GPU
-layout). \code{NULL} reads \code{options(smflow.device = "auto")}. Use \code{\link[=sm_devices]{sm_devices()}}
+layout). \code{NULL} reads \code{options(smkov.device = "auto")}. Use \code{\link[=sm_devices]{sm_devices()}}
 to list the host CPU and any detected IEEE-754 float64 OpenCL GPUs.}
 
 \item{aggregate}{If \code{TRUE}, collapse individuals with identical active
@@ -163,7 +163,7 @@ individuals, time and duration together, such as
 \code{function(t, d, age) f(t, age) * g(d)}: it is evaluated in R at every time
 step, which can be an order of magnitude slower than
 \code{sm_product(function(t, age) f(t, age), function(d) g(d))}. The hint names
-the function. \code{options(smflow.hints = FALSE)} switches hints off.
+the function. \code{options(smkov.hints = FALSE)} switches hints off.
 }
 
 \section{R functions}{
@@ -173,7 +173,7 @@ the inputs its parts read, and a part that reads more than one kind of
 input (time, duration, covariates) is compiled, when the function is
 written in the base R that \code{\link[=sm_r]{sm_r()}} translates; otherwise it is evaluated
 in R as it is. See the section on plain R functions in \code{\link[=sm_r]{sm_r()}};
-\code{options(smflow.auto_r = FALSE)} switches this off.
+\code{options(smkov.auto_r = FALSE)} switches this off.
 }
 
 \section{Compiled kernels}{
@@ -187,7 +187,7 @@ kernel is cached like \code{\link[=sm_cpp]{sm_cpp()}} functions and reused by ev
 of the same structure, also in later sessions. Results are the same as
 with the package's generic kernel. Without a toolchain, or if compiling
 fails, the generic kernel is used and a hint says why.
-\code{options(smflow.kernel = "generic")} switches compilation off.
+\code{options(smkov.kernel = "generic")} switches compilation off.
 }
 
 \section{Devices}{
@@ -197,14 +197,14 @@ detected strict IEEE-754 float64 OpenCL GPU, learning from measured timings
 across sessions (timings and mode names only, never numerical results). If no
 float64 GPU is available or GPU execution fails, the solver falls back to the
 CPU and warns once per session for that reason. Set \code{device = "cpu"} or
-\code{options(smflow.device = "cpu")} to stay on the CPU. See \code{\link[=sm_devices]{sm_devices()}}.
+\code{options(smkov.device = "cpu")} to stay on the CPU. See \code{\link[=sm_devices]{sm_devices()}}.
 }
 
 \examples{
 # Solved in R without compiling, so the example needs no C++ toolchain. By
 # default solve_model() compiles the functions and the model once (a few
 # seconds) and reuses the compiled code in later calls and sessions.
-old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE)
+old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE)
 ss <- state_space(c("healthy", "disabled", "dead"),
                   c("healthy -> disabled", "healthy -> dead",
                     "disabled -> healthy", "disabled -> dead"))

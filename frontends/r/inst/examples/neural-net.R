@@ -1,6 +1,6 @@
 # A neural network fitted with the nnet package as a transition rate, used in
 # two ways: calling predict() inside the solve, and tabulated once into a table.
-library(smflow)
+library(smkov)
 
 if (!requireNamespace("nnet", quietly = TRUE)) {
   stop("this example needs the 'nnet' package")

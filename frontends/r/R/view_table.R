@@ -27,7 +27,7 @@
 #'   holds the columns as a named list of matrices (vectors when cumulated), as
 #'   for [view_raw()]; that is also what a table in `views` returns.
 #' @examples
-#' old <- options(smflow.kernel = "generic")  # no compiling (see ?solve_model)
+#' old <- options(smkov.kernel = "generic")  # no compiling (see ?solve_model)
 #' ss <- state_space(c("alive", "dead"), "alive -> dead")
 #' m <- build_model(ss, transitions = list("alive -> dead" = 0.1))
 #' cf <- cashflows(ss,
@@ -186,7 +186,7 @@ view_frame_context <- function(selection, grid, aggregate, n, ids) {
 }
 
 # A view's components as columns of one data frame: a row per individual and,
-# when streamed, per recording interval (smflow/view_frame.h). Without row
+# when streamed, per recording interval (smkov/view_frame.h). Without row
 # filters, the core writes only the keys and reuses each leaf without copying.
 # With row filters (`from`, `to`, `id`), the core slices keys and leaves in C++.
 view_frame <- function(result, view, filter = NULL) {

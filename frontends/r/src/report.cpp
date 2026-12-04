@@ -2,14 +2,14 @@
 
 #include <Rcpp.h>
 
-#include "../inst/include/smflow/runtime/report_classification.h"
+#include "../inst/include/smkov/runtime/report_classification.h"
 
 // [[Rcpp::export(.sm_report_classify, rng = false)]]
 Rcpp::List sm_report_classify(bool all_fused, Rcpp::LogicalVector limitations) {
-  using smflow::report::Status;
+  using smkov::report::Status;
   const auto count = static_cast<std::size_t>(limitations.size());
   const int* values = LOGICAL(limitations);
-  const auto result = smflow::report::classify(all_fused, count, [values](std::size_t leaf) {
+  const auto result = smkov::report::classify(all_fused, count, [values](std::size_t leaf) {
     const int value = values[leaf];
     if (value == NA_LOGICAL) {
       return Status::Unknown;

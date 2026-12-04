@@ -9,7 +9,7 @@ execute:
   message: false
 ---
 
-This notebook measures the installed version of smflow on your machine.
+This notebook measures the installed version of smkov on your machine.
 It fits a Poisson GLM from event counts and exposure, then uses that fit in
 a semi-Markov model of disability, recovery, and mortality. The projection
 requests the same outputs for 12 and 4,096 people. A usable OpenCL float64 GPU
@@ -23,12 +23,12 @@ under a separate protocol.
 #| label: setup
 #| include: false
 
-library(smflow)
+library(smkov)
 options(
-  smflow.threads = 2L,
-  smflow.cpp_cache = tempfile("smflow-benchmark-"),
-  smflow.hints = FALSE,
-  smflow.gpu_fallback = FALSE
+  smkov.threads = 2L,
+  smkov.cpp_cache = tempfile("smkov-benchmark-"),
+  smkov.hints = FALSE,
+  smkov.gpu_fallback = FALSE
 )
 devices <- sm_devices()
 gpus <- devices[devices$type == "gpu" & devices$usable & devices$fp64_ok, ]
@@ -173,6 +173,6 @@ if (nrow(gpus)) {
 } else {
   cat("This machine has no usable OpenCL float64 GPU, so the tables show CPU results.\n")
 }
-cat(sprintf("\nsmflow %s on %s. CPU backend: %s, with two requested threads.\n",
-            packageVersion("smflow"), Sys.info()[["sysname"]], devices$name[[1L]]))
+cat(sprintf("\nsmkov %s on %s. CPU backend: %s, with two requested threads.\n",
+            packageVersion("smkov"), Sys.info()[["sysname"]], devices$name[[1L]]))
 ```

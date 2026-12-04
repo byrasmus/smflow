@@ -181,7 +181,7 @@ solve_portfolio <- function(
   stream_agg <- !is.null(agg_info) &&
     length(buckets) > 1L &&
     (is.null(probability) || (!is.function(probability) && identical(probability$type, "state"))) &&
-    !isTRUE(getOption("smflow.report", FALSE))
+    !isTRUE(getOption("smkov.report", FALSE))
   all_states <- cls$all_states
   t_max <- r_max + 1L
   s_all <- length(all_states)

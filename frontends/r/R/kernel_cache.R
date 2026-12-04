@@ -1,11 +1,11 @@
 # Kernels generated for a model's structure.
 #
 # A whole-horizon solve calls its kernel through the kernel interface
-# (smflow/kernel.h). The host describes the model's
+# (smkov/kernel.h). The host describes the model's
 # structure as text (`.sm_structure()`): states and their flags, exits and
 # targets, every expression's terms and factors with their kind and axes,
 # tasks, attachments and views, and nothing that is run-time data. That text
-# is a C++ type of smflow/fused.h; the module generated for
+# is a C++ type of smkov/fused.h; the module generated for
 # it is two lines, and the compiler unfolds the header for the model.
 #
 # A module is built once per structure, compiler flags and installed headers
@@ -47,7 +47,7 @@ whole_kernel <- function(ptr, counters = FALSE) {
     out <- NULL
   }
   if (is.null(out)) {
-    if (plain && isTRUE(getOption("smflow.builtin_kernels", TRUE)) && is.null(.sm_env$recording)) {
+    if (plain && isTRUE(getOption("smkov.builtin_kernels", TRUE)) && is.null(.sm_env$recording)) {
       out <- .sm_builtin_kernel(structure)
     }
     out <- out %||%
@@ -76,11 +76,11 @@ whole_kernel <- function(ptr, counters = FALSE) {
   c(out, list(group = reuse_enabled()))
 }
 
-# options(smflow.kernel = "fused" | "generic"); "fused" is the default.
+# options(smkov.kernel = "fused" | "generic"); "fused" is the default.
 kernel_choice <- function() {
-  k <- getOption("smflow.kernel", "fused")
+  k <- getOption("smkov.kernel", "fused")
   if (!is.character(k) || length(k) != 1L || !k %in% c("fused", "generic")) {
-    sm_abort("options(smflow.kernel = ) must be \"fused\" or \"generic\".")
+    sm_abort("options(smkov.kernel = ) must be \"fused\" or \"generic\".")
   }
   k
 }
@@ -129,8 +129,8 @@ remember_compiled_module <- function(registry, key, value) {
 # How a generated kernel for S states lays out its passes: "inlined" (every
 # state in one function per pass) or "separate" (each state, task,
 # attachment and view a function of its own), by the engine's rule
-# (smflow::fused_outlined()). Development checks can force either with
-# options(smflow.fused_outline = TRUE or FALSE).
+# (smkov::fused_outlined()). Development checks can force either with
+# options(smkov.fused_outline = TRUE or FALSE).
 fused_layout <- function(state_count) {
   force <- fused_outline_option()
   outlined <- if (is.null(force)) {
@@ -146,9 +146,9 @@ fused_layout <- function(state_count) {
 }
 
 fused_outline_option <- function() {
-  force <- getOption("smflow.fused_outline")
+  force <- getOption("smkov.fused_outline")
   if (!is.null(force) && !(is.logical(force) && length(force) == 1L && !is.na(force))) {
-    sm_abort("`options(smflow.fused_outline)` must be NULL, TRUE or FALSE.")
+    sm_abort("`options(smkov.fused_outline)` must be NULL, TRUE or FALSE.")
   }
   force
 }
@@ -162,11 +162,11 @@ fused_build <- function(structure, counters = FALSE) {
   t0 <- Sys.time()
   flags <- cpp_compile_flags()
   if (counters) {
-    flags <- paste(flags, "-DSMFLOW_COUNTERS")
+    flags <- paste(flags, "-DSMKOV_COUNTERS")
   }
   force <- fused_outline_option()
   if (!is.null(force)) {
-    flags <- paste0(flags, " -DSMFLOW_FUSED_OUTLINE=", as.integer(force))
+    flags <- paste0(flags, " -DSMKOV_FUSED_OUTLINE=", as.integer(force))
   }
   res <- tryCatch(
     build_module(
@@ -214,7 +214,7 @@ fused_build <- function(structure, counters = FALSE) {
       "fused_compile",
       sprintf("Compiling a kernel for this model structure took %.1f s. ", dt),
       "It is reused by every later solve of a model with the same structure, also in later ",
-      "sessions; options(smflow.kernel = \"generic\") switches compilation off."
+      "sessions; options(smkov.kernel = \"generic\") switches compilation off."
     )
   }
   out

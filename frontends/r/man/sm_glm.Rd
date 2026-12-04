@@ -82,13 +82,13 @@ low memory).}
 \item{...}{Additional named fitting controls. Specify each control once,
 either in \code{control} or in \code{...}.}
 
-\item{threads}{Number of CPU threads (default \code{NULL} uses \code{smflow.threads}
+\item{threads}{Number of CPU threads (default \code{NULL} uses \code{smkov.threads}
 option or all available cores).}
 
-\item{device}{Execution device: \code{"auto"} (default, uses \code{smflow.device}
+\item{device}{Execution device: \code{"auto"} (default, uses \code{smkov.device}
 option and picks OpenCL FP64 GPU automatically when beneficial), \code{"cpu"},
 or \code{"gpu"} (forces OpenCL FP64 GPU with transparent CPU fallback unless
-\code{options(smflow.gpu_fallback = FALSE)}).}
+\code{options(smkov.gpu_fallback = FALSE)}).}
 
 \item{compress}{Exact sufficient-statistics row compression: \code{"auto"}
 (default, probes uniqueness cheaply and compresses exact duplicate
@@ -117,7 +117,7 @@ to keep fitted objects compact.}
 An object of class \code{c("sm_glm", "glm", "lm")}.
 }
 \description{
-Fits a generalized linear model using \code{smflow}'s header-only C++17 engine
+Fits a generalized linear model using \code{smkov}'s header-only C++17 engine
 with zero-copy structured design matrices (never materialising an
 \eqn{N \times P} dense matrix), L1-blocked SIMD + OpenMP IRLS, complete-pivoted
 Cholesky rank detection, backtracking step-halving, automatic exact
@@ -127,8 +127,8 @@ regularisation.
 \details{
 The returned object has class \code{c("sm_glm", "glm", "lm")} and carries a
 compact \eqn{P \times P} QR factor so standard \code{\link[stats:predict.glm]{stats::predict.glm()}},
-\code{\link[stats:coef]{stats::coef()}}, \code{\link[stats:vcov]{stats::vcov()}}, and \code{\link[=summary]{summary()}} work even if \code{smflow} is
-not loaded (for example after \code{\link[=saveRDS]{saveRDS()}} / \code{\link[=readRDS]{readRDS()}}). When \code{smflow} is
+\code{\link[stats:coef]{stats::coef()}}, \code{\link[stats:vcov]{stats::vcov()}}, and \code{\link[=summary]{summary()}} work even if \code{smkov} is
+not loaded (for example after \code{\link[=saveRDS]{saveRDS()}} / \code{\link[=readRDS]{readRDS()}}). When \code{smkov} is
 loaded, \code{\link[=predict.sm_glm]{predict.sm_glm()}} automatically runs the fast low-memory C++
 predictor. Use \code{\link[=glm_to_r]{glm_to_r()}} to convert a fitted GLM into a standalone R
 function of \verb{(t, d, ...)} for \code{\link[=build_model]{build_model()}} and \code{\link[=solve_model]{solve_model()}}.

@@ -38,7 +38,7 @@ test_that("instrumented rows count shared native work and omit states outside th
   }
   ordinary <- run()
   expect_null(attr(ordinary, "kernel_counts"))
-  withr::local_options(smflow.kernel_counters = TRUE)
+  withr::local_options(smkov.kernel_counters = TRUE)
   checked <- run()
   expect_identical(attr(checked, "kernel"), "fused")
   expect_identical(checked$cashflows, ordinary$cashflows)
@@ -95,7 +95,7 @@ test_that("instrumented rows count shared native work and omit states outside th
   expected_high <- with_kernel("generic", run(age = high_age))
   expect_lt(worst_diff(high$cashflows, expected_high$cashflows), 1e-12)
   expect_equal(n_fused(), 2L)
-  separate <- withr::with_options(list(smflow.reuse = FALSE), run())
+  separate <- withr::with_options(list(smkov.reuse = FALSE), run())
   check_counts(separate, rep(0.5, 3L))
   expect_identical(separate$cashflows, checked$cashflows)
 
@@ -118,7 +118,7 @@ test_that("instrumented rows count shared native work and omit states outside th
   }
 
   # A pure R expression evaluates the full grid without native row reuse.
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   plain <- function(t, d, age) 0.01 + 0.0001 * age + 0.002 * t + 0.003 * d
   reference <- build_model(
     ss,
@@ -142,7 +142,7 @@ test_that("a native tail shares a zero duration only when the signs match", {
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  withr::local_options(smflow.kernel_counters = TRUE, smflow.auto_r = FALSE)
+  withr::local_options(smkov.kernel_counters = TRUE, smkov.auto_r = FALSE)
   ss <- state_space(c("a", "b", "c"), c("a -> b", "b -> c"))
   rate <- sm_cpp(
     "return (std::signbit(d) ? 0.04 : 0.02) * (1 + 0.01 * age + t);",
@@ -180,7 +180,7 @@ test_that("point update counts include SIMD padding and omit a dead initial stat
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  withr::local_options(smflow.kernel_counters = TRUE)
+  withr::local_options(smkov.kernel_counters = TRUE)
   ss <- state_space(c("a", "side", "paid", "closed"), c("a -> paid", "side -> closed"))
   model <- build_model(
     ss,
@@ -203,7 +203,7 @@ test_that("point update counts include SIMD padding and omit a dead initial stat
   )
   expect_identical(attr(result, "kernel"), "fused")
   counts <- attr(result, "kernel_counts")[[1L]]
-  lanes <- smflow:::.sm_kernel_lanes(sm_env()$fused$values[[1L]])
+  lanes <- smkov:::.sm_kernel_lanes(sm_env()$fused$values[[1L]])
   active_lanes <- ceiling(9 / lanes) * lanes
   expect_equal(counts$point_updates, c(a = 4 * active_lanes, side = 0, paid = 0, closed = 0))
   expect_equal(sum(counts$density_cells), 0)
@@ -216,7 +216,7 @@ test_that("a model with point masses only is solved in SIMD lanes, each individu
   local_fused()
   lanes_of_last <- function() {
     reg <- sm_env()$fused
-    smflow:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
+    smkov:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
   }
   # No live state can be entered: `dead` and `retired` carry no payment, so
   # only `active`'s point mass is solved.

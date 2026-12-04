@@ -1,5 +1,5 @@
 # Probability outputs as data frames, for prob_*(as_df = TRUE) in `outputs`,
-# written directly by the core engine (smflow/prob_frame.h).
+# written directly by the core engine (smkov/prob_frame.h).
 
 # Whether `outputs` asks for the probability output as a data frame.
 frames_probability <- function(selection) {

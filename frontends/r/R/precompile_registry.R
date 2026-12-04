@@ -1,12 +1,12 @@
 # ---- the registry (when a model is solved) -------------------------------------
 #
 # .sm_env$precompiled holds the modules of every loaded package that has a
-# table (`.smflow_precompiled()` in its namespace): list(seen, native,
+# table (`.smkov_precompiled()` in its namespace): list(seen, native,
 # kernel), `seen` the namespaces looked at (list(names, envs)), `native` and
 # `kernel` list(keys, values). A namespace is looked at once, the first time a
 # module is looked up after it was loaded. A table compiled against other
 # headers or another interface is not used, with a message, since its code is
-# not the code this smflow would compile.
+# not the code this smkov would compile.
 #
 # Every module taken from a package carries `pkg` (its namespace and the
 # namespace's environment), also in the session's caches and in specs. A
@@ -47,7 +47,7 @@ precompiled_registry <- function() {
     env <- asNamespace(ns)
     reg$seen$names <- c(reg$seen$names, ns)
     reg$seen$envs <- c(reg$seen$envs, list(env))
-    fn <- get0(".smflow_precompiled", envir = env, inherits = FALSE, mode = "function")
+    fn <- get0(".smkov_precompiled", envir = env, inherits = FALSE, mode = "function")
     if (!is.null(fn)) {
       reg <- precompiled_add(reg, ns, env, fn)
     }
@@ -78,8 +78,8 @@ precompiled_add <- function(reg, ns, env, fn) {
       "The package '",
       ns,
       "' has a table of precompiled code ",
-      "that this version of smflow cannot read, so its models are compiled at run time. ",
-      "Run smflow::sm_precompile() for it again and reinstall it."
+      "that this version of smkov cannot read, so its models are compiled at run time. ",
+      "Run smkov::sm_precompile() for it again and reinstall it."
     )
     return(reg)
   }
@@ -93,8 +93,8 @@ precompiled_add <- function(reg, ns, env, fn) {
       "The package '",
       ns,
       "' holds code precompiled for ",
-      "another version of smflow, so its models are compiled at run time. Run ",
-      "smflow::sm_precompile() for it again and reinstall it."
+      "another version of smkov, so its models are compiled at run time. Run ",
+      "smkov::sm_precompile() for it again and reinstall it."
     )
     return(reg)
   }
@@ -105,7 +105,7 @@ precompiled_add <- function(reg, ns, env, fn) {
       ns,
       "' holds precompiled code without ",
       "AVX2 copies, so it runs more slowly than it could on this CPU. On Windows, add the line ",
-      "smflow::sm_package_flags() prints to its src/Makevars.win and reinstall it."
+      "smkov::sm_package_flags() prints to its src/Makevars.win and reinstall it."
     )
   }
   for (i in seq_along(tab$native$key)) {

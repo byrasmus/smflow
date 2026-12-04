@@ -1,4 +1,4 @@
-# smflow (development version)
+# smkov (development version)
 
 - `as_sm_glm()` converts a fit from `stats::glm()` or `MASS::glm.nb()` without
   fitting again. `predict()` then runs in the C++ engine without the model matrix
@@ -30,7 +30,7 @@
   computed with a dispersion of 1, also in `summary()` and `vcov()`. Predictions
   without `newdata` include the rows that `na.exclude` left out.
 
-# smflow 0.2.0
+# smkov 0.2.0
 
 First public release.
 

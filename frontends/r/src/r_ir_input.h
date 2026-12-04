@@ -1,5 +1,5 @@
-#ifndef SMFLOW_R_IR_INPUT_H
-#define SMFLOW_R_IR_INPUT_H
+#ifndef SMKOV_R_IR_INPUT_H
+#define SMKOV_R_IR_INPUT_H
 
 #include <Rcpp.h>
 
@@ -7,10 +7,10 @@
 #include <string>
 #include <vector>
 
-#include "../inst/include/smflow/ir_opt.h"
+#include "../inst/include/smkov/ir_opt.h"
 #include "r_errors.h"
 
-namespace smflow_r {
+namespace smkov_r {
 
 inline int ir_id_from_r(int id, const char* missing = "internal: missing IR node id") {
   if (id == NA_INTEGER) {
@@ -28,7 +28,7 @@ inline std::vector<int> ir_ids_from_r(const Rcpp::IntegerVector& ids,
   return out;
 }
 
-inline smflow::ir::Graph ir_graph_from_r(const Rcpp::List& graph) {
+inline smkov::ir::Graph ir_graph_from_r(const Rcpp::List& graph) {
   const Rcpp::CharacterVector op = graph["op"];
   const Rcpp::List args = graph["args"];
   const Rcpp::NumericVector val = graph["val"];
@@ -41,7 +41,7 @@ inline smflow::ir::Graph ir_graph_from_r(const Rcpp::List& graph) {
     Rcpp::stop("internal: too many IR nodes");
   }
 
-  smflow::ir::Graph result;
+  smkov::ir::Graph result;
   SM_R_ERRORS(for (R_xlen_t node = 0; node < count; ++node) {
     const Rcpp::IntegerVector inputs = args[node];
     const auto ids = ir_ids_from_r(inputs, "internal: missing IR argument id");
@@ -57,8 +57,8 @@ inline smflow::ir::Graph ir_graph_from_r(const Rcpp::List& graph) {
   return result;
 }
 
-inline smflow::ir::StageConfig ir_stage_from_r(const Rcpp::List& stage) {
-  smflow::ir::StageConfig out;
+inline smkov::ir::StageConfig ir_stage_from_r(const Rcpp::List& stage) {
+  smkov::ir::StageConfig out;
   out.active = true;
   out.stage_par_start = Rcpp::as<int>(stage["stage_par_start"]);
   out.b_data_col = Rcpp::as<int>(stage["b_data_col"]);
@@ -71,6 +71,6 @@ inline smflow::ir::StageConfig ir_stage_from_r(const Rcpp::List& stage) {
   return out;
 }
 
-}  // namespace smflow_r
+}  // namespace smkov_r
 
-#endif  // SMFLOW_R_IR_INPUT_H
+#endif  // SMKOV_R_IR_INPUT_H

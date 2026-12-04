@@ -1,8 +1,8 @@
-// R binding of cashflow view frames (smflow/view_frame.h): selects interval
+// R binding of cashflow view frames (smkov/view_frame.h): selects interval
 // windows and individual subsets directly from column-major leaf arrays in C++
 // without materializing intermediate R tables.
 
-#include "../inst/include/smflow/view_frame.h"
+#include "../inst/include/smkov/view_frame.h"
 
 #include <Rcpp.h>
 
@@ -13,7 +13,7 @@
 #include "r_errors.h"
 
 using namespace Rcpp;
-namespace view_frame = smflow::view_frame;
+namespace view_frame = smkov::view_frame;
 
 namespace {
 

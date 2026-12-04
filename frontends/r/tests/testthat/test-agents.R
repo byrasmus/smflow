@@ -6,8 +6,8 @@ test_that("the installed skill file has the frontmatter agents read", {
   expect_true(file.exists(path))
   lines <- readLines(path, warn = FALSE)
   expect_identical(lines[1L], "---")
-  expect_identical(lines[2L], "name: smflow")
-  expect_match(lines[3L], "^description: Use when writing R code with the smflow package")
+  expect_identical(lines[2L], "name: smkov")
+  expect_match(lines[3L], "^description: Use when writing R code with the smkov package")
   expect_identical(lines[4L], "---")
 })
 
@@ -22,12 +22,12 @@ test_that("every exported function the skill names exists", {
     gregexpr(pattern, text, perl = TRUE)
   )[[1L]])
   expect_true(all(c("sm_glm", "glm_to_r", "solve_model", "prob_full", "view_table") %in% called))
-  exported <- getNamespaceExports("smflow")
+  exported <- getNamespaceExports("smkov")
   expect_identical(setdiff(called, exported), character(0))
 })
 
 test_that("sm_agent_skill() copies the file and protects an existing copy", {
-  dir <- file.path(withr::local_tempdir(), "skills", "smflow")
+  dir <- file.path(withr::local_tempdir(), "skills", "smkov")
   dest <- sm_agent_skill(dir)
   expect_identical(dest, file.path(dir, "SKILL.md"))
   expect_identical(readLines(dest), readLines(sm_agent_skill()))
@@ -45,7 +45,7 @@ test_that("sm_setup_skill() writes the skill only under the folder it is given",
   expect_error(sm_setup_skill(), "Name the agent's folder")
   expect_identical(list.files(all.files = TRUE, no.. = TRUE), character(0))
   expect_message(dest <- sm_setup_skill(".agents"), "SKILL.md")
-  expect_identical(dest, file.path(".agents", "skills", "smflow", "SKILL.md"))
+  expect_identical(dest, file.path(".agents", "skills", "smkov", "SKILL.md"))
   installed <- readLines(sm_agent_skill())
   expect_identical(readLines(dest), installed)
   # an up-to-date copy is no error; a differing one is kept unless asked
@@ -56,7 +56,7 @@ test_that("sm_setup_skill() writes the skill only under the folder it is given",
   suppressMessages(sm_setup_skill(".agents", overwrite = TRUE))
   expect_identical(readLines(dest), installed)
   other <- suppressMessages(sm_setup_skill(".claude"))
-  expect_identical(other, file.path(".claude", "skills", "smflow", "SKILL.md"))
+  expect_identical(other, file.path(".claude", "skills", "smkov", "SKILL.md"))
   expect_identical(readLines(other), installed)
   expect_error(sm_setup_skill(c("a", "b")), "single non-empty string")
   expect_error(sm_setup_skill(".agents", overwrite = NA), "TRUE or FALSE")

@@ -23,7 +23,7 @@ field, it evaluates a copy of the function in which \code{exp()}, \code{log()},
 \code{log1p()}, \code{expm1()}, \code{sin()}, \code{cos()} and \code{tanh()} are replaced by equally
 accurate fast versions, as long as those names refer to the base R
 functions. The user's function is not modified. Set
-\code{options(smflow.fast_math = FALSE)} to always use base R.
+\code{options(smkov.fast_math = FALSE)} to always use base R.
 }
 \examples{
 x <- seq(-5, 5, by = 0.5)

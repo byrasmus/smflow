@@ -8,9 +8,9 @@
 #include <string>
 #include <vector>
 
-#include "../inst/include/smflow/runtime/native_block.h"
-#include "../inst/include/smflow/tabulate.h"
-#include "../inst/include/smflow_plugin.h"
+#include "../inst/include/smkov/runtime/native_block.h"
+#include "../inst/include/smkov/tabulate.h"
+#include "../inst/include/smkov_plugin.h"
 #include "r_errors.h"
 #include "r_grid_inputs.h"
 
@@ -18,7 +18,7 @@ using namespace Rcpp;
 
 // [[Rcpp::export(.sm_plugin_abi)]]
 int sm_plugin_abi() {
-  return smflow::kPluginAbi;
+  return smkov::kPluginAbi;
 }
 
 // Arm an instrumented native module, or disarm it and drain its counts.
@@ -26,7 +26,7 @@ int sm_plugin_abi() {
 NumericVector sm_ir_control(SEXP ptr, int n, bool begin) {
   using control_fn = int (*)(double*, int);
   const auto control = TYPEOF(ptr) == EXTPTRSXP
-                           ? smflow::sm_from_dl_func<control_fn>(R_ExternalPtrAddrFn(ptr))
+                           ? smkov::sm_from_dl_func<control_fn>(R_ExternalPtrAddrFn(ptr))
                            : nullptr;
   if (control == nullptr || n < 1)
     stop("internal: invalid IR counter control");
@@ -44,7 +44,7 @@ SEXP sm_ptr_info(SEXP ptr) {
   SEXP tag = R_ExternalPtrTag(ptr);
   if (TYPEOF(tag) != INTSXP || XLENGTH(tag) != 4)
     return R_NilValue;
-  if (INTEGER(tag)[0] != smflow::kPluginMagic)
+  if (INTEGER(tag)[0] != smkov::kPluginMagic)
     return R_NilValue;
   return tag;
 }
@@ -62,15 +62,15 @@ SEXP sm_ptr_names(SEXP ptr) {
 // [[Rcpp::export(.sm_native_probe)]]
 NumericVector sm_native_probe(SEXP ptr, NumericVector t, NumericVector d, NumericVector x, int nx,
                               IntegerVector rows, NumericVector par) {
-  const auto fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
+  const auto fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
   const R_xlen_t n = t.size();
   if (d.size() != n || rows.size() != n) {
     stop("internal: probe input vector lengths differ");
   }
   NumericVector out(no_init(n));
-  SM_R_ERRORS(smflow::runtime::probe_native_points(fn, t.begin(), d.begin(), x.begin(), nx,
-                                                   rows.begin(), static_cast<std::size_t>(n),
-                                                   par.begin(), out.begin());)
+  SM_R_ERRORS(smkov::runtime::probe_native_points(fn, t.begin(), d.begin(), x.begin(), nx,
+                                                  rows.begin(), static_cast<std::size_t>(n),
+                                                  par.begin(), out.begin());)
   return out;
 }
 
@@ -82,7 +82,7 @@ bool sm_native_rows_identical(NumericVector x, int nx, int individuals) {
           static_cast<std::size_t>(nx) * static_cast<std::size_t>(individuals)) {
     stop("internal: covariate block shorter than nx * individuals");
   }
-  return smflow::runtime::covariates_all_identical(x.begin(), nx, individuals);
+  return smkov::runtime::covariates_all_identical(x.begin(), nx, individuals);
 }
 
 // Append the 0-based individual index as the trailing covariate column.
@@ -97,22 +97,22 @@ NumericVector sm_native_append_row_index(NumericVector x, int nx, int individual
     stop("internal: covariate block shorter than nx * individuals");
   }
   NumericVector out(no_init(static_cast<R_xlen_t>(individuals) * static_cast<R_xlen_t>(nx + 1)));
-  SM_R_ERRORS(smflow::runtime::append_row_index_covariate(x.begin(), nx, individuals, out.begin());)
+  SM_R_ERRORS(smkov::runtime::append_row_index_covariate(x.begin(), nx, individuals, out.begin());)
   return out;
 }
 
 // Extract parameter offsets and payload length from a packed parameter block.
 // [[Rcpp::export(.sm_native_par_gpu_meta, rng = false)]]
 List sm_native_par_gpu_meta(NumericVector par, int layout_code, int n_params) {
-  const auto layout = static_cast<smflow::runtime::ParLayout>(layout_code);
+  const auto layout = static_cast<smkov::runtime::ParLayout>(layout_code);
   const std::size_t par_len = static_cast<std::size_t>(par.size());
   std::vector<int> offsets;
   SM_R_ERRORS(
-      offsets = smflow::runtime::extract_par_offsets(
+      offsets = smkov::runtime::extract_par_offsets(
           layout, par.begin(), par_len, static_cast<std::size_t>(n_params > 0 ? n_params : 0));)
   return List::create(_["offsets"] = wrap(offsets),
-                      _["par_len"] = static_cast<int>(smflow::runtime::par_payload_length(par_len)),
-                      _["head_base"] = smflow::runtime::par_header_base(layout));
+                      _["par_len"] = static_cast<int>(smkov::runtime::par_payload_length(par_len)),
+                      _["head_base"] = smkov::runtime::par_header_base(layout));
 }
 
 // Staged-IR working-set and prefix-work budget decision (0 reject, 1 base, 2 extended).
@@ -120,7 +120,7 @@ List sm_native_par_gpu_meta(NumericVector par, int layout_code, int n_params) {
 int sm_staged_budget(int individuals, int n_times, NumericVector duration_index,
                      bool has_duration_stage, NumericVector base_counts, bool allow_extended,
                      NumericVector ext_counts) {
-  return smflow::runtime::decide_staged_budget(
+  return smkov::runtime::decide_staged_budget(
       individuals, n_times, duration_index.begin(), static_cast<int>(duration_index.size()),
       has_duration_stage, base_counts.begin(), static_cast<std::size_t>(base_counts.size()),
       allow_extended, ext_counts.begin(), static_cast<std::size_t>(ext_counts.size()));
@@ -133,13 +133,12 @@ bool sm_staged_parity(SEXP whole_ptr, NumericVector whole_x, int whole_nx, Numer
                       SEXP staged_ptr, NumericVector staged_x, int staged_nx,
                       NumericVector staged_par, NumericVector time, NumericVector duration,
                       NumericVector duration_index, int individuals) {
-  const auto whole_fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(whole_ptr));
-  const auto staged_fn =
-      smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(staged_ptr));
+  const auto whole_fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(whole_ptr));
+  const auto staged_fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(staged_ptr));
   if (duration.size() != duration_index.size()) {
     stop("internal: staged duration arrays differ in length");
   }
-  return smflow::runtime::probe_staged_parity(
+  return smkov::runtime::probe_staged_parity(
       whole_fn, whole_x.begin(), whole_nx, whole_par.begin(), staged_fn, staged_x.begin(),
       staged_nx, staged_par.begin(), time.begin(), static_cast<int>(time.size()), duration.begin(),
       duration_index.begin(), static_cast<int>(duration.size()), individuals);
@@ -152,12 +151,12 @@ bool sm_staged_parity(SEXP whole_ptr, NumericVector whole_x, int whole_nx, Numer
 SEXP sm_native_probe_schedule(SEXP ptr, int individuals, double t_first, double t_min, double t_max,
                               double d_first, double d_min, double d_max, bool check_endpoints,
                               NumericVector x, int nx, NumericVector par) {
-  const auto fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
+  const auto fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
   if (fn == nullptr)
     stop("invalid function pointer");
-  const smflow::runtime::ProbeResult res =
-      smflow::runtime::probe_native_schedule(fn, individuals, t_first, t_min, t_max, d_first, d_min,
-                                             d_max, check_endpoints, x.begin(), nx, par.begin());
+  const smkov::runtime::ProbeResult res =
+      smkov::runtime::probe_native_schedule(fn, individuals, t_first, t_min, t_max, d_first, d_min,
+                                            d_max, check_endpoints, x.begin(), nx, par.begin());
   if (res.ok)
     return R_NilValue;
   return List::create(_["row"] = res.row + 1, _["t"] = res.t, _["d"] = res.d,
@@ -183,8 +182,8 @@ List sm_native_pack_block(List cols, int individuals, bool xgboost_mode, List pa
       col_hold.push_back(cv);
       col_ptrs[static_cast<std::size_t>(j)] = cv.begin();
     }
-    cov_err = static_cast<int>(smflow::runtime::pack_covariates(col_ptrs.data(), nx, individuals,
-                                                                xgboost_mode, x.begin()));
+    cov_err = static_cast<int>(
+        smkov::runtime::pack_covariates(col_ptrs.data(), nx, individuals, xgboost_mode, x.begin()));
   }
 
   const std::size_t ng = static_cast<std::size_t>(par_groups.size());
@@ -210,11 +209,11 @@ List sm_native_pack_block(List cols, int individuals, bool xgboost_mode, List pa
     bc_len = static_cast<std::size_t>(bc_hold.size());
   }
 
-  const auto layout = static_cast<smflow::runtime::ParLayout>(layout_code);
-  const std::size_t par_len = smflow::runtime::par_block_size(layout, ng, total_values, bc_len);
+  const auto layout = static_cast<smkov::runtime::ParLayout>(layout_code);
+  const std::size_t par_len = smkov::runtime::par_block_size(layout, ng, total_values, bc_len);
   NumericVector par(static_cast<R_xlen_t>(par_len));
-  smflow::runtime::pack_par_block(layout, grp_ptrs.data(), grp_lens.data(), ng, bc_ptr, bc_len,
-                                  par.begin());
+  smkov::runtime::pack_par_block(layout, grp_ptrs.data(), grp_lens.data(), ng, bc_ptr, bc_len,
+                                 par.begin());
   return List::create(_["x"] = x, _["par"] = par, _["cov_error"] = cov_err);
 }
 
@@ -233,10 +232,10 @@ void test_nan(double, const double*, int n, const double*, const double*, double
 // [[Rcpp::export(.sm_test_pointer)]]
 SEXP sm_test_pointer(int kind, int abi, int n_data, int n_params, bool tagged,
                      SEXP source = R_NilValue) {
-  smflow::sm_row_fn fn = kind == 0 ? &test_good : &test_nan;
+  smkov::sm_row_fn fn = kind == 0 ? &test_good : &test_nan;
   if (!tagged)
-    return R_MakeExternalPtrFn(smflow::sm_dl_func(fn), R_NilValue, R_NilValue);
-  SEXP ptr = PROTECT(smflow::sm_row_pointer(fn, n_data, n_params));
+    return R_MakeExternalPtrFn(smkov::sm_dl_func(fn), R_NilValue, R_NilValue);
+  SEXP ptr = PROTECT(smkov::sm_row_pointer(fn, n_data, n_params));
   INTEGER(R_ExternalPtrTag(ptr))[1] = abi;
   if (TYPEOF(source) == STRSXP && XLENGTH(source) == 1 && STRING_ELT(source, 0) != NA_STRING) {
     Rf_setAttrib(ptr, Rf_install("sm_source"), source);
@@ -246,37 +245,37 @@ SEXP sm_test_pointer(int kind, int abi, int n_data, int n_params, bool tagged,
 }
 
 // Tabulate a compiled row function on the grid (individual b, time step n,
-// duration cell k) with sizes nb x nn x nk (smflow::table::tabulate_rows);
+// duration cell k) with sizes nb x nn x nk (smkov::table::tabulate_rows);
 // t and d are strided coordinate lists list(v, sb, sn, sk). The result is
 // laid out duration fastest, then time, then individual.
 // [[Rcpp::export(.sm_native_table)]]
 NumericVector sm_native_table(SEXP ptr, SEXP points, List tco, List dco, NumericVector x, int nx,
                               NumericVector par, int nb, int nn, int nk, int threads, SEXP k_map) {
-  const auto fn = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
-  smflow::sm_points_fn pts = nullptr;
+  const auto fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(ptr));
+  smkov::sm_points_fn pts = nullptr;
   if (TYPEOF(points) == EXTPTRSXP) {
-    pts = smflow::sm_from_dl_func<smflow::sm_points_fn>(R_ExternalPtrAddrFn(points));
+    pts = smkov::sm_from_dl_func<smkov::sm_points_fn>(R_ExternalPtrAddrFn(points));
   }
-  smflow::sm_row_fn x_batch = nullptr;
+  smkov::sm_row_fn x_batch = nullptr;
   SEXP xb_tag = R_ExternalPtrTag(ptr);
   if (TYPEOF(xb_tag) == EXTPTRSXP) {
-    x_batch = smflow::sm_from_dl_func<smflow::sm_row_fn>(R_ExternalPtrAddrFn(xb_tag));
+    x_batch = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(xb_tag));
   }
   if (fn == nullptr)
     stop("invalid function pointer");
   if (nb < 1 || nn < 1 || nk < 1 || nx < 0)
     stop("internal: invalid table dimensions");
   // with k_map (zero-based, one per output cell), the nk durations are the
-  // distinct ones of a longer row (smflow::table::tabulate_rows())
+  // distinct ones of a longer row (smkov::table::tabulate_rows())
   const bool mapped = TYPEOF(k_map) == INTSXP;
   const int nk_out = mapped ? static_cast<int>(XLENGTH(k_map)) : nk;
   const double cells = static_cast<double>(nb) * nn * nk_out;
-  if (cells > smflow::table::kMaxTableCells)
+  if (cells > smkov::table::kMaxTableCells)
     stop("A table of %.0f values is too large; use a smaller `batch_size`.", cells);
-  const smflow_r::TableCoordinate t(tco);
-  const smflow_r::TableCoordinate d(dco);
+  const smkov_r::TableCoordinate t(tco);
+  const smkov_r::TableCoordinate d(dco);
   NumericVector out(no_init(static_cast<R_xlen_t>(cells)));
-  SM_R_ERRORS(smflow::table::tabulate_rows(
+  SM_R_ERRORS(smkov::table::tabulate_rows(
                   fn, pts, t.view(), d.view(), x.begin(), static_cast<std::size_t>(x.size()), nx,
                   par.begin(), static_cast<std::size_t>(par.size()), nb, nn, nk, threads,
                   out.begin(), mapped ? INTEGER(k_map) : nullptr, nk_out, x_batch);)

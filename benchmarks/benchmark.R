@@ -46,7 +46,7 @@ snapshot_package <- function(commit) {
   candidates <- file.path(c(r_package, "r"), "DESCRIPTION")
   descriptions <- git("ls-tree", "-r", "--name-only", commit, "--", candidates)
   if (length(descriptions) != 1L) {
-    stop("Expected one smflow R package in ", commit, ".", call. = FALSE)
+    stop("Expected one smkov R package in ", commit, ".", call. = FALSE)
   }
   dirname(descriptions)
 }
@@ -150,7 +150,7 @@ install_snapshot <- function(stage, role, commit) {
       shQuote(file.path(path, package))
     )
   )
-  stopifnot(any(grepl("\\* DONE \\(smflow\\)", log)))
+  stopifnot(any(grepl("\\* DONE \\(smkov\\)", log)))
   list(path = path, lib = lib, install_s = elapsed() - start)
 }
 
@@ -158,7 +158,7 @@ time_case <- function(scenario, threads, capture) {
   request <- benchmark_request(scenario, threads)
   gc(verbose = FALSE)
   start <- elapsed()
-  result <- do.call(smflow::solve_model, request)
+  result <- do.call(smkov::solve_model, request)
   first_s <- elapsed() - start
   answer <- if (capture) {
     check_case_output(result, scenario, request)
@@ -169,7 +169,7 @@ time_case <- function(scenario, threads, capture) {
   start <- elapsed()
   calls <- 0L
   repeat {
-    invisible(do.call(smflow::solve_model, request))
+    invisible(do.call(smkov::solve_model, request))
     calls <- calls + 1L
     seconds <- elapsed() - start
     if (calls >= 2L && seconds >= 0.5) {
@@ -185,11 +185,11 @@ time_case <- function(scenario, threads, capture) {
 }
 
 benchmark_worker <- function(lib, cache, output, threads, round) {
-  library(smflow, lib.loc = lib)
+  library(smkov, lib.loc = lib)
   options(
-    smflow.cpp_cache = cache,
-    smflow.hints = FALSE,
-    smflow.gpu_simulate_unavailable = TRUE
+    smkov.cpp_cache = cache,
+    smkov.hints = FALSE,
+    smkov.gpu_simulate_unavailable = TRUE
   )
   load <- check_load()
   cases <- benchmark_cases()
@@ -440,7 +440,7 @@ benchmark_public_results <- function(baseline, candidate, host, threads) {
   git("merge-base", "--is-ancestor", baseline, candidate)
   suite <- suite_id()
   temporary_root <- normalizePath(tempdir(), winslash = "/")
-  stage <- tempfile("smflow-public-benchmark-")
+  stage <- tempfile("smkov-public-benchmark-")
   stopifnot(dir.create(stage))
   stage <- normalizePath(stage, winslash = "/")
   stopifnot(identical(dirname(stage), temporary_root))

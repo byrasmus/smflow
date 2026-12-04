@@ -2,7 +2,7 @@
 ^\.Rproj\.user$
 ^\.R(history|Data|userdata)$
 ^Rplots\.pdf$
-^smflow_.*\.(tar\.gz|zip)$
+^smkov_.*\.(tar\.gz|zip)$
 ^[^/]+\.Rcheck$
 ^CRAN-(RELEASE|SUBMISSION)$
 ^cran-comments\.md$

@@ -1,7 +1,7 @@
 #' Modelling guidance for AI coding agents
 #'
 #' The package ships a skill file, `SKILL.md`: guidance for AI coding agents
-#' that write modelling code with smflow or answer questions about it. It
+#' that write modelling code with smkov or answer questions about it. It
 #' covers the workflow, how to write intensities and payments that are
 #' compiled, the choice of probability outputs, cashflow components and views,
 #' recipes such as the expected time in a state, how to get tables out, and
@@ -12,7 +12,7 @@
 #' `description` that agents which discover skills automatically read.
 #'
 #' `sm_setup_skill()` puts the file where agents look for skills, as
-#' `skills/smflow/SKILL.md` under the agent's folder you name; it has no default
+#' `skills/smkov/SKILL.md` under the agent's folder you name; it has no default
 #' folder, so it writes only where you say. Several agents, such as Codex and
 #' Cursor, read `.agents`: `sm_setup_skill(".agents")`. Claude Code reads
 #' `.claude`: `sm_setup_skill(".claude")`. A folder in your home directory
@@ -36,14 +36,14 @@
 #' head(readLines(path), 4)
 #' folder <- file.path(tempdir(), ".agents")
 #' suppressMessages(sm_setup_skill(folder))
-#' file.exists(file.path(folder, "skills", "smflow", "SKILL.md"))
+#' file.exists(file.path(folder, "skills", "smkov", "SKILL.md"))
 #' unlink(folder, recursive = TRUE)
 #' @export
 sm_agent_skill <- function(target = NULL, overwrite = FALSE) {
   check_flag(overwrite, "`overwrite`")
-  src <- system.file("agents", "smflow", "SKILL.md", package = "smflow")
+  src <- system.file("agents", "smkov", "SKILL.md", package = "smkov")
   if (!nzchar(src)) {
-    sm_abort("internal: the installed package has no agents/smflow/SKILL.md.")
+    sm_abort("internal: the installed package has no agents/smkov/SKILL.md.")
   }
   if (is.null(target)) {
     return(src)
@@ -73,12 +73,12 @@ sm_setup_skill <- function(dir, overwrite = FALSE) {
   }
   check_name(dir, "`dir`")
   check_flag(overwrite, "`overwrite`")
-  target <- file.path(dir, "skills", "smflow")
+  target <- file.path(dir, "skills", "smkov")
   dest <- file.path(target, "SKILL.md")
   if (!file.exists(dest) || !same_content(dest, sm_agent_skill())) {
     sm_agent_skill(target, overwrite)
   }
-  message("The smflow skill is in '", dest, "'.")
+  message("The smkov skill is in '", dest, "'.")
   invisible(dest)
 }
 
