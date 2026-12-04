@@ -1,6 +1,6 @@
 # The fast elementary functions must match base R to within a few ulp.
 
-fm <- function(id, x) smflow:::.sm_math(x, id)
+fm <- function(id, x) smkov:::.sm_math(x, id)
 
 check_close <- function(f, e, abs_tol = 0) {
   ok <- is.finite(e)
@@ -103,7 +103,7 @@ test_that("sin and cos are accurate", {
 })
 
 test_that("user functions get the fast versions only when they use base R's", {
-  shim <- smflow:::with_fast_math
+  shim <- smkov:::with_fast_math
   f <- function(x) exp(x) + log(x) + sin(x)
   g <- shim(f)
   expect_false(identical(environment(g), environment(f)))
@@ -115,7 +115,7 @@ test_that("user functions get the fast versions only when they use base R's", {
   expect_equal(shim(my)(1), 42)
   expect_equal(shim(function(x) log(x, base = 2))(8), 3)
   expect_equal(shim(function(x) exp(x))(1i), exp(1i))
-  withr::local_options(smflow.fast_math = FALSE)
+  withr::local_options(smkov.fast_math = FALSE)
   expect_identical(environment(shim(f)), environment(f))
 })
 
@@ -139,7 +139,7 @@ test_that("traced IR SIMD ops match base R for sqrt, pow, min/max and rounding",
     threads = 1
   )
   res_r <- withr::with_options(
-    list(smflow.trace = FALSE),
+    list(smkov.trace = FALSE),
     solve_model(
       mod,
       initial_at("a"),

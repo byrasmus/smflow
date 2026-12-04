@@ -66,7 +66,7 @@
 #' @param batch_size Number of individuals solved together. Smaller batches
 #'   use less memory.
 #' @param threads Number of OpenMP threads used by the C++ solver. By default
-#'   all processors are used (override with `options(smflow.threads = )`).
+#'   all processors are used (override with `options(smkov.threads = )`).
 #'   All parallelism is in C++; R code is never run in parallel. When
 #'   individuals share everything that drives the states and a compiled kernel
 #'   solves them as groups, every thread solves the states once, and fewer
@@ -80,7 +80,7 @@
 #' @param device Execution device: `"auto"` (default, picks the fastest
 #'   available device for the model and hardware), `"cpu"`, or `"gpu"`
 #'   (optionally `"gpu:1d"`, `"gpu:2d"`, or `"gpu:cohort"` to force a GPU
-#'   layout). `NULL` reads `options(smflow.device = "auto")`. Use [sm_devices()]
+#'   layout). `NULL` reads `options(smkov.device = "auto")`. Use [sm_devices()]
 #'   to list the host CPU and any detected IEEE-754 float64 OpenCL GPUs.
 #' @param aggregate If `TRUE`, collapse individuals with identical active
 #'   covariates and starting durations into weighted super-individuals before
@@ -108,14 +108,14 @@
 #' `function(t, d, age) f(t, age) * g(d)`: it is evaluated in R at every time
 #' step, which can be an order of magnitude slower than
 #' `sm_product(function(t, age) f(t, age), function(d) g(d))`. The hint names
-#' the function. `options(smflow.hints = FALSE)` switches hints off.
+#' the function. `options(smkov.hints = FALSE)` switches hints off.
 #' @section R functions:
 #' An intensity, payment or weight written as a plain R function is split by
 #' the inputs its parts read, and a part that reads more than one kind of
 #' input (time, duration, covariates) is compiled, when the function is
 #' written in the base R that [sm_r()] translates; otherwise it is evaluated
 #' in R as it is. See the section on plain R functions in [sm_r()];
-#' `options(smflow.auto_r = FALSE)` switches this off.
+#' `options(smkov.auto_r = FALSE)` switches this off.
 #' @section Compiled kernels:
 #' When a C++ toolchain is available, the first solve of a model with a new
 #' structure (states, transitions, cashflows, views and the shape of every
@@ -126,19 +126,19 @@
 #' of the same structure, also in later sessions. Results are the same as
 #' with the package's generic kernel. Without a toolchain, or if compiling
 #' fails, the generic kernel is used and a hint says why.
-#' `options(smflow.kernel = "generic")` switches compilation off.
+#' `options(smkov.kernel = "generic")` switches compilation off.
 #' @section Devices:
 #' By default `device = "auto"` picks between the multi-core CPU solver and any
 #' detected strict IEEE-754 float64 OpenCL GPU, learning from measured timings
 #' across sessions (timings and mode names only, never numerical results). If no
 #' float64 GPU is available or GPU execution fails, the solver falls back to the
 #' CPU and warns once per session for that reason. Set `device = "cpu"` or
-#' `options(smflow.device = "cpu")` to stay on the CPU. See [sm_devices()].
+#' `options(smkov.device = "cpu")` to stay on the CPU. See [sm_devices()].
 #' @examples
 #' # Solved in R without compiling, so the example needs no C++ toolchain. By
 #' # default solve_model() compiles the functions and the model once (a few
 #' # seconds) and reuses the compiled code in later calls and sessions.
-#' old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE)
+#' old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE)
 #' ss <- state_space(c("healthy", "disabled", "dead"),
 #'                   c("healthy -> disabled", "healthy -> dead",
 #'                     "disabled -> healthy", "disabled -> dead"))
@@ -267,7 +267,7 @@ solve_model <- function(
   fused_outline_option() # validated before anything can fall back
   threads <- resolve_threads(threads)
   if (should_use_portfolio_planner(model, initial, initial_duration, horizon, data, probability)) {
-    if (!isTRUE(getOption("smflow.kernel_counters", FALSE))) {
+    if (!isTRUE(getOption("smkov.kernel_counters", FALSE))) {
       device_prepare(device)
     }
     return(solve_portfolio(
@@ -363,11 +363,11 @@ execute_plan <- function(
   agg_info = NULL,
   post_horizon_na = FALSE
 ) {
-  strict <- isTRUE(getOption("smflow.strict", FALSE))
+  strict <- isTRUE(getOption("smkov.strict", FALSE))
   plan$clock <- clock
   plan$device <- device
-  plan$count_kernel <- isTRUE(getOption("smflow.kernel_counters", FALSE))
-  plan$report <- if (strict || isTRUE(getOption("smflow.report", FALSE))) {
+  plan$count_kernel <- isTRUE(getOption("smkov.kernel_counters", FALSE))
+  plan$report <- if (strict || isTRUE(getOption("smkov.report", FALSE))) {
     report_new()
   }
   if (!plan$count_kernel) {
@@ -494,12 +494,12 @@ attach_outputs <- function(result, selection, frame, view_filters = NULL) {
   result
 }
 
-# Phase timings of a solve, switched on with options(smflow.timing = TRUE):
+# Phase timings of a solve, switched on with options(smkov.timing = TRUE):
 # the result then carries attr(result, "timing"), the seconds spent on
 # planning, tabulating R functions ("tabulate"), the C++ solver ("solve"),
 # collecting its output ("collect") and assembling the result.
 new_clock <- function() {
-  on <- isTRUE(getOption("smflow.timing", FALSE))
+  on <- isTRUE(getOption("smkov.timing", FALSE))
   acc <- numeric()
   last <- if (on) {
     proc.time()[["elapsed"]]

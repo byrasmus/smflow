@@ -16,7 +16,7 @@ if (!grepl(paste0("^", version_pattern, "$"), version)) {
 versions <- c(
   CMake = read_version(
     "CMakeLists.txt",
-    paste0("^project[(]smflow VERSION (", version_pattern, ") LANGUAGES .*$")
+    paste0("^project[(]smkov VERSION (", version_pattern, ") LANGUAGES .*$")
   ),
   citation = read_version(
     "CITATION.cff",
@@ -24,14 +24,14 @@ versions <- c(
   )
 )
 news <- grep(
-  "^# smflow ",
+  "^# smkov ",
   readLines("frontends/r/NEWS.md", warn = FALSE),
   value = TRUE
 )
-released <- setdiff(news, "# smflow (development version)")
+released <- setdiff(news, "# smkov (development version)")
 if (
   any(versions != version) ||
-    !identical(released[1L], paste("# smflow", version))
+    !identical(released[1L], paste("# smkov", version))
 ) {
   stop(
     "Align the R, CMake, citation, and NEWS release versions.",

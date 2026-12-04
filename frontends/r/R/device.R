@@ -14,7 +14,7 @@
   if (.sm_gpu_has_fp64()) {
     return(TRUE)
   }
-  prec <- getOption("smflow.gpu_precision", "float64")
+  prec <- getOption("smkov.gpu_precision", "float64")
   if (!identical(prec, "float32")) {
     return(FALSE)
   }
@@ -24,7 +24,7 @@
 
 check_device <- function(device) {
   if (is.null(device)) {
-    device <- getOption("smflow.device", "auto")
+    device <- getOption("smkov.device", "auto")
   }
   if (
     !is.character(device) ||
@@ -33,7 +33,7 @@ check_device <- function(device) {
       !device %in% .sm_device_choices
   ) {
     sm_abort(
-      "`device` / `smflow.device` must be one of ",
+      "`device` / `smkov.device` must be one of ",
       paste0("\"", .sm_device_choices, "\"", collapse = ", "),
       "."
     )
@@ -53,8 +53,8 @@ check_device <- function(device) {
 #' support are listed as unusable, and [solve_model()] uses the CPU automatically
 #' when no usable GPU is available.
 #'
-#' Set `options(smflow.gpu_device = n)` to select the whole-number GPU index
-#' shown here, or use `-1` for automatic selection. `smflow.gpu_max_chunk`
+#' Set `options(smkov.gpu_device = n)` to select the whole-number GPU index
+#' shown here, or use `-1` for automatic selection. `smkov.gpu_max_chunk`
 #' accepts a non-negative whole number, with `0` for automatic GPU chunking.
 #'
 #' @return A data frame of class `sm_devices` with one row per device and
@@ -73,7 +73,7 @@ check_device <- function(device) {
 #'   * `reason`: empty when usable, otherwise why the device cannot be used.
 #' @examples
 #' sm_devices()
-#' @seealso [solve_model()] for the `device` argument and `smflow.device`
+#' @seealso [solve_model()] for the `device` argument and `smkov.device`
 #'   option.
 #' @export
 sm_devices <- function() {
@@ -90,7 +90,7 @@ sm_devices <- function() {
     reason = "",
     stringsAsFactors = FALSE
   )
-  if (isTRUE(getOption("smflow.gpu_simulate_unavailable", FALSE))) {
+  if (isTRUE(getOption("smkov.gpu_simulate_unavailable", FALSE))) {
     return(structure(cpu, class = c("sm_devices", "data.frame")))
   }
   gpus <- tryCatch(.sm_gpu_devices(), error = function(e) NULL)
@@ -204,9 +204,9 @@ gpu_probe_subprocess <- function(index, runner = NULL) {
   libs_r <- paste(vapply(.libPaths(), function(p) deparse1(p), ""), collapse = ", ")
   code <- sprintf(
     paste0(
-      ".libPaths(c(%s)); res <- smflow:::.sm_gpu_probe_device(%dL); ",
-      "if (isTRUE(res$ok)) cat('SMFLOW_PROBE_OK\\n') ",
-      "else cat('SMFLOW_PROBE_FAIL:', res$reason, '\\n', sep = '')"
+      ".libPaths(c(%s)); res <- smkov:::.sm_gpu_probe_device(%dL); ",
+      "if (isTRUE(res$ok)) cat('SMKOV_PROBE_OK\\n') ",
+      "else cat('SMKOV_PROBE_FAIL:', res$reason, '\\n', sep = '')"
     ),
     libs_r,
     as.integer(index)
@@ -231,12 +231,12 @@ gpu_probe_subprocess <- function(index, runner = NULL) {
     }
     return(list(ok = FALSE, reason = detail))
   }
-  if (any(grepl("SMFLOW_PROBE_OK", out, fixed = TRUE))) {
+  if (any(grepl("SMKOV_PROBE_OK", out, fixed = TRUE))) {
     return(list(ok = TRUE, reason = ""))
   }
-  fail_line <- grep("SMFLOW_PROBE_FAIL:", out, fixed = TRUE, value = TRUE)
+  fail_line <- grep("SMKOV_PROBE_FAIL:", out, fixed = TRUE, value = TRUE)
   reason <- if (length(fail_line)) {
-    sub("^.*SMFLOW_PROBE_FAIL:", "", fail_line[1L])
+    sub("^.*SMKOV_PROBE_FAIL:", "", fail_line[1L])
   } else {
     "driver probe did not confirm IEEE-754 float64 execution"
   }
@@ -247,7 +247,7 @@ gpu_ensure_probed <- function(runner = NULL) {
   if (isTRUE(.sm_env$gpu_probed) && is.null(runner)) {
     return(invisible())
   }
-  if (isTRUE(getOption("smflow.gpu_simulate_unavailable", FALSE))) {
+  if (isTRUE(getOption("smkov.gpu_simulate_unavailable", FALSE))) {
     .sm_env$gpu_probed <- TRUE
     return(invisible())
   }

@@ -17,7 +17,7 @@ test_that("monomial polynomials, poly(), approx(), cut() and array ops trace acc
     p4 <- coef_matrix[2L, 3L] * nrow(coef_matrix) + ncol(coef_matrix) * 0.01
     p1 + p2 + p3 + p4
   }
-  tr_p <- smflow:::trace_function(
+  tr_p <- smkov:::trace_function(
     f_poly,
     list(t = "t", d = "d", coef = length(coef_vec), coef_matrix = length(coef_mat)),
     param_values = list(coef = coef_vec, coef_matrix = coef_mat)
@@ -28,7 +28,7 @@ test_that("monomial polynomials, poly(), approx(), cut() and array ops trace acc
     d = c(0, 0.5, 2, 5),
     params = list(coef = coef_vec, coef_matrix = coef_mat)
   )
-  expect_true(smflow:::trace_check(tr_p, pts_p, 4L))
+  expect_true(smkov:::trace_check(tr_p, pts_p, 4L))
 
   # 2. stats::poly (raw = TRUE and orthogonal with fitted coefs)
   train_x <- seq(0, 10, length.out = 25)
@@ -38,9 +38,9 @@ test_that("monomial polynomials, poly(), approx(), cut() and array ops trace acc
     as.vector(stats::poly(t, 3, raw = TRUE) %*% w_p) +
       as.vector(poly(d, 3, coefs = ortho_coefs) %*% w_p)
   }
-  tr_rp <- smflow:::trace_function(f_rpoly, list(t = "t", d = "d"))
+  tr_rp <- smkov:::trace_function(f_rpoly, list(t = "t", d = "d"))
   expect_true(tr_rp$ok)
-  expect_true(smflow:::trace_check(
+  expect_true(smkov:::trace_check(
     tr_rp,
     list(t = c(0, 1.5, 4, 8), d = c(0.5, 2, 5, 9), params = list()),
     4L
@@ -54,7 +54,7 @@ test_that("monomial polynomials, poly(), approx(), cut() and array ops trace acc
       approx(kv, yv, xout = d, method = "linear", rule = 2)$y +
       approx(knots, vals, xout = d, method = "constant", f = 0.5, yleft = 0.05, yright = 1.0)$y
   }
-  tr_a <- smflow:::trace_function(
+  tr_a <- smkov:::trace_function(
     f_approx,
     list(t = "t", d = "d", kv = 4L, yv = 4L),
     param_values = list(kv = knots, yv = vals)
@@ -65,7 +65,7 @@ test_that("monomial polynomials, poly(), approx(), cut() and array ops trace acc
     d = c(-0.5, 0, 1.5, 3, 5.5, 7),
     params = list(kv = knots, yv = vals)
   )
-  expect_true(smflow:::trace_check(tr_a, pts_a, 6L))
+  expect_true(smkov:::trace_check(tr_a, pts_a, 6L))
 
   # 4. cut(..., labels = FALSE) + array(), aperm(), tcrossprod(), head(), tail(), as.numeric()
   br <- c(0, 1, 3, 6)
@@ -81,18 +81,18 @@ test_that("monomial polynomials, poly(), approx(), cut() and array ops trace acc
       sum(head(as.vector(ap), 4L)) +
       sum(tail(as.vector(tc), 2L))
   }
-  tr_ar <- smflow:::trace_function(f_arr, list(t = "t", d = "d"))
+  tr_ar <- smkov:::trace_function(f_arr, list(t = "t", d = "d"))
   expect_true(tr_ar$ok)
   pts_ar <- list(t = 2.9, d = 1.0, params = list())
-  expect_true(smflow:::trace_check(tr_ar, pts_ar, 1L))
+  expect_true(smkov:::trace_check(tr_ar, pts_ar, 1L))
   # Vectorized cut() across all boundary combinations (P = 4)
   f_cut <- function(t, d) {
     as.numeric(cut(d, br, labels = FALSE, right = TRUE, include.lowest = TRUE)) +
       as.numeric(cut(t, br, labels = FALSE, right = FALSE, include.lowest = FALSE))
   }
-  tr_cut <- smflow:::trace_function(f_cut, list(t = "t", d = "d"))
+  tr_cut <- smkov:::trace_function(f_cut, list(t = "t", d = "d"))
   expect_true(tr_cut$ok)
-  expect_true(smflow:::trace_check(
+  expect_true(smkov:::trace_check(
     tr_cut,
     list(t = c(0.1, 1.0, 2.9, 5.5), d = c(0.0, 1.0, 3.0, 6.0), params = list()),
     4L
@@ -130,16 +130,16 @@ test_that("dynamic 1D/2D array indexing and base::/stats:: qualified calls compi
   df <- data.frame(age = seq(35, 65, length.out = 12))
   pr <- list(q_par = q_vec, rates = rate_table, coef = c(0.02, 0.01, -0.005, 0.002, 0.001))
   ref <- withr::with_options(
-    list(smflow.auto_r = FALSE, smflow.kernel = "generic"),
+    list(smkov.auto_r = FALSE, smkov.kernel = "generic"),
     solve_model(m, "active", 2, 6, data = df, params = pr, threads = 1L)
   )
   for (mode in c("jit", "interpret")) {
     got <- withr::with_options(
       list(
-        smflow.auto_r = TRUE,
-        smflow.ir_jit = mode,
-        smflow.kernel = "generic",
-        smflow.report = TRUE
+        smkov.auto_r = TRUE,
+        smkov.ir_jit = mode,
+        smkov.kernel = "generic",
+        smkov.report = TRUE
       ),
       solve_model(m, "active", 2, 6, data = df, params = pr, threads = 2L)
     )
@@ -151,24 +151,24 @@ test_that("dynamic 1D/2D array indexing and base::/stats:: qualified calls compi
   pr2 <- pr
   pr2$rates <- matrix(seq(0.02, 0.20, length.out = 12), 4L, 3L)
   ref2 <- withr::with_options(
-    list(smflow.auto_r = FALSE, smflow.kernel = "generic"),
+    list(smkov.auto_r = FALSE, smkov.kernel = "generic"),
     solve_model(m, "active", 2, 6, data = df, params = pr2, threads = 1L)
   )
   got2 <- withr::with_options(
-    list(smflow.auto_r = TRUE, smflow.kernel = "generic"),
+    list(smkov.auto_r = TRUE, smkov.kernel = "generic"),
     solve_model(m, "active", 2, 6, data = df, params = pr2, threads = 2L)
   )
   expect_equal(got2$probability, ref2$probability, tolerance = 1e-12)
 
   # Out-of-bounds dynamic indexing returns NA_real_ (matching base R)
-  tr_oob <- smflow:::trace_function(function(t) q_vec[floor(t) + 1L], list(t = "t"))
+  tr_oob <- smkov:::trace_function(function(t) q_vec[floor(t) + 1L], list(t = "t"))
   expect_true(tr_oob$ok)
-  expect_true(smflow:::trace_check(tr_oob, list(t = c(0, 2, 4, 10), params = list()), 4L))
+  expect_true(smkov:::trace_check(tr_oob, list(t = c(0, 2, 4, 10), params = list()), 4L))
 
   # Live OpenCL FP64 parity for dynamic indexing and polynomial evaluation.
   if (has_fp64_test_gpu()) {
     gpu <- withr::with_options(
-      list(smflow.device = "gpu:1d", smflow.gpu_fallback = FALSE, smflow.kernel = "generic"),
+      list(smkov.device = "gpu:1d", smkov.gpu_fallback = FALSE, smkov.kernel = "generic"),
       solve_model(m, "active", 2, 6, data = df, params = pr, threads = 1L)
     )
     expect_equal(gpu$probability, ref$probability, tolerance = 1e-12)

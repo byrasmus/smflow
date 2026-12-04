@@ -1,4 +1,4 @@
-# smflow (development version)
+# smkov (development version)
 
 - `glm_to_r()` follows R's interval order for unsorted `cut()` breakpoints and
   preserves numeric bin codes and reused factor labels.
@@ -35,7 +35,7 @@
   computed with a dispersion of 1, also in `summary()` and `vcov()`. Predictions
   without `newdata` include the rows that `na.exclude` left out.
 
-# smflow 0.2.0
+# smkov 0.2.0
 
 First public release.
 

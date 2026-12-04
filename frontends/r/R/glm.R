@@ -1,16 +1,16 @@
-# High-performance Generalized Linear Models powered by smflow::glm.
+# High-performance Generalized Linear Models powered by smkov::glm.
 #
 # Provides stats::glm()-compatible fitting (sm_glm() and sm_glm.fit()) with
 # zero-copy structured design matrices, SIMD + OpenMP single-pass IRLS,
 # exact sufficient-statistics compression, and L1/L2 Elastic Net
 # regularisation. Returns an object of class
 # c("sm_glm", "glm", "lm") compatible with stats::predict.glm() even when
-# smflow is not loaded, while dispatching to fast low-memory C++ prediction
-# via predict.sm_glm() when smflow is loaded.
+# smkov is not loaded, while dispatching to fast low-memory C++ prediction
+# via predict.sm_glm() when smkov is loaded.
 
 #' Fast Generalized Linear Models
 #'
-#' Fits a generalized linear model using `smflow`'s header-only C++17 engine
+#' Fits a generalized linear model using `smkov`'s header-only C++17 engine
 #' with zero-copy structured design matrices (never materialising an
 #' \eqn{N \times P} dense matrix), L1-blocked SIMD + OpenMP IRLS, complete-pivoted
 #' Cholesky rank detection, backtracking step-halving, automatic exact
@@ -19,8 +19,8 @@
 #'
 #' The returned object has class `c("sm_glm", "glm", "lm")` and carries a
 #' compact \eqn{P \times P} QR factor so standard [stats::predict.glm()],
-#' [stats::coef()], [stats::vcov()], and [summary()] work even if `smflow` is
-#' not loaded (for example after [saveRDS()] / [readRDS()]). When `smflow` is
+#' [stats::coef()], [stats::vcov()], and [summary()] work even if `smkov` is
+#' not loaded (for example after [saveRDS()] / [readRDS()]). When `smkov` is
 #' loaded, [predict.sm_glm()] automatically runs the fast low-memory C++
 #' predictor. Use [glm_to_r()] to convert a fitted GLM into a standalone R
 #' function of `(t, d, ...)` for [build_model()] and [solve_model()].
@@ -57,12 +57,12 @@
 #' @param contrasts Optional named list of contrasts for factor terms.
 #' @param ... Additional named fitting controls. Specify each control once,
 #'   either in `control` or in `...`.
-#' @param threads Number of CPU threads (default `NULL` uses `smflow.threads`
+#' @param threads Number of CPU threads (default `NULL` uses `smkov.threads`
 #'   option or all available cores).
-#' @param device Execution device: `"auto"` (default, uses `smflow.device`
+#' @param device Execution device: `"auto"` (default, uses `smkov.device`
 #'   option and picks OpenCL FP64 GPU automatically when beneficial), `"cpu"`,
 #'   or `"gpu"` (forces OpenCL FP64 GPU with transparent CPU fallback unless
-#'   `options(smflow.gpu_fallback = FALSE)`).
+#'   `options(smkov.gpu_fallback = FALSE)`).
 #' @param compress Exact sufficient-statistics row compression: `"auto"`
 #'   (default, probes uniqueness cheaply and compresses exact duplicate
 #'   covariate rows including arbitrary offsets for log-link Poisson), `"on"`,

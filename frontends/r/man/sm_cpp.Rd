@@ -64,7 +64,7 @@ bounds and local arrays such as \verb{real h[32];} are fine.
 Code that uses \code{double} for values depending on \code{t} or \code{d} (or \code{if} on
 them) still works: \code{sm_cpp()} then compiles it as ordinary scalar code,
 which is typically two to four times slower, and says so once per session
-(\code{options(smflow.hints = FALSE)} switches that off). \code{simd = TRUE}
+(\code{options(smkov.hints = FALSE)} switches that off). \code{simd = TRUE}
 turns the fallback into an error that shows what the compiler objected
 to; \code{simd = FALSE} skips the SIMD attempt.
 }
@@ -126,12 +126,12 @@ against the solve's \code{params} as well.
 \section{Compilation}{
 
 The module is compiled the first time it is used and cached on disk in
-\code{tools::R_user_dir("smflow", "cache")} (change with
-\code{options(smflow.cpp_cache = dir)}), so later R sessions load it
+\code{tools::R_user_dir("smkov", "cache")} (change with
+\code{options(smkov.cpp_cache = dir)}), so later R sessions load it
 without recompiling. Only machine code is cached, never results. The cache
 holds at most 1 GB: when a new module takes it over, the modules used
 longest ago are removed (lower the limit with
-\code{options(smflow.cpp_cache_limit = bytes)}).
+\code{options(smkov.cpp_cache_limit = bytes)}).
 Compilation needs a C++ toolchain (Rtools on Windows) and uses the
 instruction-set extensions of the CPU it runs on. To compile intensities
 when a package is installed instead, see \code{\link[=sm_native]{sm_native()}}.

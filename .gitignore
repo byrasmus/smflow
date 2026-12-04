@@ -7,8 +7,8 @@
 /frontends/r/docs/
 Rplots.pdf
 *.Rcheck/
-smflow_*.tar.gz
-smflow_*.zip
+smkov_*.tar.gz
+smkov_*.zip
 /frontends/r/CRAN-RELEASE
 /frontends/r/CRAN-SUBMISSION
 *.o

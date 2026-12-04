@@ -1,17 +1,17 @@
-// Compiled intensities and payments for smflow.
+// Compiled intensities and payments for smkov.
 //
 // Each function gives the value at ONE point: clock time `t` and duration `d`
-// (both of type `real`), for one individual. smflow evaluates it for
+// (both of type `real`), for one individual. smkov evaluates it for
 // several durations at a time with SIMD instructions and calls it directly
 // from its parallel solver, so nothing here deals with loops, threads or
 // instruction sets.
 //
 // SM_POINT_SOURCE(name, N_DATA, N_PARAMS, ...) fixes how many data columns and
 // parameters the function may read and attaches the source text to the pointer
-// so smflow treats it as tier A-opaque: in.x<I>() / in.par<I>() outside that
+// so smkov treats it as tier A-opaque: in.x<I>() / in.par<I>() outside that
 // range is a compile error, so the package refuses to install instead of
 // reading the wrong number. The sizes and names are stamped into the pointer
-// and checked again by smflow when a model is solved.
+// and checked again by smkov when a model is solved.
 //
 // Rules for the function body:
 //   * values that depend on t or d are declared `real` (or `auto`);
@@ -21,7 +21,7 @@
 //     sigmoid, softplus, sin, cos, sqrt, fabs, fmin, fmax and pow.
 
 #include <Rcpp.h>
-#include <smflow_plugin.h>
+#include <smkov_plugin.h>
 
 // Mortality of the disabled: a * exp(b * (age + t - 20)) * (1 + c * exp(-d)).
 // data = {age}; params = {mort_a, mort_b, mort_c}
@@ -44,15 +44,15 @@ SM_POINT_SOURCE(annuity, 1, 2, SM_USING_MATH; const double amount = in.par<0>() 
 
 // [[Rcpp::export(.disabled_mortality_pointer)]]
 SEXP disabled_mortality_pointer() {
-  return smflow::sm_point<disabled_mortality>("age", "mort_a", "mort_b", "mort_c");
+  return smkov::sm_point<disabled_mortality>("age", "mort_a", "mort_b", "mort_c");
 }
 
 // [[Rcpp::export(.recovery_pointer)]]
 SEXP recovery_pointer() {
-  return smflow::sm_point<recovery>("rec_a", "rec_b", "rec_c");
+  return smkov::sm_point<recovery>("rec_a", "rec_b", "rec_c");
 }
 
 // [[Rcpp::export(.annuity_pointer)]]
 SEXP annuity_pointer() {
-  return smflow::sm_point<annuity>("salary", "replacement", "waiting");
+  return smkov::sm_point<annuity>("salary", "replacement", "waiting");
 }

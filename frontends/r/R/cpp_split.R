@@ -21,7 +21,7 @@
 
 # The terms of the sum of products `code` is, or NULL when it stays whole:
 # list(term), a term list(part), a part list(text = ) or list(value = ).
-# Implemented in the shared C++ engine (smflow/runtime/cpp_split.h).
+# Implemented in the shared C++ engine (smkov/runtime/cpp_split.h).
 cpp_split <- function(code, data) {
   .sm_cpp_split(as.character(code)[1L], as.character(data))
 }
@@ -112,7 +112,7 @@ cpp_split_build <- function(whole, par, simd, verbose) {
 # Returns a function that compares, once per solve, every split sm_cpp()
 # function among the leaves of a spec with the function as written: at a few
 # points (t, d) for the first, a middle and the last individual. They agree up
-# to rounding (smflow::runtime::kCppSplitRelTol of the sum of the terms' sizes)
+# to rounding (smkov::runtime::kCppSplitRelTol of the sum of the terms' sizes)
 # or the solve stops.
 cpp_split_checker <- function(data, params, grid, n) {
   done <- new.env(parent = emptyenv())

@@ -1,22 +1,22 @@
-#ifndef SMFLOW_R_SOLVER_OUTPUTS_H
-#define SMFLOW_R_SOLVER_OUTPUTS_H
+#ifndef SMKOV_R_SOLVER_OUTPUTS_H
+#define SMKOV_R_SOLVER_OUTPUTS_H
 
 #include <Rcpp.h>
 
 #include <cstddef>
 #include <vector>
 
-#include "../inst/include/smflow/plan.h"
-#include "../inst/include/smflow/solver.h"
-#include "../inst/include/smflow/tabulate.h"
+#include "../inst/include/smkov/plan.h"
+#include "../inst/include/smkov/solver.h"
+#include "../inst/include/smkov/tabulate.h"
 
-namespace smflow_r {
+namespace smkov_r {
 
 // The shape of a recorded probability array: time x individual x state, and
 // the regular duration cells of a density record.
 inline void set_record_dim(SEXP values, int record, int times, int individuals, int states,
                            int cells) {
-  const bool density = record == smflow::plan::RECORD_DENSITY;
+  const bool density = record == smkov::plan::RECORD_DENSITY;
   Rcpp::Shield<SEXP> dim(Rf_allocVector(INTSXP, density ? 4 : 3));
   INTEGER(dim)[0] = times;
   INTEGER(dim)[1] = individuals;
@@ -33,7 +33,7 @@ inline void set_record_dimnames(SEXP values, int record, SEXP time_names, SEXP s
   if (Rf_isNull(time_names)) {
     return;
   }
-  Rcpp::Shield<SEXP> names(Rf_allocVector(VECSXP, record == smflow::plan::RECORD_DENSITY ? 4 : 3));
+  Rcpp::Shield<SEXP> names(Rf_allocVector(VECSXP, record == smkov::plan::RECORD_DENSITY ? 4 : 3));
   SET_VECTOR_ELT(names, 0, time_names);
   SET_VECTOR_ELT(names, 2, state_names);
   Rf_setAttrib(values, R_DimNamesSymbol, names);
@@ -42,8 +42,8 @@ inline void set_record_dimnames(SEXP values, int record, SEXP time_names, SEXP s
 // Let the solver record straight into R arrays: one element per record type,
 // NULL for a type that is not recorded. The engine keeps an array above the
 // cell limit itself, and copied_record() returns it.
-inline Rcpp::List record_arrays(smflow::ModelSpec& spec) {
-  namespace plan = smflow::plan;
+inline Rcpp::List record_arrays(smkov::ModelSpec& spec) {
+  namespace plan = smkov::plan;
   Rcpp::List out(static_cast<R_xlen_t>(plan::kRecordCount));
   const int all = (1 << plan::kRecordCount) - 1;
   if (!spec.whole || spec.rec_mask <= 0 || spec.rec_mask > all || spec.record_every < 1 ||
@@ -57,7 +57,7 @@ inline Rcpp::List record_arrays(smflow::ModelSpec& spec) {
     }
     const double cells = record == plan::RECORD_DENSITY ? spec.Kr : 1;
     const double size = times * spec.B * spec.S * cells;
-    if (size > smflow::table::kMaxTableCells) {
+    if (size > smkov::table::kMaxTableCells) {
       continue;
     }
     Rcpp::Shield<SEXP> values(Rf_allocVector(REALSXP, static_cast<R_xlen_t>(size)));
@@ -68,8 +68,8 @@ inline Rcpp::List record_arrays(smflow::ModelSpec& spec) {
   return out;
 }
 
-inline SEXP copied_record(smflow::Solver& solver, int record) {
-  const std::vector<double>& values = smflow::recorded(solver, record);
+inline SEXP copied_record(smkov::Solver& solver, int record) {
+  const std::vector<double>& values = smkov::recorded(solver, record);
   Rcpp::NumericVector out(values.begin(), values.end());
   set_record_dim(out, record, solver.R + 1, solver.B, solver.S, solver.Kr);
   return out;
@@ -94,6 +94,6 @@ inline Rcpp::List stream_matrices(int count, int intervals, int individuals, SEX
   return out;
 }
 
-}  // namespace smflow_r
+}  // namespace smkov_r
 
-#endif  // SMFLOW_R_SOLVER_OUTPUTS_H
+#endif  // SMKOV_R_SOLVER_OUTPUTS_H

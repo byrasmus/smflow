@@ -14,7 +14,7 @@ An \code{sm_spec} usable as an intensity or payment.
 }
 \description{
 \code{sm_r()} takes an intensity or payment written as an ordinary R function
-and lowers it directly into the shared expression IR (\verb{smflow::ir::Graph}),
+and lowers it directly into the shared expression IR (\verb{smkov::ir::Graph}),
 which \code{\link[=solve_model]{solve_model()}} compiles in-process (AVX2+FMA JIT or portable SIMD
 bytecode on CPU, and inlined FP64 on OpenCL GPU) and calls from its parallel
 kernel like an \code{\link[=sm_cpp]{sm_cpp()}} function: no R code runs during the solve, also
@@ -88,7 +88,7 @@ the solve with an error, as for \code{\link[=sm_cpp]{sm_cpp()}}.
 
 By default, \code{sm_r()} compiles in-process from the expression IR (cached in
 memory for the session) and needs no external C++ toolchain. When
-\code{options(smflow.ir_jit = "off")} or \code{\link[=sm_precompile]{sm_precompile()}} is used, the engine
+\code{options(smkov.ir_jit = "off")} or \code{\link[=sm_precompile]{sm_precompile()}} is used, the engine
 emits C++ from the IR on demand and compiles a disk-cached module with the
 C++ toolchain (Rtools on Windows). An \code{sm_r()} function can be used wherever
 an intensity or a payment can, also inside \code{\link[=sm_product]{sm_product()}} and \code{\link[=sm_sum]{sm_sum()}},
@@ -113,7 +113,7 @@ computed vector and matrix indices, such as \code{rates[i]} and
 \code{rates[cbind(i, j)]}. Supported functions may be qualified with
 \verb{base::}, \verb{stats::}, or \verb{utils::}.
 
-To opt out, set \code{options(smflow.auto_r = FALSE)}. Set before the model,
+To opt out, set \code{options(smkov.auto_r = FALSE)}. Set before the model,
 the cashflows and the views are built, it keeps plain functions exactly as
 they are. Set later, before a solve, it still means that nothing of a plain
 function is compiled: the parts are evaluated in R.

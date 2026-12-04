@@ -1,5 +1,5 @@
 # Heterogeneous portfolio solving: per-individual horizons and initial states
-# planned by smflow::portfolio::plan_portfolio() (core/include/smflow/portfolio_plan.h).
+# planned by smkov::portfolio::plan_portfolio() (core/include/smkov/portfolio_plan.h).
 #
 # Output contract for vector horizons:
 #   * probability arrays cover 0 .. R_max * record_interval; entries at times
@@ -97,7 +97,7 @@ should_use_portfolio_planner <- function(
     }
     return(TRUE)
   }
-  if (is.function(probability) || isTRUE(getOption("smflow.kernel_counters", FALSE))) {
+  if (is.function(probability) || isTRUE(getOption("smkov.kernel_counters", FALSE))) {
     return(FALSE)
   }
   # Check if multi-state per-individual initial benefits from reachability pruning.

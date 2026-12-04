@@ -123,7 +123,7 @@ expect_individual_horizons <- function(
 }
 
 test_that("generic portfolios preserve individual horizons across batches and threads", {
-  withr::local_options(smflow.kernel = "generic")
+  withr::local_options(smkov.kernel = "generic")
   fixture <- mixed_horizon_fixture(TRUE)
   rows <- seq_along(fixture$horizons)
   reference <- individual_horizon_results(fixture)
@@ -159,7 +159,7 @@ test_that("fused point, row and scalar paths preserve individual horizons", {
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  withr::local_options(smflow.builtin_kernels = FALSE)
+  withr::local_options(smkov.builtin_kernels = FALSE)
   for (path in c("point", "row", "scalar")) {
     # Cashflow-only survival keeps only the initial point state live (kPointOnly).
     prob <- if (path == "point") NULL else prob_state()
@@ -168,14 +168,14 @@ test_that("fused point, row and scalar paths preserve individual horizons", {
     reference <- individual_horizon_results(fixture, probability = prob)
     before <- n_fused()
     result <- withr::with_options(
-      list(smflow.fused_outline = path == "scalar"),
+      list(smkov.fused_outline = path == "scalar"),
       run_mixed_horizons(fixture, rows, 1, 9L, 2L, "cpu", probability = prob)
     )
     expect_identical(attr(result, "kernel"), "fused", info = path)
     expect_true(n_fused() > before, info = path)
-    if (smflow:::.sm_simd_available()) {
+    if (smkov:::.sm_simd_available()) {
       modules <- sm_env()$fused$values
-      lanes <- smflow:::.sm_kernel_lanes(modules[[length(modules)]])
+      lanes <- smkov:::.sm_kernel_lanes(modules[[length(modules)]])
       expect_identical(lanes > 1L, path != "scalar", info = path)
     }
     expect_individual_horizons(result, reference)
@@ -185,9 +185,9 @@ test_that("fused point, row and scalar paths preserve individual horizons", {
 test_that("OpenCL layouts preserve individual horizons through an uneven final chunk", {
   skip_if_not(has_fp64_test_gpu(), "no usable float64 OpenCL GPU")
   withr::local_options(
-    smflow.kernel = "generic",
-    smflow.gpu_fallback = FALSE,
-    smflow.gpu_max_chunk = 6L
+    smkov.kernel = "generic",
+    smkov.gpu_fallback = FALSE,
+    smkov.gpu_max_chunk = 6L
   )
   fixture <- mixed_horizon_fixture(TRUE)
   rows <- seq_along(fixture$horizons)
@@ -196,7 +196,7 @@ test_that("OpenCL layouts preserve individual horizons through an uneven final c
   for (device in names(devices)) {
     result <- run_mixed_horizons(fixture, rows, 1, length(rows), 1L, device)
     expect_identical(attr(result, "device"), devices[[device]])
-    expect_identical(smflow:::.sm_gpu_last_report()$chunks, 3L)
+    expect_identical(smkov:::.sm_gpu_last_report()$chunks, 3L)
     expect_individual_horizons(result, reference)
   }
 })

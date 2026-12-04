@@ -55,7 +55,7 @@ r_compiler <- function(data, params, fields, grid, n, batch_size) {
   }
   # A function of `t`, `d` and data columns that the syntax translation
   # compiles whole is traced too: the trace's lowering stages its expensive
-  # parts on fewer axes as tables (smflow::ir::stage_roots()). The traced
+  # parts on fewer axes as tables (smkov::ir::stage_roots()). The traced
   # leaf replaces it only when it has such a stage and rows are long enough
   # to read one, so every other function keeps its translation.
   stageable <- function(leaf) {

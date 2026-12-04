@@ -58,7 +58,7 @@ jobs:
         run: Rscript frontends/r/tools/sync-core.R --check
       - name: standalone C++17 tests and C ABI examples
         run: |
-          cmake -S . -B build-cpp -DSMFLOW_BUILD_C_API=ON
+          cmake -S . -B build-cpp -DSMKOV_BUILD_C_API=ON
           cmake --build build-cpp --parallel
           ctest --test-dir build-cpp --output-on-failure
       - name: Check the R source package
@@ -66,12 +66,12 @@ jobs:
           # test files run in separate processes that share compiled modules
           TESTTHAT_PARALLEL: "TRUE"
           TESTTHAT_CPUS: "4"
-          SM_TEST_CACHE: ${{ runner.temp }}/smflow-test-cache
+          SM_TEST_CACHE: ${{ runner.temp }}/smkov-test-cache
         run: |
           version=$(Rscript --vanilla -e 'cat(read.dcf("frontends/r/DESCRIPTION", fields = "Version"))')
           R CMD build --no-build-vignettes frontends/r
-          R CMD check --no-manual --ignore-vignettes "smflow_${version}.tar.gz"
-          if grep -Eq '^Status:.* (ERROR|WARNING)' smflow.Rcheck/00check.log; then
+          R CMD check --no-manual --ignore-vignettes "smkov_${version}.tar.gz"
+          if grep -Eq '^Status:.* (ERROR|WARNING)' smkov.Rcheck/00check.log; then
             exit 1
           fi
       - name: Show cache use
@@ -79,8 +79,8 @@ jobs:
       - name: Show R test diagnostics on failure
         if: failure()
         run: |
-          if test -f smflow.Rcheck/tests/testthat.Rout.fail; then
-            tail -n 100 smflow.Rcheck/tests/testthat.Rout.fail
+          if test -f smkov.Rcheck/tests/testthat.Rout.fail; then
+            tail -n 100 smkov.Rcheck/tests/testthat.Rout.fail
           fi
 
   # Every test, also the ones that CRAN skips: they compile kernels and R
@@ -123,16 +123,16 @@ jobs:
       - name: Reuse kernels that are already compiled
         uses: actions/cache@v4
         with:
-          path: ${{ runner.temp }}/smflow-test-cache
+          path: ${{ runner.temp }}/smkov-test-cache
           key: kernels-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('frontends/r/inst/include/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: |
             kernels-${{ matrix.os }}-${{ steps.compiler.outputs.version }}-${{ hashFiles('frontends/r/inst/include/**') }}-
       - name: Run every test
         env:
-          SM_TEST_CACHE: ${{ runner.temp }}/smflow-test-cache
+          SM_TEST_CACHE: ${{ runner.temp }}/smkov-test-cache
         run: |
           Rscript -e 'testthat::test_dir(
-            "frontends/r/tests/testthat", package = "smflow",
+            "frontends/r/tests/testthat", package = "smkov",
             load_package = "installed", reporter = "check", stop_on_failure = TRUE
           )'
 
@@ -186,9 +186,9 @@ jobs:
           elif [[ "$RUNNER_OS" == Windows ]]; then
             export CC=gcc CXX=g++ CMAKE_GENERATOR=Ninja
           fi
-          cmake -S . -B build-portable -DSMFLOW_BUILD_C_API=ON \
+          cmake -S . -B build-portable -DSMKOV_BUILD_C_API=ON \
             -DCMAKE_BUILD_TYPE=Debug \
-            -DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON -DCMAKE_CXX_FLAGS=-DSMFLOW_NO_DISPATCH
+            -DCMAKE_DISABLE_FIND_PACKAGE_OpenMP=ON -DCMAKE_CXX_FLAGS=-DSMKOV_NO_DISPATCH
           cmake --build build-portable --config Debug --parallel 2
           ctest --test-dir build-portable --build-config Debug --output-on-failure
       # one configuration builds the PDF manual, as CRAN does
@@ -257,6 +257,6 @@ jobs:
           SM_SANITIZER_FILE: ${{ matrix.file }}
         run: |
           Rscript -e 'testthat::test_file(
-            commandArgs(TRUE)[1], package = "smflow", load_package = "installed",
+            commandArgs(TRUE)[1], package = "smkov", load_package = "installed",
             reporter = "summary", stop_on_failure = TRUE
           )' "frontends/r/tests/testthat/test-$SM_SANITIZER_FILE.R"

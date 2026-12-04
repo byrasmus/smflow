@@ -502,7 +502,7 @@ trace_check <- function(tr, values, point_count, tol = engine_const("probe_rel_t
 # ---- the graph in the engine ---------------------------------------------------
 
 # The fields of a trace's graph as the engine's IR passes take them
-# (smflow/ir.h, through src/ir.cpp).
+# (smkov/ir.h, through src/ir.cpp).
 ir_graph_data <- function(g) {
   idx <- seq_len(g$n)
   list(op = g$op[idx], args = g$args[idx], val = g$val[idx], name = g$name[idx])
@@ -513,11 +513,11 @@ ir_reachable <- function(tr) .sm_ir_reachable(ir_graph_data(tr$g), tr$out)
 # ---- text form and key ---------------------------------------------------------
 
 # One node per line in operand traversal order, only the nodes the result
-# needs, renumbered from 1 (smflow::ir::text()). Independent local
+# needs, renumbered from 1 (smkov::ir::text()). Independent local
 # assignments have no ordering effect on the key.
 ir_text <- function(tr) .sm_ir_text(ir_graph_data(tr$g), tr$out)
 
-# The text of a key: the IR version (smflow::ir::kIrVersion) and the text form.
+# The text of a key: the IR version (smkov::ir::kIrVersion) and the text form.
 ir_key <- function(tr, hash = TRUE) {
   key <- .sm_ir_key_text(ir_graph_data(tr$g), tr$out)
   if (hash) {

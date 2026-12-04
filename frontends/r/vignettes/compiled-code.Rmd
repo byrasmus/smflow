@@ -9,13 +9,13 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>")
-# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# Built without SMKOV_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
 # nothing and writes no cache, and chunks that compile C++ are shown, not run.
-compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+compile <- identical(Sys.getenv("SMKOV_VIGNETTE_COMPILE"), "true")
 if (!compile) {
-  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+  options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
 }
-options(smflow.threads = 2)
+options(smkov.threads = 2)
 ```
 
 `solve_model()` compiles ordinary R functions automatically by lowering their
@@ -29,7 +29,7 @@ this vignette was built without one, the chunks that compile C++ are shown
 without their output.
 
 ```{r}
-library(smflow)
+library(smkov)
 ss <- state_space(c("disabled", "dead"), "disabled -> dead")
 ```
 
@@ -71,7 +71,7 @@ sm_r(function(d) max(d, 1)) # max() combines values; pmax() is meant
 `?sm_r` lists what can be lowered: arithmetic, comparisons, `ifelse()`,
 `pmin()`, `pmax()`, the usual elementary functions, local variables, and
 elements of vector parameters such as `w[3]`. It runs in-process without a C++
-toolchain; only `options(smflow.ir_jit = "off")` or `sm_precompile()` invokes
+toolchain; only `options(smkov.ir_jit = "off")` or `sm_precompile()` invokes
 the external C++ compiler.
 
 Ordinary R functions also support automatic tracing of `poly()` with raw
@@ -123,7 +123,7 @@ For a traced intensity such as `time_rate(age + t) * duration_scale(d)`, the
 solver can tabulate the two parts over individual and time, and over duration,
 respectively. The same part evaluated on the same grid can serve several
 intensities or payments. `sm_report()` shows the axes of the compiled parts
-when `options(smflow.report = TRUE)` is set before the solve.
+when `options(smkov.report = TRUE)` is set before the solve.
 
 Nested expressions can share a table too. For example, the solver can compute
 `log1p(age + t) + sin(age + t)` on the individual and time grid even when
@@ -143,7 +143,7 @@ of 0.02 per year.
 
 ```{r}
 if (requireNamespace("jsonlite", quietly = TRUE)) {
-  file <- system.file("examples", "xgboost-cox.json", package = "smflow")
+  file <- system.file("examples", "xgboost-cox.json", package = "smkov")
   hazard <- sm_xgboost(file, baseline = 0.02)
   ss_cox <- state_space(c("healthy", "dead"), "healthy -> dead")
   model_cox <- build_model(ss_cox, transitions = list("healthy -> dead" = hazard))
@@ -215,9 +215,9 @@ stopifnot(
 
 The function is compiled when it is created (about a second), so a typing
 mistake shows up immediately with the compiler's message. The machine code
-(never any results) is cached in `tools::R_user_dir("smflow", "cache")`;
+(never any results) is cached in `tools::R_user_dir("smkov", "cache")`;
 the next R session loads it in milliseconds. Set
-`options(smflow.cpp_cache_limit = bytes)` with a positive, finite number of
+`options(smkov.cpp_cache_limit = bytes)` with a positive, finite number of
 bytes to adjust the disk budget. A live model keeps its compiled functions
 callable across session-cache eviction.
 
@@ -335,10 +335,10 @@ exception thrown inside the function is caught and reported in the same way.
 For production, put the C++ in your own package's `src/`: it is compiled once
 when the package is installed (end users of a binary build need no compiler)
 and checked by the compiler. A complete example package ships with
-smflow:
+smkov:
 
 ```{r}
-example_dir <- system.file("examples", "disabilityhazards", package = "smflow")
+example_dir <- system.file("examples", "disabilityhazards", package = "smkov")
 list.files(example_dir, recursive = TRUE)
 ```
 
@@ -347,8 +347,8 @@ Three things are needed.
 **1. `DESCRIPTION`**
 
 ```
-Imports: Rcpp, smflow
-LinkingTo: Rcpp, smflow
+Imports: Rcpp, smkov
+LinkingTo: Rcpp, smkov
 ```
 
 **2. `src/*.cpp`** — the same point functions as in `sm_cpp()`, with the
@@ -358,7 +358,7 @@ pointer carries its C++ source text (tier `A-opaque` in `sm_report()`), or
 
 ```cpp
 #include <Rcpp.h>
-#include <smflow_plugin.h>
+#include <smkov_plugin.h>
 
 // 1 data column (age), 3 parameters
 SM_POINT_SOURCE(disabled_mortality, 1, 3,
@@ -370,7 +370,7 @@ SM_POINT_SOURCE(disabled_mortality, 1, 3,
 
 // [[Rcpp::export(.disabled_mortality_pointer)]]
 SEXP disabled_mortality_pointer() {
-  return smflow::sm_point<disabled_mortality>("age", "mort_a", "mort_b", "mort_c");
+  return smkov::sm_point<disabled_mortality>("age", "mort_a", "mort_b", "mort_c");
 }
 ```
 
@@ -378,7 +378,7 @@ SEXP disabled_mortality_pointer() {
 
 ```r
 #' @export
-disabled_mortality <- function() smflow::sm_native(.disabled_mortality_pointer())
+disabled_mortality <- function() smkov::sm_native(.disabled_mortality_pointer())
 ```
 
 That is all. The header evaluates each function several durations at a time
@@ -395,7 +395,7 @@ What is checked for you:
 * `in.x<I>()` / `in.par<I>()` outside the declared range does not compile;
 * the names given to `sm_point<...>("age", "a", ...)` must be exactly one per
   input, or it does not compile;
-* `sm_native()` rejects pointers that were not created by smflow's plugin
+* `sm_native()` rejects pointers that were not created by smkov's plugin
   interface, pointers built against another interface version, and
   mismatching data or parameter counts;
 * every compiled function is called for every individual before the solve and
@@ -439,6 +439,6 @@ What is compiled depends on the model, the cashflows, the views and the
 outputs, not on data, parameters, horizon or portfolio, so one solve per
 combination your package uses is enough. A solve that needs code that was
 not precompiled compiles it at run time, as before. Run `sm_precompile()`
-again after changing the model or installing another version of smflow;
-code compiled against other smflow headers is not used, with a message
+again after changing the model or installing another version of smkov;
+code compiled against other smkov headers is not used, with a message
 saying so.

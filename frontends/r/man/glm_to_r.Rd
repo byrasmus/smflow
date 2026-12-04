@@ -2,7 +2,7 @@
 % Please edit documentation in R/glm_to_r.R
 \name{glm_to_r}
 \alias{glm_to_r}
-\title{Convert a fitted GLM into a standalone \code{smflow} R function}
+\title{Convert a fitted GLM into a standalone \code{smkov} R function}
 \usage{
 glm_to_r(
   object,
@@ -50,7 +50,7 @@ substituting \code{constants}).}
 compares against character level names such as \code{sex == "M"}) or \code{"code"}
 (compares against 1-based integer factor codes such as \code{sex == 2}, which
 allows full IR/JIT/GPU compilation when passing numeric codes in \code{data}).
-When used inside \code{\link[=solve_model]{solve_model()}} or \code{\link[=sm_prepare]{sm_prepare()}}, \code{smflow} validates
+When used inside \code{\link[=solve_model]{solve_model()}} or \code{\link[=sm_prepare]{sm_prepare()}}, \code{smkov} validates
 fitted factor levels, integer codes (\verb{1..nlevels}), and fitted \code{cut()}
 intervals for direct covariates before evaluating policy rates. This also
 applies to buckets that reuse a portfolio plan.

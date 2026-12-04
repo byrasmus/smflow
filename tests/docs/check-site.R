@@ -8,7 +8,7 @@ root <- normalizePath(args[[1L]], winslash = "/", mustWork = TRUE)
 required <- c(
   "index.html",
   "reference/index.html",
-  "articles/smflow.html",
+  "articles/smkov.html",
   "news/index.html"
 )
 if (!all(file.exists(file.path(root, required)))) {

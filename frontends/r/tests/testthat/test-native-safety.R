@@ -14,9 +14,9 @@ native_model <- function(spec) {
 }
 
 test_that("GPU IR registration rejects missing and collapsed node IDs", {
-  pointer <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE)
+  pointer <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE)
   register <- function(graph, stage = NULL) {
-    smflow:::.sm_gpu_register_ir(
+    smkov:::.sm_gpu_register_ir(
       pointer,
       graph,
       length(graph$op),
@@ -53,7 +53,7 @@ test_that("GPU IR registration rejects missing and collapsed node IDs", {
 })
 
 test_that("a valid tagged pointer is accepted and gives the right numbers", {
-  p <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE)
+  p <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE)
   r <- solve_model(
     native_model(sm_native(p)),
     "healthy",
@@ -76,19 +76,19 @@ test_that("a valid tagged pointer is accepted and gives the right numbers", {
 })
 
 test_that("pointers not made by sm_pointer()/sm_row_pointer() are rejected", {
-  p <- smflow:::.sm_test_pointer(0L, 1L, 0L, 0L, FALSE)
+  p <- smkov:::.sm_test_pointer(0L, 1L, 0L, 0L, FALSE)
   expect_error(sm_native(p), "was not created with")
   expect_error(sm_native(1), "external pointer")
   expect_error(sm_native(new("externalptr")), "not a valid function pointer")
 })
 
 test_that("pointers built for another interface version are rejected", {
-  p <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi() + 1L, 0L, 0L, TRUE)
+  p <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi() + 1L, 0L, 0L, TRUE)
   expect_error(sm_native(p), "interface version")
 })
 
 test_that("declared data columns and parameter counts must match", {
-  p <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 1L, 2L, TRUE)
+  p <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 1L, 2L, TRUE)
   expect_error(sm_native(p), "reads 1 data column")
   spec <- sm_native(p, data = "age", params = c("a", "b"))
   expect_error(
@@ -152,7 +152,7 @@ test_that("declared data columns and parameter counts must match", {
 })
 
 test_that("functions returning NaN are rejected before the solve", {
-  p <- smflow:::.sm_test_pointer(1L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE)
+  p <- smkov:::.sm_test_pointer(1L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE)
   expect_error(
     solve_model(native_model(sm_native(p)), "healthy", 1, 4, data = portfolio, threads = 1),
     "returned NaN.*not run"
@@ -185,7 +185,7 @@ test_that("the shipped example package compiles, rejects bad code and computes",
       nzchar(Sys.getenv("RTOOLS45_HOME")),
     "no build toolchain"
   )
-  src <- system.file("examples", "disabilityhazards", package = "smflow")
+  src <- system.file("examples", "disabilityhazards", package = "smkov")
   skip_if(!nzchar(src), "example not installed")
   lib <- withr::local_tempdir()
   work <- withr::local_tempdir()
@@ -226,8 +226,8 @@ test_that("the shipped example package compiles, rejects bad code and computes",
     )
   })
   expect_false(bad$ok)
-  # GCC: "static assertion failed: smflow: ..."; Clang adds "due to requirement '...'"
-  expect_match(bad$log, "static.?assert(ion)? failed[^\n]*smflow:")
+  # GCC: "static assertion failed: smkov: ..."; Clang adds "due to requirement '...'"
+  expect_match(bad$log, "static.?assert(ion)? failed[^\n]*smkov:")
   # a missing name does not compile
   bad <- install_copy(function(x) sub("\"mort_b\", \"mort_c\")", "\"mort_b\")", x, fixed = TRUE))
   expect_false(bad$ok)
@@ -264,7 +264,7 @@ test_that("the shipped example package compiles, rejects bad code and computes",
     ss,
     annuity = cf_state_rate(disabled = function(d, salary) ifelse(d >= 0.25, 0.6 * salary, 0))
   )
-  withr::local_options(smflow.report = TRUE, smflow.hints = FALSE)
+  withr::local_options(smkov.report = TRUE, smkov.hints = FALSE)
   a <- solve_model(
     m_c,
     "healthy",
@@ -303,9 +303,9 @@ test_that("the shipped example package compiles, rejects bad code and computes",
 })
 
 test_that("sm_native classifies source-backed pointers as A-opaque and plain pointers as B", {
-  withr::local_options(smflow.report = TRUE, smflow.hints = FALSE)
-  p_plain <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE)
-  p_src <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE, "return 0.05;")
+  withr::local_options(smkov.report = TRUE, smkov.hints = FALSE)
+  p_plain <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE)
+  p_src <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE, "return 0.05;")
   r_plain <- solve_model(
     native_model(sm_native(p_plain, depends = "d")),
     "healthy",
@@ -334,8 +334,8 @@ test_that("sm_native classifies source-backed pointers as A-opaque and plain poi
 })
 
 test_that("names compiled into a pointer are used and checked", {
-  p <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE)
-  expect_null(smflow:::.sm_ptr_names(p))
+  p <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE)
+  expect_null(smkov:::.sm_ptr_names(p))
   expect_error(sm_native(p, data = "age"), "reads 0 data column")
 })
 
@@ -426,7 +426,7 @@ test_that("Makeconf comments do not reach the compiler command", {
     ),
     file.path(etc, "Makeconf")
   )
-  get <- smflow:::cpp_read_makeconf(etc)
+  get <- smkov:::cpp_read_makeconf(etc)
   expect_identical(get("SHLIB_CXX17LDFLAGS"), "-shared")
   expect_identical(get("CXX17"), "g++")
   expect_identical(get("CXX17FLAGS"), "-O2 -fopenmp")
@@ -435,7 +435,7 @@ test_that("Makeconf comments do not reach the compiler command", {
 
 test_that("the parsed Makeconf gives what R CMD config answers", {
   skip_if_not(has_compiler() && nzchar(Sys.which("make")), "no C++ toolchain")
-  get <- smflow:::cpp_read_makeconf()
+  get <- smkov:::cpp_read_makeconf()
   tokens <- function(x) strsplit(trimws(x), "[[:space:]]+")[[1L]]
   for (name in c("CXX17", "CXX17STD", "CXX17FLAGS", "CXX17PICFLAGS", "SHLIB_CXX17LDFLAGS")) {
     parsed <- get(name)

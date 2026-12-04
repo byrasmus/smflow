@@ -1,7 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 
-#include "smflow/c_api.h"
+#include "smkov/c_api.h"
 
 typedef struct {
   double age;
@@ -67,23 +67,23 @@ static int32_t discount(void* user, double time, double duration, int32_t i, dou
   return 0;
 }
 
-static int print_summary(const smflow_v1_result* result, size_t individuals) {
-  const smflow_v1_result_info info = smflow_v1_info(result);
+static int print_summary(const smkov_v1_result* result, size_t individuals) {
+  const smkov_v1_result_info info = smkov_v1_info(result);
   const size_t records = info.times.count;
   const size_t years = records - 1;
-  smflow_v1_array occupancy;
-  smflow_v1_array yearly[3];
-  smflow_v1_array pv;
-  if (!smflow_v1_get_array(result, 0, 0, &occupancy) || !smflow_v1_get_array(result, 2, 0, &pv))
+  smkov_v1_array occupancy;
+  smkov_v1_array yearly[3];
+  smkov_v1_array pv;
+  if (!smkov_v1_get_array(result, 0, 0, &occupancy) || !smkov_v1_get_array(result, 2, 0, &pv))
     return 0;
   for (size_t component = 0; component < sizeof(yearly) / sizeof(yearly[0]); ++component) {
-    if (!smflow_v1_get_array(result, 1, component, &yearly[component]))
+    if (!smkov_v1_get_array(result, 1, component, &yearly[component]))
       return 0;
   }
 
   printf("individual");
   for (size_t state = 0; state < info.states; ++state) {
-    printf(",%s", smflow_v1_state(result, state));
+    printf(",%s", smkov_v1_state(result, state));
   }
   puts(",yearly_cashflow,present_value");
   for (size_t i = 0; i < individuals; ++i) {
@@ -104,33 +104,33 @@ static int print_summary(const smflow_v1_result* result, size_t individuals) {
 int main(void) {
   person portfolio[] = {{30, 4e5}, {45, 5e5}, {60, 6e5}};
   const char* states[] = {"healthy", "disabled", "dead"};
-  const smflow_v1_transition transitions[] = {
-      {"healthy", "disabled", {0, SMFLOW_V1_TIME | SMFLOW_V1_INDIVIDUAL, onset, portfolio}},
-      {"healthy", "dead", {0, SMFLOW_V1_TIME | SMFLOW_V1_INDIVIDUAL, healthy_death, portfolio}},
-      {"disabled", "healthy", {0, SMFLOW_V1_DURATION, recovery, NULL}},
+  const smkov_v1_transition transitions[] = {
+      {"healthy", "disabled", {0, SMKOV_V1_TIME | SMKOV_V1_INDIVIDUAL, onset, portfolio}},
+      {"healthy", "dead", {0, SMKOV_V1_TIME | SMKOV_V1_INDIVIDUAL, healthy_death, portfolio}},
+      {"disabled", "healthy", {0, SMKOV_V1_DURATION, recovery, NULL}},
       {"disabled",
        "dead",
-       {0, SMFLOW_V1_TIME | SMFLOW_V1_DURATION | SMFLOW_V1_INDIVIDUAL, disabled_death, portfolio}}};
+       {0, SMKOV_V1_TIME | SMKOV_V1_DURATION | SMKOV_V1_INDIVIDUAL, disabled_death, portfolio}}};
 
-  const smflow_v1_payment premium_payment = {
-      "healthy", NULL, {0, SMFLOW_V1_INDIVIDUAL, premium, portfolio}, {NULL, 0}, NULL, NULL};
-  const smflow_v1_payment benefit_payment = {
-      "disabled", NULL, {0, SMFLOW_V1_DURATION | SMFLOW_V1_INDIVIDUAL, benefit, portfolio},
+  const smkov_v1_payment premium_payment = {
+      "healthy", NULL, {0, SMKOV_V1_INDIVIDUAL, premium, portfolio}, {NULL, 0}, NULL, NULL};
+  const smkov_v1_payment benefit_payment = {
+      "disabled", NULL, {0, SMKOV_V1_DURATION | SMKOV_V1_INDIVIDUAL, benefit, portfolio},
       {NULL, 0},  NULL, NULL};
-  const smflow_v1_payment death_payment = {
-      "healthy", "dead", {0, SMFLOW_V1_INDIVIDUAL, claim, portfolio}, {NULL, 0}, NULL, NULL};
-  const smflow_v1_component flows[] = {{"premium", SMFLOW_V1_STATE_RATE, &premium_payment, 1},
-                                       {"benefit", SMFLOW_V1_STATE_RATE, &benefit_payment, 1},
-                                       {"death", SMFLOW_V1_TRANSITION_LUMP, &death_payment, 1}};
+  const smkov_v1_payment death_payment = {
+      "healthy", "dead", {0, SMKOV_V1_INDIVIDUAL, claim, portfolio}, {NULL, 0}, NULL, NULL};
+  const smkov_v1_component flows[] = {{"premium", SMKOV_V1_STATE_RATE, &premium_payment, 1},
+                                      {"benefit", SMKOV_V1_STATE_RATE, &benefit_payment, 1},
+                                      {"death", SMKOV_V1_TRANSITION_LUMP, &death_payment, 1}};
 
   const double full_mass = 1;
-  const smflow_v1_initial initial = {"healthy", {&full_mass, 1}, {NULL, 0}};
-  const smflow_v1_function pv_weight = {0, SMFLOW_V1_TIME, discount, NULL};
-  const smflow_v1_output outputs[] = {
-      {"occupancy", SMFLOW_V1_PROBABILITY, SMFLOW_V1_OCCUPANCY, NULL, 0, 0, NULL},
-      {"yearly", SMFLOW_V1_CASHFLOW, SMFLOW_V1_RAW, NULL, 0, 0, NULL},
-      {"pv", SMFLOW_V1_CASHFLOW, SMFLOW_V1_TOTAL, NULL, 0, 1, &pv_weight}};
-  smflow_v1_request request = {0};
+  const smkov_v1_initial initial = {"healthy", {&full_mass, 1}, {NULL, 0}};
+  const smkov_v1_function pv_weight = {0, SMKOV_V1_TIME, discount, NULL};
+  const smkov_v1_output outputs[] = {
+      {"occupancy", SMKOV_V1_PROBABILITY, SMKOV_V1_OCCUPANCY, NULL, 0, 0, NULL},
+      {"yearly", SMKOV_V1_CASHFLOW, SMKOV_V1_RAW, NULL, 0, 0, NULL},
+      {"pv", SMKOV_V1_CASHFLOW, SMKOV_V1_TOTAL, NULL, 0, 1, &pv_weight}};
+  smkov_v1_request request = {0};
   request.horizon = 30;
   request.steps_per_unit = 12;
   request.record_every = 12;
@@ -143,24 +143,24 @@ int main(void) {
   request.outputs = outputs;
   request.output_count = sizeof(outputs) / sizeof(outputs[0]);
 
-  smflow_v1_model* model = NULL;
-  smflow_v1_result* result = NULL;
+  smkov_v1_model* model = NULL;
+  smkov_v1_result* result = NULL;
   char message[256] = "";
-  int32_t status = smflow_v1_prepare(states, sizeof(states) / sizeof(states[0]), transitions,
-                                     sizeof(transitions) / sizeof(transitions[0]), &model, message,
-                                     sizeof(message));
-  if (status == SMFLOW_V1_OK) {
-    status = smflow_v1_solve(model, &request, &result, message, sizeof(message));
+  int32_t status = smkov_v1_prepare(states, sizeof(states) / sizeof(states[0]), transitions,
+                                    sizeof(transitions) / sizeof(transitions[0]), &model, message,
+                                    sizeof(message));
+  if (status == SMKOV_V1_OK) {
+    status = smkov_v1_solve(model, &request, &result, message, sizeof(message));
   }
   int ok = 0;
-  if (status == SMFLOW_V1_OK) {
+  if (status == SMKOV_V1_OK) {
     ok = print_summary(result, (size_t)request.individuals);
     if (!ok)
       fputs("Could not read portfolio outputs.\n", stderr);
   } else {
     fprintf(stderr, "%s\n", message);
   }
-  smflow_v1_free_result(result);
-  smflow_v1_free_model(model);
+  smkov_v1_free_result(result);
+  smkov_v1_free_model(model);
   return !ok;
 }

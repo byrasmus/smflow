@@ -45,8 +45,8 @@ baseline hazard estimated on the scale of the model's hazard ratios.
 }
 \examples{
 if (requireNamespace("jsonlite", quietly = TRUE)) {
-  old <- options(smflow.kernel = "generic")  # no compiling (see ?solve_model)
-  file <- system.file("examples", "xgboost-cox.json", package = "smflow")
+  old <- options(smkov.kernel = "generic")  # no compiling (see ?solve_model)
+  file <- system.file("examples", "xgboost-cox.json", package = "smkov")
   hazard <- sm_xgboost(file, baseline = 0.02)
   ss <- state_space(c("healthy", "dead"), "healthy -> dead")
   model <- build_model(ss, transitions = list("healthy -> dead" = hazard))

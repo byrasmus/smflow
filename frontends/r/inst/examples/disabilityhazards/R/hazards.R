@@ -1,8 +1,8 @@
 #' Compiled disability model building blocks
 #'
-#' Each function returns an object for `smflow::build_model()` or
-#' `smflow::cashflows()`. The numbers come from compiled code; the
-#' parameters are read from `params` in `smflow::solve_model()` and the
+#' Each function returns an object for `smkov::build_model()` or
+#' `smkov::cashflows()`. The numbers come from compiled code; the
+#' parameters are read from `params` in `smkov::solve_model()` and the
 #' covariates from its `data`. The names of both are compiled into the
 #' functions (see `src/hazards.cpp`).
 #'
@@ -12,19 +12,19 @@
 #' * `disability_annuity()`: data column `salary`; parameters `replacement`,
 #'   `waiting`.
 #'
-#' smflow checks the compiled sizes and names, and probes the functions
+#' smkov checks the compiled sizes and names, and probes the functions
 #' before solving; mistakes are rejected with an error instead of producing
 #' wrong numbers.
 #' @export
-disabled_mortality <- function() smflow::sm_native(.disabled_mortality_pointer())
+disabled_mortality <- function() smkov::sm_native(.disabled_mortality_pointer())
 
 #' @rdname disabled_mortality
 #' @export
-recovery <- function() smflow::sm_native(.recovery_pointer(), depends = "d")
+recovery <- function() smkov::sm_native(.recovery_pointer(), depends = "d")
 
 #' @rdname disabled_mortality
 #' @export
-disability_annuity <- function() smflow::sm_native(.annuity_pointer(), depends = "d")
+disability_annuity <- function() smkov::sm_native(.annuity_pointer(), depends = "d")
 
 #' Default parameters for the compiled functions
 #' @export

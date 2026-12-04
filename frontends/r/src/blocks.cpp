@@ -8,8 +8,8 @@
 #include <cmath>
 #include <cstring>
 
-#include "../inst/include/smflow/plan.h"
-#include "../inst/include/smflow/tabulate.h"
+#include "../inst/include/smkov/plan.h"
+#include "../inst/include/smkov/tabulate.h"
 #include "r_errors.h"
 
 using namespace Rcpp;
@@ -78,14 +78,14 @@ void sm_block_store(SEXP out, NumericVector blk, double offset) {
 // `out` (k fastest, then n, then b). `src_idx` and `dst_idx` are 0-based
 // within-individual mappings of equal length `n_map`: for each individual m in
 // 0..n_ind-1 and entry j in 0..n_map-1,
-// Build active (n, k) evaluation map via core smflow::table::build_active_map().
+// Build active (n, k) evaluation map via core smkov::table::build_active_map().
 // [[Rcpp::export(.sm_build_active_map, rng = false)]]
 List sm_build_active_map(NumericVector t_vals, NumericVector d_vals, bool triangular,
                          int regular_cells, bool has_tail) {
-  smflow::table::ActiveMap amap;
-  SM_R_ERRORS(amap = smflow::table::build_active_map(
-                  t_vals.begin(), static_cast<int>(t_vals.size()), d_vals.begin(),
-                  static_cast<int>(d_vals.size()), triangular, regular_cells, has_tail);)
+  smkov::table::ActiveMap amap;
+  SM_R_ERRORS(amap = smkov::table::build_active_map(t_vals.begin(), static_cast<int>(t_vals.size()),
+                                                    d_vals.begin(), static_cast<int>(d_vals.size()),
+                                                    triangular, regular_cells, has_tail);)
   return List::create(_["t"] = wrap(amap.t), _["d"] = wrap(amap.d), _["n_active"] = amap.n_active,
                       _["src_idx"] = wrap(amap.src_idx), _["dst_idx"] = wrap(amap.dst_idx),
                       _["act_n"] = wrap(amap.act_n), _["act_k"] = wrap(amap.act_k),
@@ -98,15 +98,15 @@ NumericVector sm_gather_active_3d(NumericVector src, int axis_mask, int b0, int 
                                   int duration_cells, IntegerVector act_n, IntegerVector act_k,
                                   IntegerVector act_dst, int n_active) {
   NumericVector out(no_init(static_cast<R_xlen_t>(m) * n_active));
-  SM_R_ERRORS(smflow::table::gather_active_3d(src.begin(), static_cast<std::size_t>(src.size()),
-                                              axis_mask, b0 - 1, m, time_steps, duration_cells,
-                                              act_n.begin(), act_k.begin(), act_dst.begin(),
-                                              n_active, out.begin());)
+  SM_R_ERRORS(smkov::table::gather_active_3d(src.begin(), static_cast<std::size_t>(src.size()),
+                                             axis_mask, b0 - 1, m, time_steps, duration_cells,
+                                             act_n.begin(), act_k.begin(), act_dst.begin(),
+                                             n_active, out.begin());)
   return out;
 }
 
 // Scatter block predictions `vals` into a 3D kernel buffer `out` via core
-// smflow::table::scatter_active_3d().
+// smkov::table::scatter_active_3d().
 // [[Rcpp::export(.sm_scatter_active_3d, rng = false)]]
 void sm_scatter_active_3d(SEXP out, NumericVector vals, int b_start, int n_ind, int stride_b,
                           int n_active, IntegerVector src_idx, IntegerVector dst_idx) {
@@ -114,7 +114,7 @@ void sm_scatter_active_3d(SEXP out, NumericVector vals, int b_start, int n_ind, 
     stop("internal: 3D scatter target must be numeric");
   if (dst_idx.size() != src_idx.size())
     stop("internal: scatter index length mismatch");
-  SM_R_ERRORS(smflow::table::scatter_active_3d(
+  SM_R_ERRORS(smkov::table::scatter_active_3d(
                   REAL(out), static_cast<std::size_t>(XLENGTH(out)), vals.begin(),
                   static_cast<std::size_t>(vals.size()), b_start, n_ind, stride_b, n_active,
                   src_idx.begin(), dst_idx.begin(), static_cast<std::size_t>(src_idx.size()));)
@@ -164,8 +164,8 @@ SEXP sm_factor(SEXP v, SEXP dims, SEXP sizes) {
       axes[i] = axis;
       shape[axis] = static_cast<std::size_t>(size);
     }
-    SM_R_ERRORS(strides = smflow::plan::factor_strides(static_cast<std::size_t>(Rf_xlength(v)),
-                                                       axes, count, shape);)
+    SM_R_ERRORS(strides = smkov::plan::factor_strides(static_cast<std::size_t>(Rf_xlength(v)), axes,
+                                                      count, shape);)
   }
   const char* fields[] = {"v", "dyn", "sb", "sn", "sk", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, fields));

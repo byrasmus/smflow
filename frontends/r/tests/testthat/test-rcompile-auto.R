@@ -1,12 +1,12 @@
 # ---- plain R functions: translated without asking (r_auto()) ------------------
 
-rc_leaves <- function(f) smflow:::spec_leaves(smflow:::as_spec(f, "f"))
+rc_leaves <- function(f) smkov:::spec_leaves(smkov:::as_spec(f, "f"))
 
 test_that("unused declared inputs do not force stepwise evaluation", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no C++ toolchain")
   local_test_cache()
-  withr::local_options(smflow.auto_r = TRUE, smflow.kernel = "fused", smflow.report = TRUE)
+  withr::local_options(smkov.auto_r = TRUE, smkov.kernel = "fused", smkov.report = TRUE)
   ss <- state_space(c("a", "b"), c("a -> b", "b -> a"))
   data <- data.frame(x = 1:3)
   pmin <- base::pmin
@@ -19,7 +19,7 @@ test_that("unused declared inputs do not force stepwise evaluation", {
   expect_identical(sm_report(actual)$table$tier, "A")
   expect_identical(actual$probability, expected$probability)
   expect_error(run(model, data.frame(other = 1:3)), "unknown argument 'x'", fixed = TRUE)
-  fallback <- withr::with_options(list(smflow.auto_r = FALSE), run(model, data))
+  fallback <- withr::with_options(list(smkov.auto_r = FALSE), run(model, data))
   expect_identical(attr(fallback, "kernel"), "generic")
   expect_equal(fallback$probability, expected$probability, tolerance = 1e-12)
   # A replacement can inspect its caller's arguments. The earlier proof no
@@ -50,14 +50,14 @@ test_that("unused declared inputs do not force stepwise evaluation", {
 })
 
 test_that("a plain R function is split by inputs, but exp() of a sum is not", {
-  withr::local_options(smflow.auto_r = TRUE)
+  withr::local_options(smkov.auto_r = TRUE)
   # a product of a part of the covariate and a part of time: two factors
   lv <- rc_leaves(function(t, salary) salary * (1 + 0.03 * t))
   expect_length(lv, 2L)
   # as written by the user: one factor, where sm_r() would make two
   lv <- rc_leaves(function(t, age) exp(0.05 * age + 0.01 * t))
   expect_length(lv, 1L)
-  expect_length(smflow:::spec_leaves(sm_r(function(t, age) exp(0.05 * age + 0.01 * t))), 2L)
+  expect_length(smkov:::spec_leaves(sm_r(function(t, age) exp(0.05 * age + 0.01 * t))), 2L)
   # what cannot be translated stays the function it was
   f <- function(t, age) stats::pgamma(age + t, 2)
   lv <- rc_leaves(f)
@@ -68,25 +68,25 @@ test_that("a plain R function is split by inputs, but exp() of a sum is not", {
   f <- function(t, agee) 0.1
   expect_identical(rc_leaves(f)[[1L]]$fn, f)
   # and every plain function when the option is off
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   f <- function(t, salary) salary * (1 + 0.03 * t)
   lv <- rc_leaves(f)
   expect_length(lv, 1L)
   expect_identical(lv[[1L]]$fn, f)
-  withr::local_options(smflow.auto_r = NA)
-  expect_error(rc_leaves(f), "smflow.auto_r = ) must be TRUE or FALSE", fixed = TRUE)
+  withr::local_options(smkov.auto_r = NA)
+  expect_error(rc_leaves(f), "smkov.auto_r = ) must be TRUE or FALSE", fixed = TRUE)
 })
 
 test_that("cached translations check the function's current environment", {
-  withr::local_options(smflow.auto_r = TRUE)
+  withr::local_options(smkov.auto_r = TRUE)
   translated <- 0L
-  r_spec0 <- smflow:::r_spec
+  r_spec0 <- smkov:::r_spec
   testthat::local_mocked_bindings(
     r_spec = function(...) {
       translated <<- translated + 1L
       r_spec0(...)
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   make <- function(growth) function(t, salary) salary * (1 + growth * t)
   f1 <- make(0.03)
@@ -179,11 +179,11 @@ test_that("functions with the same code and different numbers keep their own num
       views = list(raw = view_raw(), w = view_total(weight = pay(0.07)))
     )
   }
-  ref <- withr::with_options(list(smflow.auto_r = FALSE, smflow.hints = FALSE), run())
-  out <- withr::with_options(list(smflow.auto_r = TRUE), run())
+  ref <- withr::with_options(list(smkov.auto_r = FALSE, smkov.hints = FALSE), run())
+  out <- withr::with_options(list(smkov.auto_r = TRUE), run())
   expect_same_solve(out, ref)
   # and again, now that every code has been seen
-  expect_same_solve(withr::with_options(list(smflow.auto_r = TRUE), run()), ref)
+  expect_same_solve(withr::with_options(list(smkov.auto_r = TRUE), run()), ref)
 })
 
 test_that("plain R functions give the same results translated and as they are", {
@@ -194,15 +194,15 @@ test_that("plain R functions give the same results translated and as they are", 
       payment = function(d, salary) salary * (1 + 0.1 * d)
     )
   }
-  ref <- withr::with_options(list(smflow.auto_r = FALSE, smflow.hints = FALSE), run())
-  out <- withr::with_options(list(smflow.auto_r = TRUE), run())
+  ref <- withr::with_options(list(smkov.auto_r = FALSE, smkov.hints = FALSE), run())
+  out <- withr::with_options(list(smkov.auto_r = TRUE), run())
   # products and sums are regrouped by inputs: the last bits can move
   expect_same_solve(out, ref)
 })
 
 test_that("a plain R function keeps its values when binding or compilation fails", {
   skip_on_cran()
-  withr::local_options(smflow.auto_r = TRUE, smflow.hints = FALSE)
+  withr::local_options(smkov.auto_r = TRUE, smkov.hints = FALSE)
   ss <- ss_id()
   # an argument that is a derived field translates, but only R can evaluate it
   build <- function() {
@@ -218,13 +218,13 @@ test_that("a plain R function keeps its values when binding or compilation fails
     )
   }
   run <- function(m) solve_model(m, mix_initial(), 2, 4, data = portfolio, record_interval = 1)
-  ref <- withr::with_options(list(smflow.auto_r = FALSE), run(build()))
+  ref <- withr::with_options(list(smkov.auto_r = FALSE), run(build()))
   expect_message(out <- run(build()), NA)
   expect_tree_equal(out$probability, ref$probability, tol = 1e-12)
   # no compiler: the three-axis function is evaluated in R at every step, as before
   testthat::local_mocked_bindings(
     native_module = function(...) stop("no compiler"),
-    .package = "smflow"
+    .package = "smkov"
   )
   m <- build_model(
     ss,
@@ -235,7 +235,7 @@ test_that("a plain R function keeps its values when binding or compilation fails
       "disabled -> dead" = function(t, d, age) 0.002 * exp(0.01 * (age + t) - 0.1 * d)
     )
   )
-  ref <- withr::with_options(list(smflow.auto_r = FALSE, smflow.hints = FALSE), {
+  ref <- withr::with_options(list(smkov.auto_r = FALSE, smkov.hints = FALSE), {
     m0 <- build_model(
       ss,
       transitions = list(
@@ -251,7 +251,7 @@ test_that("a plain R function keeps its values when binding or compilation fails
   expect_tree_equal(out$probability, ref$probability, tol = 1e-12)
 })
 
-test_that("smflow.auto_r disables translation even after the model was built", {
+test_that("smkov.auto_r disables translation even after the model was built", {
   skip_on_cran()
   ss <- ss_id()
   three_axes <- function(t, d, age) 0.002 * (1 + 0.02 * (age + t)) * (1 + 0.5 * exp(-d))
@@ -267,18 +267,18 @@ test_that("smflow.auto_r disables translation even after the model was built", {
     )
   }
   run <- function(m) solve_model(m, mix_initial(), 2, 4, data = portfolio, record_interval = 1)
-  compiled <- withr::with_options(list(smflow.auto_r = TRUE), run(build()))
+  compiled <- withr::with_options(list(smkov.auto_r = TRUE), run(build()))
   # from here on a compiled function would be an error
   testthat::local_mocked_bindings(
     native_module = function(...) stop("a function was compiled"),
-    .package = "smflow"
+    .package = "smkov"
   )
-  withr::local_options(smflow.hints = FALSE)
+  withr::local_options(smkov.hints = FALSE)
   # off before the model is built: the function stays the user's function
-  off_at_build <- withr::with_options(list(smflow.auto_r = FALSE), run(build()))
+  off_at_build <- withr::with_options(list(smkov.auto_r = FALSE), run(build()))
   # off only at the solve: the model was built with the option on
-  m <- withr::with_options(list(smflow.auto_r = TRUE), build())
-  off_at_solve <- withr::with_options(list(smflow.auto_r = FALSE), run(m))
+  m <- withr::with_options(list(smkov.auto_r = TRUE), build())
+  off_at_solve <- withr::with_options(list(smkov.auto_r = FALSE), run(m))
   expect_tree_equal(off_at_build$probability, compiled$probability, tol = 1e-12)
   expect_tree_equal(off_at_solve$probability, compiled$probability, tol = 1e-12)
 })
@@ -288,10 +288,10 @@ test_that("a product of derived fields with different inputs is split onto their
   # is split into tables, not called in R at every step, and gives the values
   # of the per-step R evaluation.
   withr::local_options(
-    smflow.auto_r = TRUE,
-    smflow.report = TRUE,
-    smflow.hints = FALSE,
-    smflow.kernel = "generic"
+    smkov.auto_r = TRUE,
+    smkov.report = TRUE,
+    smkov.hints = FALSE,
+    smkov.kernel = "generic"
   )
   ss <- state_space(c("a", "b", "dead"), c("a -> b", "b -> a", "a -> dead", "b -> dead"))
   fields <- list(
@@ -309,7 +309,7 @@ test_that("a product of derived fields with different inputs is split onto their
     solve_model(model, "a", 3, 12, data = data, derived = derived, record_interval = 1)
   }
   ref <- withr::with_options(
-    list(smflow.auto_r = FALSE),
+    list(smkov.auto_r = FALSE),
     run(build_model(ss, transitions = rates, derived = fields))
   )
   in_model <- run(build_model(ss, transitions = rates, derived = fields))
@@ -321,20 +321,20 @@ test_that("a product of derived fields with different inputs is split onto their
 })
 
 test_that("plain multi-axis R functions lower directly to core IR without string translation", {
-  withr::local_options(smflow.auto_r = TRUE, smflow.hints = FALSE, smflow.kernel = "generic")
+  withr::local_options(smkov.auto_r = TRUE, smkov.hints = FALSE, smkov.kernel = "generic")
   calls <- 0L
-  r_translate0 <- smflow:::r_translate
+  r_translate0 <- smkov:::r_translate
   local_mocked_bindings(
     r_translate = function(...) {
       calls <<- calls + 1L
       r_translate0(...)
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   f_2d <- function(t, age) 0.0004 * exp(0.06 * (age + t - 20))
   f_3d <- function(t, d, age) 0.002 * exp(0.05 * (age + t - 40) - 0.25 * d / (1 + 0.01 * age))
-  s_2d <- smflow:::r_spec(f_2d, split_exp = FALSE, direct_ir = TRUE)
-  s_3d <- smflow:::r_spec(f_3d, split_exp = FALSE, direct_ir = TRUE)
+  s_2d <- smkov:::r_spec(f_2d, split_exp = FALSE, direct_ir = TRUE)
+  s_3d <- smkov:::r_spec(f_3d, split_exp = FALSE, direct_ir = TRUE)
   leaf_2d <- Filter(function(l) !is.null(l$fn), s_2d$terms[[1L]])[[1L]]
   leaf_3d <- Filter(function(l) !is.null(l$fn), s_3d$terms[[1L]])[[1L]]
   expect_identical(calls, 0L)
@@ -346,7 +346,7 @@ test_that("plain multi-axis R functions lower directly to core IR without string
   dat <- data.frame(age = c(35, 50, 65))
   got <- solve_model(m, "a", 4, 8, data = dat)
   ref <- withr::with_options(
-    list(smflow.auto_r = FALSE),
+    list(smkov.auto_r = FALSE),
     solve_model(
       build_model(ss, transitions = list("a -> b" = f_2d, "b -> dead" = f_3d)),
       "a",

@@ -24,7 +24,7 @@ benchmark_request <- function(scenario, threads) {
   n <- scenario$population
   set.seed(42, kind = "Mersenne-Twister")
   data <- data.frame(age = runif(n, 35, 75))
-  outputs <- list(occupancy = smflow::prob_state())
+  outputs <- list(occupancy = smkov::prob_state())
   flows <- NULL
   aggregate <- identical(scenario$id, "cohort-totals")
   onset <- function(t, age) 0.004 * exp(0.055 * (age + t - 40))
@@ -44,23 +44,23 @@ benchmark_request <- function(scenario, threads) {
       0.015 * exp(0.06 * (age + t - 40)) * (1 + 0.8 * exp(-d))
     }
   }
-  states <- smflow::state_space(c("healthy", "ill", "dead"), names(transitions))
+  states <- smkov::state_space(c("healthy", "ill", "dead"), names(transitions))
   if (scenario$id %in% c("illness-care", "illness-pv")) {
     data$annual_cost <- runif(n, 12000, 24000)
-    flows <- smflow::cashflows(
+    flows <- smkov::cashflows(
       states,
-      care = smflow::cf_state_rate(ill = function(d, annual_cost) {
+      care = smkov::cf_state_rate(ill = function(d, annual_cost) {
         annual_cost * (d >= 0.25)
       }),
-      onset = smflow::cf_transition_lump("healthy -> ill" = 5000)
+      onset = smkov::cf_transition_lump("healthy -> ill" = 5000)
     )
     if (scenario$id == "illness-care") {
-      outputs$yearly <- smflow::view_raw()
+      outputs$yearly <- smkov::view_raw()
     }
-    outputs$pv <- smflow::view_pv(0.03)
+    outputs$pv <- smkov::view_pv(0.03)
   }
   list(
-    model = smflow::build_model(states, transitions = transitions),
+    model = smkov::build_model(states, transitions = transitions),
     initial = "healthy",
     data = data,
     horizon = scenario$years,

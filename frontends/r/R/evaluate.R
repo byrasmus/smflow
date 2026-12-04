@@ -88,7 +88,7 @@ new_evaluator <- function(data, params, fields, individuals, global_cache) {
   ev$params <- params
   ev$fields <- fields
   ev$B <- individuals
-  ev$hints <- !isFALSE(getOption("smflow.hints", TRUE))
+  ev$hints <- !isFALSE(getOption("smkov.hints", TRUE))
   ev$cache <- new.env(parent = emptyenv())
   ev$global <- global_cache
   ev$native_cache <- new.env(parent = emptyenv())
@@ -297,7 +297,7 @@ field_dims <- function(nm, ctx, ev) {
 # are evaluated block by block along the slowest axis, which keeps R's
 # temporary vectors small enough to stay in the CPU cache.
 eval_block <- function() {
-  x <- getOption("smflow.eval_block", 32768L)
+  x <- getOption("smkov.eval_block", 32768L)
   if (!is.numeric(x) || length(x) != 1L || is.na(x) || x < 1) {
     return(32768L)
   }

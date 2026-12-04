@@ -38,7 +38,7 @@ test_that("row-lane SIMD preserves sparse events in duration rows with constant 
   fused <- run(2L)
   expect_identical(attr(fused, "kernel"), "fused")
   kernels <- sm_env()$fused$values
-  expect_true(smflow:::.sm_kernel_lanes(kernels[[length(kernels)]]) %in% c(4L, 8L))
+  expect_true(smkov:::.sm_kernel_lanes(kernels[[length(kernels)]]) %in% c(4L, 8L))
   expect_equal(fused$probability, generic$probability, tolerance = 1e-12)
   expect_equal(fused$cashflows, generic$cashflows, tolerance = 1e-12)
 })
@@ -84,7 +84,7 @@ test_that("duration-row tables solve four SIMD lanes with lane-independent bits"
   local_fused()
   lanes_of_last <- function() {
     reg <- sm_env()$fused
-    smflow:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
+    smkov:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
   }
   ss <- state_space(c("a", "b"), c("a -> b", "b -> a"))
   base <- sm_sum(function(x) 0.1 + 0.02 * x, function(d) 0.02 * d, function(t) 0.0002 * t)
@@ -165,7 +165,7 @@ test_that("SIMD row lanes cover Markov states, dual packs and sparse events", {
   local_fused()
   lanes_of_last <- function() {
     reg <- sm_env()$fused
-    smflow:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
+    smkov:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
   }
 
   # 1. Dual-pack row_lanes (single duration state with 2 exits): 11 individuals
@@ -460,11 +460,11 @@ test_that("constant-hazard point lanes and scaled terminal groups match the gene
 
 test_that("built-in install-time fused kernels run without a compiler and match generic", {
   withr::local_options(
-    smflow.kernel = "fused",
-    smflow.builtin_kernels = TRUE,
-    smflow.device = "cpu",
-    smflow.hints = FALSE,
-    smflow.report = TRUE
+    smkov.kernel = "fused",
+    smkov.builtin_kernels = TRUE,
+    smkov.device = "cpu",
+    smkov.hints = FALSE,
+    smkov.report = TRUE
   )
   e <- sm_env()
   old <- e$fused
@@ -472,7 +472,7 @@ test_that("built-in install-time fused kernels run without a compiler and match 
   withr::defer(e$fused <- old)
   local_mocked_bindings(
     build_module = function(...) stop("external compiler must not be called"),
-    .package = "smflow"
+    .package = "smkov"
   )
 
   dat <- data.frame(age = c(35, 50, 65))
@@ -518,7 +518,7 @@ test_that("SIMD row lanes cover native compiled leaves on scalar/kconst/point ex
   local_fused()
   lanes_of_last <- function() {
     reg <- sm_env()$fused
-    smflow:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
+    smkov:::.sm_kernel_lanes(reg$values[[length(reg$values)]])
   }
   # 3-state cyclic model where active->disabled uses a compiled sm_cpp() leaf
   # (native factor, duration-free) and disabled->active uses a duration table.

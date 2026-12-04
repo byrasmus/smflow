@@ -14,7 +14,7 @@
 # of each key, so changed headers trigger a rebuild. R CMD check uses a
 # temporary directory when SM_TEST_CACHE is unset.
 sm_test_cache <- function() {
-  dir <- Sys.getenv("SM_TEST_CACHE", file.path(tempdir(), "smflow-test-cache"))
+  dir <- Sys.getenv("SM_TEST_CACHE", file.path(tempdir(), "smkov-test-cache"))
   dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   dir
 }
@@ -25,21 +25,21 @@ local({
   }
   kernel <- Sys.getenv("SM_TEST_KERNEL", "generic")
   withr::local_options(
-    smflow.device = "cpu",
-    smflow.threads = threads,
-    smflow.hints = FALSE,
-    smflow.kernel = kernel,
+    smkov.device = "cpu",
+    smkov.threads = threads,
+    smkov.hints = FALSE,
+    smkov.kernel = kernel,
     .local_envir = teardown_env()
   )
-  if (identical(kernel, "fused") && is.null(getOption("smflow.cpp_cache"))) {
-    withr::local_options(smflow.cpp_cache = sm_test_cache(), .local_envir = teardown_env())
+  if (identical(kernel, "fused") && is.null(getOption("smkov.cpp_cache"))) {
+    withr::local_options(smkov.cpp_cache = sm_test_cache(), .local_envir = teardown_env())
   }
 })
 # The suite's cache for a test that compiles but does not test the compiling
 # itself (a test of a hint shown when compiling, or of the cache, uses an
 # empty folder of its own).
 local_test_cache <- function(env = parent.frame()) {
-  withr::local_options(smflow.cpp_cache = sm_test_cache(), .local_envir = env)
+  withr::local_options(smkov.cpp_cache = sm_test_cache(), .local_envir = env)
 }
 # Whole-package builds and the cold multi-process cache test run only with SM_TEST_SLOW=1.
 slow_tests <- function() identical(Sys.getenv("SM_TEST_SLOW"), "1")
