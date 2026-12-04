@@ -1,0 +1,484 @@
+---
+title: "Policyholder behaviour and rho-modified probabilities"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Policyholder behaviour and rho-modified probabilities}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
+# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# nothing and writes no cache; the numbers are the same.
+compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+if (!compile) {
+  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+}
+options(smflow.threads = 2)
+```
+
+A policyholder can surrender a contract, or stop paying premiums and keep it as a
+paid-up policy. At that conversion the benefits are scaled by a factor $\rho$
+that depends on when it happens, usually the technical reserve divided by the
+technical value of the benefits. A paid-up state alone does not remember that
+time. What the cashflows need is the $\rho$-modified probability of Buchardt,
+Møller and Schmidt (2015),
+
+$$p^{\rho}_j(s) = E\bigl[1_{\lbrace Z(s) = j \rbrace} \rho(\tau)\bigr],$$
+
+where $Z(s)$ is the state at time $s$ and $\tau$ is the time of the latest
+conversion before $s$.
+
+## Split the conversion in two
+
+No special solver is needed. Make two copies of the paid-up states with the same
+rates, and split the conversion intensity $\mu$ between them: $\rho\mu$ leads to
+the first copy and $(1 - \rho)\mu$ to the second, here called `forgone`.
+
+* The premium paying states lose $\mu$ in total, as before.
+* The occupancy of the first copy is $p^{\rho}_j$.
+* The two copies add up to the ordinary probability of being paid up.
+
+One solve gives both. Transitions can go in any direction within and between the
+blocks, because the solver steps all states forward together.
+
+The factor must lie in $[0, 1]$. The solver sets a negative rate to zero without
+an error, so a factor outside this range gives wrong numbers. Check it.
+
+## A contract
+
+The policyholder pays a premium until age 67. The contract pays a pension from
+67, a disability annuity after three months of disability, and a sum on death
+before 67. All rates and amounts are made up for this example.
+
+```{r}
+library(smflow)
+retirement <- 67
+
+mortality <- function(t, age) 0.0002 + 2.2e-05 * exp(0.095 * (age + t))
+disability <- function(t, age, retirement) {
+  (age + t < retirement) * (0.0008 + 4e-05 * exp(0.09 * (age + t)))
+}
+recovery <- function(d) 0.04 + 0.5 * exp(-1.1 * d)
+mortality_disabled <- function(t, d, age) {
+  0.006 + (0.0002 + 2.2e-05 * exp(0.095 * (age + t))) * (1 + 2 * exp(-0.8 * d))
+}
+# The same health dynamics for any pair of "able" and "disabled" states.
+health <- function(able, unable) {
+  stats::setNames(
+    list(disability, recovery, mortality, mortality_disabled),
+    paste(c(able, unable, able, unable), "->", c(unable, able, "dead", "dead"))
+  )
+}
+
+premium <- function(t, age, retirement) -36000 * (age + t < retirement)
+pension <- function(t, age, retirement) 160000 * (age + t >= retirement)
+invalidity <- function(t, d, age, retirement) {
+  150000 * (age + t < retirement) * (d > 0.25)
+}
+death_sum <- function(t, age, retirement) 600000 * (age + t < retirement)
+```
+
+## The factor
+
+The technical reserve $V^*$ and the technical value of the benefits $V^{*+}$
+come from a technical basis without policyholder behaviour. Each future age is
+one individual with its own horizon, so one solve gives the whole curve.
+
+```{r}
+technical <- state_space(
+  c("active", "disabled", "dead"),
+  c("active -> disabled", "disabled -> active", "active -> dead", "disabled -> dead")
+)
+technical_model <- build_model(technical, transitions = health("active", "disabled"))
+technical_payments <- cashflows(
+  technical,
+  premium = cf_state_rate(active = premium),
+  pension = cf_state_rate(active = pension, disabled = pension),
+  invalidity = cf_state_rate(disabled = invalidity),
+  death = cf_transition_lump("active -> dead" = death_sum, "disabled -> dead" = death_sum)
+)
+
+attained <- seq(40, retirement, by = 0.25)
+values <- solve_model(
+  technical_model,
+  "active",
+  horizon = 105 - attained,
+  steps_per_unit = 12,
+  data = data.frame(age = attained),
+  params = list(retirement = retirement),
+  record_interval = 1,
+  cashflows = technical_payments,
+  outputs = list(
+    value = view_table(
+      benefits = ~ pension + invalidity + death,
+      reserve = ~ benefits + premium,
+      weight = sm_discount(0.015),
+      cumulate = TRUE
+    )
+  )
+)$outputs$value
+
+basis <- data.frame(
+  attained = attained,
+  reserve = values$reserve,
+  benefits = values$benefits
+)
+basis$kept <- basis$reserve / basis$benefits
+basis$lost <- 1 - basis$kept
+stopifnot(all(basis$kept >= 0 & basis$kept <= 1))
+head(basis[basis$attained %% 5 == 0, 1:4], 6)
+```
+
+`sm_table()` looks each column up at the attained age, `age + t`.
+
+```{r}
+lookup <- function(value) sm_table(basis, value = value, t = "attained", t_offset = "age")
+```
+
+## The projection
+
+`uptake` switches policyholder behaviour on and off. Surrender pays $V^*$ from
+`active` and $\rho V^{*+}$ from a paid-up policy: the occupancy of `paid_up`
+already carries $\rho$, so its payment is $V^{*+}$. Every other payment in the
+paid-up states is the original benefit for the same reason. The `forgone` states
+have no payments.
+
+```{r}
+surrender <- function(t, age, retirement, uptake) {
+  uptake * (age + t < retirement) * (0.012 + 0.03 * exp(-0.25 * t))
+}
+conversion <- function(t, age, retirement, uptake) {
+  uptake * (age + t < retirement) * 0.035
+}
+surrender_paid_up <- function(t, age, retirement, uptake) {
+  uptake * (age + t < retirement) * 0.018
+}
+
+ss <- state_space(
+  c(
+    "active", "disabled", "paid_up", "paid_up_disabled",
+    "forgone", "forgone_disabled", "dead", "surrendered"
+  ),
+  c(
+    names(health("active", "disabled")),
+    names(health("paid_up", "paid_up_disabled")),
+    names(health("forgone", "forgone_disabled")),
+    "active -> surrendered", "paid_up -> surrendered", "forgone -> surrendered",
+    "active -> paid_up", "active -> forgone"
+  )
+)
+rates <- c(
+  health("active", "disabled"),
+  health("paid_up", "paid_up_disabled"),
+  health("forgone", "forgone_disabled"),
+  list(
+    "active -> surrendered" = surrender,
+    "paid_up -> surrendered" = surrender_paid_up,
+    "forgone -> surrendered" = surrender_paid_up,
+    "active -> paid_up" = sm_product(lookup("kept"), conversion),
+    "active -> forgone" = sm_product(lookup("lost"), conversion)
+  )
+)
+
+payments <- function(space) {
+  cashflows(
+    space,
+    premium = cf_state_rate(active = premium),
+    pension = cf_state_rate(
+      active = pension, disabled = pension,
+      paid_up = pension, paid_up_disabled = pension
+    ),
+    invalidity = cf_state_rate(disabled = invalidity, paid_up_disabled = invalidity),
+    death = cf_transition_lump(
+      "active -> dead" = death_sum, "disabled -> dead" = death_sum,
+      "paid_up -> dead" = death_sum, "paid_up_disabled -> dead" = death_sum
+    ),
+    surrender = cf_transition_lump(
+      "active -> surrendered" = lookup("reserve"),
+      "paid_up -> surrendered" = lookup("benefits")
+    )
+  )
+}
+
+people <- data.frame(age = c(40, 48, 57))
+project <- function(model, space, uptake) {
+  solve_model(
+    model,
+    "active",
+    horizon = 65,
+    steps_per_unit = 12,
+    data = people,
+    params = list(retirement = retirement, uptake = uptake),
+    record_interval = 1,
+    cashflows = payments(space),
+    outputs = list(
+      occupancy = prob_state(),
+      yearly = view_table(
+        premium = ~premium,
+        benefits = ~ pension + invalidity + death,
+        surrender = ~surrender,
+        net = ~ benefits + surrender + premium,
+        keep = "net",
+        id = 1
+      ),
+      pv = view_table(
+        premium = ~premium,
+        benefits = ~ pension + invalidity + death,
+        surrender = ~surrender,
+        net = ~ benefits + surrender + premium,
+        weight = sm_discount(0.03),
+        cumulate = TRUE
+      )
+    )
+  )
+}
+
+model <- build_model(ss, transitions = rates)
+without <- project(model, ss, uptake = 0)
+with_behaviour <- project(model, ss, uptake = 1)
+```
+
+Market values at 3 percent, without and with policyholder behaviour:
+
+```{r}
+present_values <- function(result) {
+  data.frame(age = people$age, result$outputs$pv[c("premium", "benefits", "surrender", "net")])
+}
+present_values(without)
+present_values(with_behaviour)
+```
+
+```{r cashflow-figure, fig.alt = "Expected yearly net payment with and without behaviour"}
+years <- people$age[1] + without$outputs$yearly$to
+matplot(
+  years,
+  cbind(without$outputs$yearly$net, with_behaviour$outputs$yearly$net),
+  type = "l",
+  lty = 1,
+  col = c("black", "firebrick"),
+  xlab = "Age",
+  ylab = "Expected net payment per year"
+)
+legend("topleft", c("Without behaviour", "With behaviour"), lty = 1, col = c("black", "firebrick"))
+```
+
+The table shows only policies in the able health state. `paid_up` is the
+modified probability, and `paid_up + forgone` is the ordinary probability of
+being both paid up and able. Include the two disabled copies to get totals
+across both health states.
+
+```{r}
+occupancy <- with_behaviour$outputs$occupancy
+at <- c(5, 10, 20) + 1
+modified <- occupancy[at, 1, "paid_up"]
+ordinary <- modified + occupancy[at, 1, "forgone"]
+data.frame(
+  year = at - 1,
+  active = occupancy[at, 1, "active"],
+  paid_up_ordinary = ordinary,
+  paid_up_modified = modified,
+  average_factor = modified / ordinary
+)
+```
+
+```{r check-copies, include = FALSE}
+# Small checks do not need a compiled kernel.
+kernel_option <- options(smflow.kernel = "generic")
+# The unsplit model has one paid-up block and one conversion.
+merged_ss <- state_space(
+  c("active", "disabled", "paid_up", "paid_up_disabled", "dead", "surrendered"),
+  c(
+    names(health("active", "disabled")),
+    names(health("paid_up", "paid_up_disabled")),
+    "active -> surrendered", "paid_up -> surrendered", "active -> paid_up"
+  )
+)
+merged <- build_model(
+  merged_ss,
+  transitions = c(
+    health("active", "disabled"),
+    health("paid_up", "paid_up_disabled"),
+    list(
+      "active -> surrendered" = surrender,
+      "paid_up -> surrendered" = surrender_paid_up,
+      "active -> paid_up" = conversion
+    )
+  )
+)
+single <- solve_model(
+  merged,
+  "active",
+  horizon = 65,
+  steps_per_unit = 12,
+  data = people,
+  params = list(retirement = retirement, uptake = 1),
+  record_interval = 1
+)$probability
+stopifnot(
+  "The two copies add up to the ordinary probabilities" =
+    max(abs(occupancy[,, "paid_up"] + occupancy[,, "forgone"] - single[,, "paid_up"])) < 1e-12 &&
+    max(abs(
+      occupancy[,, "paid_up_disabled"] + occupancy[,, "forgone_disabled"] -
+        single[,, "paid_up_disabled"]
+    )) < 1e-12,
+  "The split leaves the premium paying states unchanged" =
+    max(abs(occupancy[,, c("active", "disabled")] - single[,, c("active", "disabled")])) < 1e-12,
+  "Without behaviour nothing is paid up or surrendered" =
+    all(without$outputs$occupancy[,, c("paid_up", "forgone", "surrendered")] == 0)
+)
+options(kernel_option)
+```
+
+## The blocks need not be hierarchical
+
+Above, a paid-up policy never pays premiums again, so the premium paying block
+could be solved first and the paid-up block afterwards. Now let the
+policyholder resume premiums and get the full benefits back. The model has a
+cycle between the blocks, and health already cycles within them. Only two
+transitions are new.
+
+```{r}
+resumption <- function(d, uptake) uptake * 0.25 * exp(-0.9 * d)
+
+cyclic_ss <- state_space(
+  ss_states(ss),
+  c(names(rates), "paid_up -> active", "forgone -> active")
+)
+cyclic <- build_model(
+  cyclic_ss,
+  transitions = c(
+    rates,
+    list("paid_up -> active" = resumption, "forgone -> active" = resumption)
+  )
+)
+resumed <- project(cyclic, cyclic_ss, uptake = 1)
+present_values(resumed)
+```
+
+Both copies return to `active`, so `active` holds the ordinary probability and
+the next conversion is split by the factor at that time. `paid_up` therefore
+carries the factor of the latest conversion. If a reduction should stay after
+resumption instead, give those who resume their own copy of the premium paying
+states. A factor that also depends on the duration in the state the policyholder
+leaves is written the same way, with `d` in the two conversion rates.
+
+## A check with cycles
+
+```{r, include = FALSE}
+# The last model is a small check and does not need a compiled kernel.
+options(smflow.kernel = "generic")
+```
+
+Constant rates with a changing factor have an exact answer that does not use the
+splitting. With $\rho(t) = 1 - 0.7 e^{-0.2 t}$, the ordinary probabilities $p$,
+the discounted probabilities $r = e^{-0.2 t} p$ and the modified probabilities
+$q$ solve one linear system with a constant matrix. A matrix exponential gives
+the solution. There are cycles within and between the blocks: `a` and `i` are the
+premium paying states, `f` and `g` the paid-up ones.
+
+```{r}
+healthy <- c("a", "i", "f", "g")
+flow <- matrix(0, 4, 4, dimnames = list(to = healthy, from = healthy))
+flow["i", "a"] <- 0.07
+flow["a", "i"] <- 0.3
+flow["f", "a"] <- 0.12
+flow["a", "f"] <- 0.2
+flow["g", "f"] <- 0.09
+flow["f", "g"] <- 0.4
+diag(flow) <- -(colSums(flow) + c(0.02, 0.05, 0.03, 0.06)) # exits and deaths
+
+system <- matrix(0, 10, 10) # p (4 states), r (4 states), q (f and g)
+system[1:4, 1:4] <- flow
+system[5:8, 5:8] <- flow - diag(0.2, 4)
+system[9:10, 9:10] <- flow[3:4, 3:4]
+system[9, c(1, 5)] <- 0.12 * c(1, -0.7) # inflow to q from `a`, weighted by rho
+parts <- eigen(system)
+start_values <- c(1, 0, 0, 0, 1, 0, 0, 0, 0, 0)
+at_ten <- parts$vectors %*% (exp(10 * parts$values) * solve(parts$vectors, start_values))
+exact <- Re(at_ten)[c(1:4, 9:10)]
+
+check_rates <- list(
+  "a -> i" = 0.07, "i -> a" = 0.3, "a -> dead" = 0.02, "i -> dead" = 0.05,
+  "a -> f" = function(t) 0.12 * (1 - 0.7 * exp(-0.2 * t)),
+  "a -> f_forgone" = function(t) 0.12 * 0.7 * exp(-0.2 * t),
+  "f -> a" = 0.2, "f -> g" = 0.09, "g -> f" = 0.4,
+  "f -> dead" = 0.03, "g -> dead" = 0.06,
+  "f_forgone -> a" = 0.2, "f_forgone -> g_forgone" = 0.09,
+  "g_forgone -> f_forgone" = 0.4,
+  "f_forgone -> dead" = 0.03, "g_forgone -> dead" = 0.06
+)
+check_ss <- state_space(
+  c("a", "i", "f", "g", "f_forgone", "g_forgone", "dead"),
+  names(check_rates)
+)
+check_model <- build_model(check_ss, transitions = check_rates)
+errors <- vapply(
+  c(12, 24, 48),
+  function(spu) {
+    p <- solve_model(check_model, "a", 10, spu, record_interval = 10)$probability[2, 1, ]
+    solved <- c(
+      p["a"], p["i"], p["f"] + p["f_forgone"], p["g"] + p["g_forgone"], p["f"], p["g"]
+    )
+    error <- abs(solved - exact)
+    c(ordinary = max(error[1:4]), modified = max(error[5:6]))
+  },
+  numeric(2)
+)
+data.frame(steps_per_unit = c(12, 24, 48), t(errors))
+```
+
+```{r check-cycles, include = FALSE}
+cyclic_merged <- build_model(
+  state_space(
+    ss_states(merged_ss),
+    c(
+      names(health("active", "disabled")),
+      names(health("paid_up", "paid_up_disabled")),
+      "active -> surrendered", "paid_up -> surrendered", "active -> paid_up",
+      "paid_up -> active"
+    )
+  ),
+  transitions = c(
+    health("active", "disabled"),
+    health("paid_up", "paid_up_disabled"),
+    list(
+      "active -> surrendered" = surrender,
+      "paid_up -> surrendered" = surrender_paid_up,
+      "active -> paid_up" = conversion,
+      "paid_up -> active" = resumption
+    )
+  )
+)
+cyclic_single <- solve_model(
+  cyclic_merged,
+  "active",
+  horizon = 65,
+  steps_per_unit = 12,
+  data = people,
+  params = list(retirement = retirement, uptake = 1),
+  record_interval = 1
+)$probability
+split <- resumed$outputs$occupancy
+stopifnot(
+  "With resumption the two copies still add up to the ordinary probabilities" =
+    max(abs(split[,, "paid_up"] + split[,, "forgone"] - cyclic_single[,, "paid_up"])) < 1e-12 &&
+    max(abs(split[,, "active"] - cyclic_single[,, "active"])) < 1e-12,
+  "The check system has a full set of eigenvectors" =
+    max(abs(system %*% parts$vectors - parts$vectors %*% diag(parts$values))) < 1e-10 &&
+    kappa(Re(parts$vectors)) < 1e6,
+  "The splitting converges to the weighted equations at second order" =
+    all(abs(log2(errors[, -3] / errors[, -1]) - 2) < 0.2) && all(errors[, 3] < 1e-4),
+  "Behaviour changes the value and every value is finite" =
+    all(is.finite(resumed$outputs$pv$net)) &&
+    all(abs(with_behaviour$outputs$pv$net - without$outputs$pv$net) > 1) &&
+    all(abs(resumed$outputs$pv$net - with_behaviour$outputs$pv$net) > 1)
+)
+```
+
+## Reference
+
+Buchardt, K., Møller, T., & Schmidt, K. B. (2015). Cash flows and policyholder
+behaviour in the semi-Markov life insurance setup. *Scandinavian Actuarial
+Journal*, 2015(8), 660–688.
