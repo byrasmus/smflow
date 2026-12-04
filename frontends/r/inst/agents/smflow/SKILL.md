@@ -129,6 +129,7 @@ When working outside the repository, these paths are relative to
 | Initial conditions, state occupancy, and duration filters | `frontends/r/vignettes/smflow.Rmd` |
 | Cashflow views, data frames, and interval filters | `frontends/r/vignettes/valuation.Rmd` |
 | Shared predictors and derived fields | `frontends/r/vignettes/shared-calculations.Rmd` |
+| Surrender, paid-up policies, and a factor locked in at a transition | `frontends/r/vignettes/policyholder-behaviour.Rmd` |
 | CPU/GPU selection, aggregation, and reports | `frontends/r/vignettes/performance.Rmd` |
 | Compiled rates and XGBoost | `frontends/r/vignettes/compiled-code.Rmd` |
 | Long horizons and duration limits | `frontends/r/vignettes/long-horizons.Rmd` |
