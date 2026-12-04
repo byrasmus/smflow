@@ -90,9 +90,9 @@ SEXP ir_table_run(const Rcpp::IntegerMatrix& code, const Rcpp::NumericVector& li
   const auto evaluate = [](SEXP call) -> SEXP { return Rcpp::Rcpp_fast_eval(call, R_GlobalEnv); };
   const bool ok = table::check_table_blocks(
       rows, cols, block_rows, [&](std::size_t offset, const int* points, int samples) {
-        return smkov_r::table_agrees(
-            reference, in, logical, n_args, static_cast<std::size_t>(cols), out.begin(),
-            static_cast<std::size_t>(out.size()), offset, points, samples, evaluate);
+        return smkov_r::table_agrees(reference, in, logical, n_args, static_cast<std::size_t>(cols),
+                                     out.begin(), static_cast<std::size_t>(out.size()), offset,
+                                     points, samples, evaluate);
       });
   if (!ok) {
     return Rf_ScalarLogical(0);

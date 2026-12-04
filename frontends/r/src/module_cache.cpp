@@ -191,7 +191,7 @@ std::string sm_emit_native_module(Rcpp::List spec, bool simd) {
 std::string sm_emit_precompiled_native_module(std::string symbol_prefix, Rcpp::List spec, bool simd,
                                               std::string header_mark) {
   return smkov::runtime::emit_precompiled_native_module(symbol_prefix, native_spec_from_list(spec),
-                                                         simd, header_mark);
+                                                        simd, header_mark);
 }
 
 // [[Rcpp::export(.sm_emit_fused_module, rng = false)]]

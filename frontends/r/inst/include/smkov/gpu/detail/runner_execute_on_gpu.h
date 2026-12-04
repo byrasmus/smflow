@@ -8,10 +8,9 @@
 namespace smkov {
 namespace gpu {
 
-inline bool Runner::execute_on_gpu(smkov::Solver& s, const DeviceInfo& dev,
-                                   const ExecutionPlan& ep, const detail::KernelFactorData& tables,
-                                   SolveReport& rep, std::string& err,
-                                   const std::function<void()>& interrupt) {
+inline bool Runner::execute_on_gpu(smkov::Solver& s, const DeviceInfo& dev, const ExecutionPlan& ep,
+                                   const detail::KernelFactorData& tables, SolveReport& rep,
+                                   std::string& err, const std::function<void()>& interrupt) {
   const cl::Api& a = cl::api();
   detail::DeviceRuntime* rt = nullptr;
   {

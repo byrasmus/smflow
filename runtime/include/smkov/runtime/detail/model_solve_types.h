@@ -114,8 +114,7 @@ struct Function {
       nb->par = par;
       nb->par_len = par_len;
     } else {
-      nb->par_owned.assign(smkov::runtime::kParGuardSize,
-                           std::numeric_limits<double>::quiet_NaN());
+      nb->par_owned.assign(smkov::runtime::kParGuardSize, std::numeric_limits<double>::quiet_NaN());
       nb->par = nb->par_owned.data();
       nb->par_len = nb->par_owned.size();
     }
@@ -174,7 +173,7 @@ struct Function {
     if (nx > 0) {
       irb->x_packed.resize(static_cast<std::size_t>(individuals) * static_cast<std::size_t>(nx));
       const auto err = smkov::runtime::pack_covariates(data_cols.data(), nx, individuals, false,
-                                                        irb->x_packed.data());
+                                                       irb->x_packed.data());
       if (err != smkov::runtime::CovariateError::Ok) {
         fail("IR function covariates must be finite (no NA, NaN, or Inf).");
       }

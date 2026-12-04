@@ -204,7 +204,7 @@ void check_view_frame_selection() {
   check(n_rows == 2, "cashflow portfolio window rows");
   std::vector<double> f_out(2), t_out(2), v_out(2);
   smkov::view_frame::fill_cashflow_leaf(cs, leaf, true, win, 1.0, 0, f_out.data(), t_out.data(),
-                                         v_out.data(), [](std::size_t, std::size_t) {});
+                                        v_out.data(), [](std::size_t, std::size_t) {});
   check(f_out == std::vector<double>({1.0, 2.0}) && t_out == std::vector<double>({2.0, 3.0}),
         "cashflow window bounds");
   check(v_out == std::vector<double>({2.0 * 2.0 + 3.0 * 200.0, 2.0 * 3.0 + 3.0 * 300.0}),

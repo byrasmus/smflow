@@ -41,8 +41,7 @@ std::string_view thread_key_view(SEXP key) {
 
 // [[Rcpp::export(.sm_thread_session, rng = false)]]
 SEXP sm_thread_session() {
-  return smkov_r::owned_external_pointer(std::make_unique<Calibration>(),
-                                          thread_calibration_tag());
+  return smkov_r::owned_external_pointer(std::make_unique<Calibration>(), thread_calibration_tag());
 }
 
 // [[Rcpp::export(.sm_thread_choice, rng = false)]]

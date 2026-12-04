@@ -73,8 +73,7 @@ class Inputs {
   // as coefficient or weight blocks; the range is checked by the compiler.
   template <int I, int LEN>
   const double* par_block() const {
-    static_assert(I >= 0 && LEN >= 1 && I + LEN <= N_PARAMS,
-                  "smkov: parameter block out of range");
+    static_assert(I >= 0 && LEN >= 1 && I + LEN <= N_PARAMS, "smkov: parameter block out of range");
     return par_ + I;
   }
 
@@ -119,7 +118,7 @@ void typed_trampoline(double t, const double* d, int n, const double* x, const d
 // portable and fast.
 // ---------------------------------------------------------------------------
 
-#define SM_USING_MATH            \
+#define SM_USING_MATH           \
   using smkov::math::exp;       \
   using smkov::math::expm1;     \
   using smkov::math::log;       \
@@ -151,7 +150,7 @@ void typed_trampoline(double t, const double* d, int n, const double* x, const d
 // N_PARAMS parameter values; the function body follows the macro.
 #define SM_POINT_FUNCTION(name, N_DATA, N_PARAMS)                                         \
   struct name {                                                                           \
-    using In = smkov::Inputs<N_DATA, N_PARAMS>;                                          \
+    using In = smkov::Inputs<N_DATA, N_PARAMS>;                                           \
     template <class real>                                                                 \
     static SM_INLINE real eval(const real t, const real d, const In& in);                 \
   };                                                                                      \
@@ -169,7 +168,7 @@ void typed_trampoline(double t, const double* d, int n, const double* x, const d
 //   );
 #define SM_POINT_SOURCE(name, N_DATA, N_PARAMS, ...)                                         \
   struct name {                                                                              \
-    using In = smkov::Inputs<N_DATA, N_PARAMS>;                                             \
+    using In = smkov::Inputs<N_DATA, N_PARAMS>;                                              \
     static constexpr const char* sm_source = #__VA_ARGS__;                                   \
     template <class real>                                                                    \
     static SM_INLINE real eval([[maybe_unused]] const real t, [[maybe_unused]] const real d, \

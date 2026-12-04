@@ -75,8 +75,7 @@ inline Topology detect(const SolverT& s) {
 
   // Check expressions are table-only and tasks are supported.
   for (const auto& x : s.exits) {
-    if (!smkov::detail::is_table_expression(x.grid) ||
-        !smkov::detail::is_table_expression(x.point))
+    if (!smkov::detail::is_table_expression(x.grid) || !smkov::detail::is_table_expression(x.point))
       return t;
   }
   for (const auto& tk : s.tasks) {

@@ -763,8 +763,7 @@ SM_INLINE double eval_family_block(const FamilySpec& spec, const double* __restr
       for (; i + W <= count; i += W) {
         const P e_raw = P::load(eta + i);
         const P e = smkov::math::fmin(bnd, smkov::math::fmax(neg_bnd, e_raw));
-        const P mu =
-            smkov::math::fmin(one_m_eps, smkov::math::fmax(eps, smkov::math::sigmoid(e)));
+        const P mu = smkov::math::fmin(one_m_eps, smkov::math::fmax(eps, smkov::math::sigmoid(e)));
         const P yv = P::load(y + i);
         const P pv = pw != nullptr ? P::load(pw + i) : P(1.0);
         if constexpr (kWork) {
@@ -772,8 +771,8 @@ SM_INLINE double eval_family_block(const FamilySpec& spec, const double* __restr
           (pv * wt).store(w_out + i);
           (pv * (yv - mu)).store(g_out + i);
         }
-        const bool fast_01 = smkov::simd::all(((yv == 0.0) | (yv == 1.0)) &
-                                               (e_raw > -kLogitBound) & (e_raw < kLogitBound));
+        const bool fast_01 = smkov::simd::all(((yv == 0.0) | (yv == 1.0)) & (e_raw > -kLogitBound) &
+                                              (e_raw < kLogitBound));
         if (fast_01) {
           // Exact for y in {0, 1}: -log(mu) when y=1, -log(1-mu) when y=0.
           const P p_obs = smkov::simd::select(yv > zero, mu, one - mu);
@@ -782,8 +781,8 @@ SM_INLINE double eval_family_block(const FamilySpec& spec, const double* __restr
           const P sy = smkov::simd::select(yv > zero, yv, one);
           const P s1y = smkov::simd::select(yv < one, one - yv, one);
           const P t1 = smkov::simd::select(yv > zero, yv * smkov::math::log(sy / mu), zero);
-          const P t2 = smkov::simd::select(yv < one,
-                                            (one - yv) * smkov::math::log(s1y / (one - mu)), zero);
+          const P t2 =
+              smkov::simd::select(yv < one, (one - yv) * smkov::math::log(s1y / (one - mu)), zero);
           dev_acc += two * pv * (t1 + t2);
         }
       }

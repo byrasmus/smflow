@@ -193,8 +193,8 @@ class Evaluator {
           margin += detail::compact_leaf_d(cnodes, node, tf, df, x, lo, hi);
         }
       }
-      out[0] = cf.log_link ? smkov::math::exp(static_cast<double>(margin))
-                           : static_cast<double>(margin);
+      out[0] =
+          cf.log_link ? smkov::math::exp(static_cast<double>(margin)) : static_cast<double>(margin);
       return;
     }
 
@@ -281,8 +281,8 @@ class Evaluator {
         }
         margin += a.val;
       }
-      cur_out = cf.log_link ? smkov::math::exp(static_cast<double>(margin))
-                            : static_cast<double>(margin);
+      cur_out =
+          cf.log_link ? smkov::math::exp(static_cast<double>(margin)) : static_cast<double>(margin);
       out[k] = cur_out;
     }
   }

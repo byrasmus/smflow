@@ -69,8 +69,8 @@ NumericVector sm_native_probe(SEXP ptr, NumericVector t, NumericVector d, Numeri
   }
   NumericVector out(no_init(n));
   SM_R_ERRORS(smkov::runtime::probe_native_points(fn, t.begin(), d.begin(), x.begin(), nx,
-                                                   rows.begin(), static_cast<std::size_t>(n),
-                                                   par.begin(), out.begin());)
+                                                  rows.begin(), static_cast<std::size_t>(n),
+                                                  par.begin(), out.begin());)
   return out;
 }
 
@@ -134,8 +134,7 @@ bool sm_staged_parity(SEXP whole_ptr, NumericVector whole_x, int whole_nx, Numer
                       NumericVector staged_par, NumericVector time, NumericVector duration,
                       NumericVector duration_index, int individuals) {
   const auto whole_fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(whole_ptr));
-  const auto staged_fn =
-      smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(staged_ptr));
+  const auto staged_fn = smkov::sm_from_dl_func<smkov::sm_row_fn>(R_ExternalPtrAddrFn(staged_ptr));
   if (duration.size() != duration_index.size()) {
     stop("internal: staged duration arrays differ in length");
   }
@@ -157,7 +156,7 @@ SEXP sm_native_probe_schedule(SEXP ptr, int individuals, double t_first, double 
     stop("invalid function pointer");
   const smkov::runtime::ProbeResult res =
       smkov::runtime::probe_native_schedule(fn, individuals, t_first, t_min, t_max, d_first, d_min,
-                                             d_max, check_endpoints, x.begin(), nx, par.begin());
+                                            d_max, check_endpoints, x.begin(), nx, par.begin());
   if (res.ok)
     return R_NilValue;
   return List::create(_["row"] = res.row + 1, _["t"] = res.t, _["d"] = res.d,
@@ -183,8 +182,8 @@ List sm_native_pack_block(List cols, int individuals, bool xgboost_mode, List pa
       col_hold.push_back(cv);
       col_ptrs[static_cast<std::size_t>(j)] = cv.begin();
     }
-    cov_err = static_cast<int>(smkov::runtime::pack_covariates(col_ptrs.data(), nx, individuals,
-                                                                xgboost_mode, x.begin()));
+    cov_err = static_cast<int>(
+        smkov::runtime::pack_covariates(col_ptrs.data(), nx, individuals, xgboost_mode, x.begin()));
   }
 
   const std::size_t ng = static_cast<std::size_t>(par_groups.size());
@@ -214,7 +213,7 @@ List sm_native_pack_block(List cols, int individuals, bool xgboost_mode, List pa
   const std::size_t par_len = smkov::runtime::par_block_size(layout, ng, total_values, bc_len);
   NumericVector par(static_cast<R_xlen_t>(par_len));
   smkov::runtime::pack_par_block(layout, grp_ptrs.data(), grp_lens.data(), ng, bc_ptr, bc_len,
-                                  par.begin());
+                                 par.begin());
   return List::create(_["x"] = x, _["par"] = par, _["cov_error"] = cov_err);
 }
 

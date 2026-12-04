@@ -612,8 +612,7 @@ class Runner {
       }
       wg_kern = cp->k_evolve.get();
     } else {
-      const char* entry =
-          (gk.mode == LaunchMode::Gpu2DCoop) ? "smkov_solve_2d" : "smkov_solve_1d";
+      const char* entry = (gk.mode == LaunchMode::Gpu2DCoop) ? "smkov_solve_2d" : "smkov_solve_1d";
       cp->kernel.reset(a.CreateKernel(cp->program.get(), entry, &st));
       if (!cp->kernel || st != cl::kSuccess) {
         err = std::string("clCreateKernel(") + entry + ") failed (" + std::to_string(st) + ")";

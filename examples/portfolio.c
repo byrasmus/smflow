@@ -120,8 +120,8 @@ int main(void) {
   const smkov_v1_payment death_payment = {
       "healthy", "dead", {0, SMKOV_V1_INDIVIDUAL, claim, portfolio}, {NULL, 0}, NULL, NULL};
   const smkov_v1_component flows[] = {{"premium", SMKOV_V1_STATE_RATE, &premium_payment, 1},
-                                       {"benefit", SMKOV_V1_STATE_RATE, &benefit_payment, 1},
-                                       {"death", SMKOV_V1_TRANSITION_LUMP, &death_payment, 1}};
+                                      {"benefit", SMKOV_V1_STATE_RATE, &benefit_payment, 1},
+                                      {"death", SMKOV_V1_TRANSITION_LUMP, &death_payment, 1}};
 
   const double full_mass = 1;
   const smkov_v1_initial initial = {"healthy", {&full_mass, 1}, {NULL, 0}};
@@ -147,8 +147,8 @@ int main(void) {
   smkov_v1_result* result = NULL;
   char message[256] = "";
   int32_t status = smkov_v1_prepare(states, sizeof(states) / sizeof(states[0]), transitions,
-                                     sizeof(transitions) / sizeof(transitions[0]), &model, message,
-                                     sizeof(message));
+                                    sizeof(transitions) / sizeof(transitions[0]), &model, message,
+                                    sizeof(message));
   if (status == SMKOV_V1_OK) {
     status = smkov_v1_solve(model, &request, &result, message, sizeof(message));
   }

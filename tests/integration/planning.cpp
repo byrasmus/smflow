@@ -1115,7 +1115,7 @@ void simd_and_math() {
     const double* durs[1] = {d0};
     const int dlens[1] = {1};
     const auto gp = smkov::aggregate::group_individuals(B, num_cols, 1, int_cols, 1, w, B, masses,
-                                                         mlens, durs, dlens, 1);
+                                                        mlens, durs, dlens, 1);
     check(gp.n_groups == 4,
           "aggregate groups identical rows, separates signed zeros and isolates NaN");
     check(std::fabs(gp.total_weight - 13.0) < 1e-12, "aggregate sums total weight");
@@ -1443,10 +1443,9 @@ void check_extracted_core_services() {
   check(smkov::runtime::is_reserved_cpp_name("sm_user") &&
             !smkov::runtime::is_reserved_cpp_name("age"),
         "is_reserved_cpp_name");
-  check(
-      smkov::ir::recompute_reason_text(smkov::ir::RECOMPUTE_CHEAP |
-                                        smkov::ir::RECOMPUTE_UNEXPLAINED) == "cheap, unexplained",
-      "recompute_reason_text");
+  check(smkov::ir::recompute_reason_text(smkov::ir::RECOMPUTE_CHEAP |
+                                         smkov::ir::RECOMPUTE_UNEXPLAINED) == "cheap, unexplained",
+        "recompute_reason_text");
 
   // 6. Native block packing, safety probe, and IR JIT LRU cache.
   {
@@ -1454,9 +1453,9 @@ void check_extracted_core_services() {
     const double c1[2] = {1.0, 2.0};
     const double* cols[2] = {c0, c1};
     double x[4] = {};
-    check(smkov::runtime::pack_covariates(cols, 2, 2, false, x) ==
-              smkov::runtime::CovariateError::Ok,
-          "pack_covariates ok");
+    check(
+        smkov::runtime::pack_covariates(cols, 2, 2, false, x) == smkov::runtime::CovariateError::Ok,
+        "pack_covariates ok");
     check(x[0] == 10.0 && x[1] == 1.0 && x[2] == 20.0 && x[3] == 2.0, "pack_covariates transpose");
 
     const double g0[2] = {3.0, 4.0};
@@ -1465,7 +1464,7 @@ void check_extracted_core_services() {
     std::vector<double> par(
         smkov::runtime::par_block_size(smkov::runtime::ParLayout::Module, 1, 2, 0));
     smkov::runtime::pack_par_block(smkov::runtime::ParLayout::Module, grps, glens, 1, nullptr, 0,
-                                    par.data());
+                                   par.data());
     check(par[0] == 1.0 && par[1] == 3.0 && par[2] == 4.0 && std::isnan(par[3]),
           "pack_par_block module layout + NaN guard");
 
@@ -1473,8 +1472,8 @@ void check_extracted_core_services() {
       for (int k = 0; k < n; ++k)
         out[k] = t + d[k];
     };
-    const auto ok_probe = smkov::runtime::probe_native_schedule(good_fn, 2, 0.0, 0.0, 1.0, 0.0,
-                                                                 0.0, 1.0, false, x, 2, par.data());
+    const auto ok_probe = smkov::runtime::probe_native_schedule(good_fn, 2, 0.0, 0.0, 1.0, 0.0, 0.0,
+                                                                1.0, false, x, 2, par.data());
     check(ok_probe.ok, "probe_native_schedule ok");
 
     // Point probing, identical-row check, row-index appending, par meta,
@@ -1483,8 +1482,7 @@ void check_extracted_core_services() {
     const double pts_d[2] = {0.25, 0.75};
     const int pts_r[2] = {0, 1};
     double pts_out[2] = {0.0, 0.0};
-    smkov::runtime::probe_native_points(good_fn, pts_t, pts_d, x, 2, pts_r, 2, par.data(),
-                                         pts_out);
+    smkov::runtime::probe_native_points(good_fn, pts_t, pts_d, x, 2, pts_r, 2, par.data(), pts_out);
     check(close(pts_out[0], 0.75) && close(pts_out[1], 2.25), "probe_native_points values");
     check(!smkov::runtime::covariates_all_identical(x, 2, 2),
           "covariates_all_identical detects distinct rows");
@@ -1497,24 +1495,24 @@ void check_extracted_core_services() {
               x_idx[4] == x[3] && x_idx[5] == 1.0,
           "append_row_index_covariate appends 0-based row id");
     const auto offs = smkov::runtime::extract_par_offsets(smkov::runtime::ParLayout::Module,
-                                                           par.data(), par.size(), 1);
+                                                          par.data(), par.size(), 1);
     check(offs.size() == 1 && offs[0] == 1 && smkov::runtime::par_payload_length(par.size()) == 3,
           "extract_par_offsets and par_payload_length");
 
     const double dur_idx[4] = {0.0, 1.0, 2.0, 2.0};
     const double base_cnt[1] = {4.0};
     const double ext_cnt[1] = {6.0};
-    check(smkov::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, base_cnt, 1, false,
-                                                ext_cnt, 1) == 1,
+    check(smkov::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, base_cnt, 1, false, ext_cnt,
+                                               1) == 1,
           "decide_staged_budget accepts base stage");
     const double huge_cnt[1] = {1e8};
-    check(smkov::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, huge_cnt, 1, false,
-                                                ext_cnt, 1) == 0,
+    check(smkov::runtime::decide_staged_budget(10, 4, dur_idx, 4, true, huge_cnt, 1, false, ext_cnt,
+                                               1) == 0,
           "decide_staged_budget rejects oversized stage");
     const double time_s[2] = {0.0, 1.0};
     const double dur_s[2] = {0.0, 1.0};
     check(smkov::runtime::probe_staged_parity(good_fn, x, 2, par.data(), good_fn, x_idx, 3,
-                                               par.data(), time_s, 2, dur_s, dur_s, 2, 2),
+                                              par.data(), time_s, 2, dur_s, dur_s, 2, 2),
           "probe_staged_parity accepts matching functions");
 
     // Table probe helpers, horizon resolution, GPU mode parsing, and single-pass XGBoost build.
@@ -1545,11 +1543,11 @@ void check_extracted_core_services() {
     }
     check(bad_h, "resolve_horizons rejects non-whole step count");
 
-    check(smkov::gpu::parse_gpu_launch_mode("gpu-2d-coop") == smkov::gpu::LaunchMode::Gpu2DCoop &&
-              smkov::gpu::parse_gpu_launch_mode("gpu-cohort") ==
-                  smkov::gpu::LaunchMode::GpuCohort &&
-              smkov::gpu::parse_gpu_launch_mode("gpu-1d") == smkov::gpu::LaunchMode::Gpu1D,
-          "parse_gpu_launch_mode");
+    check(
+        smkov::gpu::parse_gpu_launch_mode("gpu-2d-coop") == smkov::gpu::LaunchMode::Gpu2DCoop &&
+            smkov::gpu::parse_gpu_launch_mode("gpu-cohort") == smkov::gpu::LaunchMode::GpuCohort &&
+            smkov::gpu::parse_gpu_launch_mode("gpu-1d") == smkov::gpu::LaunchMode::Gpu1D,
+        "parse_gpu_launch_mode");
 
     const double tl[3] = {1, -1, -1};
     const double tr[3] = {2, -1, -1};
@@ -1597,12 +1595,12 @@ void check_extracted_core_services() {
     const double bn[6] = {10, 20, 30, 100, 200, 300};  // B=2, N=3
     double gathered[10] = {};
     smkov::table::gather_active_3d(bn, 6, 5, 0, 2, 3, 3, amap.act_n.data(), amap.act_k.data(),
-                                    amap.act_dst.data(), amap.n_active, gathered);
+                                   amap.act_dst.data(), amap.n_active, gathered);
     check(gathered[0] == 10 && gathered[1] == 20 && gathered[3] == 30 && gathered[5] == 100,
           "gather_active_3d (b, n)");
     double out[18] = {};
     smkov::table::scatter_active_3d(out, 18, gathered, 10, 0, 2, 9, amap.n_active,
-                                     amap.src_idx.data(), amap.dst_idx.data(), amap.src_idx.size());
+                                    amap.src_idx.data(), amap.dst_idx.data(), amap.src_idx.size());
     check(out[0] == 10 && out[7] == 30 && out[8] == 30 && out[9] == 100,
           "scatter_active_3d broadcasts deduplicated duration");
   }

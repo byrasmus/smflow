@@ -203,8 +203,8 @@ int main() {
       smkov::table::IrInput in{xs.data(), xs.size(), smkov::table::IR_COLS};
       std::vector<double> out_v(xs.size(), 0.0);
       smkov::table::IrTable tbl(tp.op.data(), tp.x.data(), tp.y.data(),
-                                 static_cast<int>(tp.op.size()), tp.literals.data(), &in, 1,
-                                 static_cast<int>(xs.size()));
+                                static_cast<int>(tp.op.size()), tp.literals.data(), &in, 1,
+                                static_cast<int>(xs.size()));
       tbl.run<false>(out_v.data());
       check(std::fabs(out_v[0] - 0.0) < 1e-12 && std::fabs(out_v[1] - 2.25) < 1e-12 &&
                 std::fabs(out_v[2] - 5.0) < 1e-12,
@@ -226,9 +226,8 @@ int main() {
       const double input = 2.0;
       const smkov::table::IrInput column{&input, 1, smkov::table::IR_COLS};
       const int instructions = static_cast<int>(at_capacity.op.size());
-      smkov::table::IrTable table(at_capacity.op.data(), at_capacity.x.data(),
-                                   at_capacity.y.data(), instructions, at_capacity.literals.data(),
-                                   &column, 1, 1);
+      smkov::table::IrTable table(at_capacity.op.data(), at_capacity.x.data(), at_capacity.y.data(),
+                                  instructions, at_capacity.literals.data(), &column, 1, 1);
       double output;
       table.run<false>(&output);
       check(output == -2.0, "table interpreter evaluates a program at capacity");
@@ -347,11 +346,11 @@ int main() {
           }
           std::vector<double> o_ref(nb), o_bat(nb);
           smkov::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
-                                       xs.size(), 2, px.data(), px.size(), nb, 1, 1, 1,
-                                       o_ref.data());
+                                      xs.size(), 2, px.data(), px.size(), nb, 1, 1, 1,
+                                      o_ref.data());
           smkov::table::tabulate_rows(mx_jit->row_fn(), mx_jit->points_fn(), tc, tc, xs.data(),
-                                       xs.size(), 2, px.data(), px.size(), nb, 1, 1, 2,
-                                       o_bat.data(), nullptr, 0, mx_jit->x_batch_fn());
+                                      xs.size(), 2, px.data(), px.size(), nb, 1, 1, 2, o_bat.data(),
+                                      nullptr, 0, mx_jit->x_batch_fn());
           for (int b = 0; b < nb; ++b) {
             check(nearly_equal(o_bat[b], o_ref[b]), "x-only batched JIT matches scalar row_fn");
           }

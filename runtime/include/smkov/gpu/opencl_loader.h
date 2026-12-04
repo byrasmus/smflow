@@ -139,7 +139,7 @@ inline Api load_api() {
     return a;
   }
   bool all = true;
-#define SMKOV_LOAD_CL(field)                             \
+#define SMKOV_LOAD_CL(field)                              \
   do {                                                    \
     a.field = lib.symbol<decltype(a.field)>("cl" #field); \
     if (a.field == nullptr) {                             \

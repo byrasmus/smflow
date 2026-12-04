@@ -68,12 +68,12 @@
 // kernel: the model's names live in an anonymous namespace).
 #define SM_FUSED_KERNEL_AS(NAME, KEY, ...)                                                \
   namespace {                                                                             \
-  using namespace smkov::fused;                                                          \
+  using namespace smkov::fused;                                                           \
   /* A named class, not an alias: the name of every function instantiated  */             \
   /* for the kernel then holds `sm_model` instead of the whole structure,  */             \
   /* which keeps compile time and memory linear in the number of states.   */             \
-  struct sm_model : smkov::fused::model<__VA_ARGS__> {};                                 \
-  using sm_k = smkov::fused::kernel<sm_model>;                                           \
+  struct sm_model : smkov::fused::model<__VA_ARGS__> {};                                  \
+  using sm_k = smkov::fused::kernel<sm_model>;                                            \
   SM_FUSED_AVX2_COPY                                                                      \
   }                                                                                       \
   extern "C" int NAME##_solve(const sm_kernel_io* io, const int* members, int count, int, \

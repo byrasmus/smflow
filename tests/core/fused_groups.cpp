@@ -73,7 +73,7 @@ struct Fixture {
   }
 
   static smkov::ExprSpec table(const double* values, std::size_t len, long individuals,
-                                long duration) {
+                               long duration) {
     smkov::FactorSpec factor;
     factor.v = values;
     factor.len = len;

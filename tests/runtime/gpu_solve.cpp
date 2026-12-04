@@ -1271,7 +1271,7 @@ int main() {
     const auto fit = [&](const std::vector<double>& response) {
       smkov::gpu::GlmGpuReport report;
       auto result = smkov::gpu::fit_glm_device(dm, response.data(), nullptr, nullptr, fspec, fopt,
-                                                gopt, &report);
+                                               gopt, &report);
       if (!report.used_gpu) {
         throw std::runtime_error("Expected a live OpenCL GLM fit");
       }

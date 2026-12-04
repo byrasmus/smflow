@@ -196,8 +196,8 @@ inline FactorSpec bind_native_factor(sm_row_fn row_fn, sm_points_fn points_fn, c
   const auto tc = table_coord_from(t_arr, used);
   const auto dc = table_coord_from(d_arr, used);
   smkov::table::tabulate_rows(row_fn, points_fn, tc, dc, x_ptr, x_sz, nx, par, par_len, rows[0],
-                               rows[1], rows[2], std::max(1, threads), values.data(), nullptr, 0,
-                               x_batch_fn);
+                              rows[1], rows[2], std::max(1, threads), values.data(), nullptr, 0,
+                              x_batch_fn);
   if (!smkov::all_finite(values.data(), values.size(), std::max(1, threads))) {
     fail("Native model function produced a non-finite tabulated value.");
   }
@@ -223,7 +223,7 @@ inline FactorSpec compile_and_bind_ir_node(const ir::Graph& g, int out,
   const std::string key =
       runtime::ir_compile_cache_key(g, out, irb.data_names, irb.param_names, irb.allow_jit);
   auto mod = smkov::runtime::compile_ir_cached(g, out, irb.data_names, irb.param_names,
-                                                irb.allow_jit, smkov::jit::StageConfig{}, key);
+                                               irb.allow_jit, smkov::jit::StageConfig{}, key);
   if (!mod || !mod->ok()) {
     fail("Failed to compile IR model expression.");
   }

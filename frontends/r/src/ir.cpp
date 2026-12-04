@@ -314,8 +314,8 @@ SEXP sm_ir_compile(List graph, int out, CharacterVector data_names, CharacterVec
     if (!Rf_isNull(stage)) {
       st = smkov_r::ir_stage_from_r(List(stage));
     }
-    SM_R_ERRORS(mod = smkov::runtime::compile_ir_cached(g, root, dnames, pnames, allow_jit, st,
-                                                         cache_key);)
+    SM_R_ERRORS(
+        mod = smkov::runtime::compile_ir_cached(g, root, dnames, pnames, allow_jit, st, cache_key);)
   }
   if (!mod || !mod->ok())
     return R_NilValue;
@@ -334,8 +334,7 @@ SEXP sm_ir_compile(List graph, int out, CharacterVector data_names, CharacterVec
                         _["bytecode"] = R_NilValue);
   }
   RObject row_ptr(R_MakeExternalPtrFn(smkov::sm_dl_func(mod->row_fn()), R_NilValue, R_NilValue));
-  RObject pts_ptr(
-      R_MakeExternalPtrFn(smkov::sm_dl_func(mod->points_fn()), R_NilValue, R_NilValue));
+  RObject pts_ptr(R_MakeExternalPtrFn(smkov::sm_dl_func(mod->points_fn()), R_NilValue, R_NilValue));
   return List::create(_["ptr"] = row_ptr, _["points"] = pts_ptr, _["simd"] = true, _["jit"] = false,
                       _["interp"] = true, _["code_bytes"] = 0,
                       _["bytecode"] = wrap(mod->bytecode()));

@@ -248,7 +248,7 @@ List sm_plan_model(std::vector<std::string> states, IntegerVector from, IntegerV
     const LogicalVector weighted = x["weighted"];
     for (R_xlen_t i = 0; i < where.size(); ++i) {
       smkov::model::NamedPayment payment{std::string(where[i]), core[i], weighted[i] == TRUE,
-                                          std::string(event_key[i])};
+                                         std::string(event_key[i])};
       if (nc.kind == smkov::model::TRANSITION_LUMP) {
         payment.where = smkov::model::Transition{std::string(where[i]), std::string(target[i])};
       }
@@ -453,8 +453,8 @@ SEXP sm_sum_individuals(SEXP x, SEXP weights = R_NilValue, bool na_as_zero = fal
   if (Rf_isNull(dim_sexp)) {
     double acc = 0.0;
     SM_R_ERRORS(smkov::aggregate::sum_individuals_weighted_cm(x_ptr, 1,
-                                                               static_cast<std::size_t>(XLENGTH(x)),
-                                                               1, w_ptr, w_len, na_as_zero, &acc);)
+                                                              static_cast<std::size_t>(XLENGTH(x)),
+                                                              1, w_ptr, w_len, na_as_zero, &acc);)
     return NumericVector::create(acc);
   }
   IntegerVector dims(dim_sexp);
@@ -469,7 +469,7 @@ SEXP sm_sum_individuals(SEXP x, SEXP weights = R_NilValue, bool na_as_zero = fal
   out_dims[1] = 1;
   NumericVector out(static_cast<R_xlen_t>(d0 * d_rest));
   SM_R_ERRORS(smkov::aggregate::sum_individuals_weighted_cm(x_ptr, d0, B, d_rest, w_ptr, w_len,
-                                                             na_as_zero, out.begin());)
+                                                            na_as_zero, out.begin());)
   out.attr("dim") = out_dims;
   SEXP dn_sexp = Rf_getAttrib(x, R_DimNamesSymbol);
   if (!Rf_isNull(dn_sexp)) {
@@ -532,7 +532,7 @@ SEXP sm_concat_individuals(List parts, int threads) {
   // take the page faults of the whole output on this thread alone.
   SEXP out = PROTECT(Rf_allocVector(REALSXP, static_cast<R_xlen_t>(d0 * total_B * d_rest)));
   smkov::aggregate::concat_individuals_cm(ptrs.data(), counts.data(), n_parts, d0, d_rest,
-                                           REAL(out), threads);
+                                          REAL(out), threads);
   Rf_setAttrib(out, R_DimSymbol, out_dims);
   UNPROTECT(1);
   return out;
@@ -639,8 +639,8 @@ SEXP sm_assemble_portfolio_prob(List bucket_arrays, List bucket_indices, List st
   NumericVector out(total);
   bool ok = false;
   SM_R_ERRORS(ok = smkov::portfolio::assemble_probability_cm(views, n_steps.begin(), n, rec_every,
-                                                              t_max, s_all, kr_max, NA_REAL,
-                                                              out.begin());)
+                                                             t_max, s_all, kr_max, NA_REAL,
+                                                             out.begin());)
   if (!ok) {
     stop("The solve produced non-finite values in `%s` within policy horizon.", label.c_str());
   }

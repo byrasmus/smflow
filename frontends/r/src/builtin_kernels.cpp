@@ -22,8 +22,7 @@ Rcpp::RObject fn_xptr(F f) {
 // Returns NULL if `structure` is not in the built-in set.
 // [[Rcpp::export(.sm_builtin_kernel, rng = false)]]
 SEXP sm_builtin_kernel(const std::string& structure) {
-  const smkov::runtime::BuiltinKernelEntry* entry =
-      smkov::runtime::find_builtin_kernel(structure);
+  const smkov::runtime::BuiltinKernelEntry* entry = smkov::runtime::find_builtin_kernel(structure);
   if (entry == nullptr) {
     return R_NilValue;
   }

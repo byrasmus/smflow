@@ -88,7 +88,7 @@ static int check_c_abi_ir_and_native(void) {
     const size_t plens[1] = {1};
     double out[3] = {0};
     ok = smkov_v1_compiled_fn_eval_row(cfn, 2.0, durs, 3, row_x, pvals, plens, 1, out, msg,
-                                        sizeof(msg)) == SMKOV_V1_OK;
+                                       sizeof(msg)) == SMKOV_V1_OK;
     for (int i = 0; ok && i < 3; ++i) {
       const double expected = 0.008 * exp(0.05 * (50.0 + 2.0 - 40.0)) * (1.0 + 0.5 * exp(-durs[i]));
       ok = within(out[i], expected);
@@ -96,7 +96,7 @@ static int check_c_abi_ir_and_native(void) {
     const size_t oversized[1] = {SIZE_MAX};
     ok = ok &&
          smkov_v1_compiled_fn_eval_row(cfn, 2.0, durs, 3, row_x, pvals, oversized, 1, out, msg,
-                                        sizeof(msg)) == SMKOV_V1_ERROR &&
+                                       sizeof(msg)) == SMKOV_V1_ERROR &&
          strstr(msg, "parameter block is too large") != NULL;
   }
   smkov_v1_compiled_fn_free(cfn);
@@ -111,10 +111,10 @@ static int check_c_abi_ir_and_native(void) {
   smkov_v1_bound_fn* nat_bound = NULL;
   if (ok) {
     ok = smkov_v1_bind_ir(ir, n_out, dnames, dcols, 1, 3, pnames, pvals, plens, 1, 1, &ir_bound,
-                           msg, sizeof(msg)) == SMKOV_V1_OK &&
+                          msg, sizeof(msg)) == SMKOV_V1_OK &&
          smkov_v1_bind_native(native_hazard_row, NULL, ages, 3, 1, rate_v, 1,
-                               SMKOV_V1_TIME | SMKOV_V1_DURATION | SMKOV_V1_INDIVIDUAL,
-                               &nat_bound, msg, sizeof(msg)) == SMKOV_V1_OK;
+                              SMKOV_V1_TIME | SMKOV_V1_DURATION | SMKOV_V1_INDIVIDUAL, &nat_bound,
+                              msg, sizeof(msg)) == SMKOV_V1_OK;
   }
 
   const char* states[3] = {"healthy", "disabled", "dead"};
@@ -141,8 +141,8 @@ static int check_c_abi_ir_and_native(void) {
 
   for (int v = 0; ok && v < 3; ++v) {
     const smkov_v1_transition trans[3] = {{"healthy", "disabled", {0.02, 0, NULL, NULL}},
-                                           {"healthy", "dead", {0.005, 0, NULL, NULL}},
-                                           {"disabled", "dead", variants[v]}};
+                                          {"healthy", "dead", {0.005, 0, NULL, NULL}},
+                                          {"disabled", "dead", variants[v]}};
     smkov_v1_model* m = NULL;
     ok = smkov_v1_prepare(states, 3, trans, 3, &m, msg, sizeof(msg)) == SMKOV_V1_OK &&
          smkov_v1_solve(m, &req, &results[v], msg, sizeof(msg)) == SMKOV_V1_OK;
@@ -221,8 +221,7 @@ int main(void) {
 
   if (ok) {
     request.cancel = cancel;
-    ok = smkov_v1_solve(model, &request, &result, message, sizeof(message)) ==
-             SMKOV_V1_CANCELLED &&
+    ok = smkov_v1_solve(model, &request, &result, message, sizeof(message)) == SMKOV_V1_CANCELLED &&
          result == NULL && strstr(message, "cancelled") != NULL;
   }
   if (ok) {

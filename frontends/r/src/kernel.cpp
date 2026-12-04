@@ -161,7 +161,7 @@ void sm_run(SEXP ptr, int n_from, int n_to, List dyn, int threads) {
     len[i] = static_cast<std::size_t>(v.size());
   }
   SM_R_ERRORS(smkov::run_steps(s, n_from, n_to, p.data(), len.data(), static_cast<int>(dyn.size()),
-                                threads, check_interrupt);)
+                               threads, check_interrupt);)
 }
 
 // Solve every individual of the batch over the whole horizon (see
@@ -776,8 +776,7 @@ List sm_batch(List grid, List model, List masses, List durations, int B, bool re
   smkov::batch::Model m = smkov_r::batch_model_from_r(model);
   smkov_r::set_initial_values(m, masses, durations);
   std::unique_ptr<smkov::batch::Batch> batch;
-  SM_R_ERRORS(batch =
-                  std::make_unique<smkov::batch::Batch>(grid_of(grid), std::move(m), B, reuse);)
+  SM_R_ERRORS(batch = std::make_unique<smkov::batch::Batch>(grid_of(grid), std::move(m), B, reuse);)
   const auto ptr = smkov_r::owned_external_pointer(std::move(batch));
   return List::create(_["ptr"] = ptr, _["contexts"] = contexts_list(*ptr, 0),
                       _["requests"] = requests_list(ptr->state_requests()),
@@ -812,7 +811,7 @@ struct RAnswers {
   std::vector<smkov::ExprSpec> state;
   std::vector<smkov::ExprSpec> task;
   Keep keep;
-  smkov_r::TableInputs inputs;      // the batch's data columns and parameters
+  smkov_r::TableInputs inputs;       // the batch's data columns and parameters
   RObject inputs_kept;               // the R vectors they point into
   std::map<int, RObject> reference;  // each ready leaf's R function in the batch, for the checks
 };
@@ -860,8 +859,8 @@ struct RHost : smkov::answer::Host {
     return smkov::table::check_table_blocks(
         rows, cols, block_rows, [&](std::size_t offset, const int* points, int count) {
           return smkov_r::table_agrees(fn->second, in, logical, in.size(),
-                                        static_cast<std::size_t>(cols), out, len, offset, points,
-                                        count, eval_or_null);
+                                       static_cast<std::size_t>(cols), out, len, offset, points,
+                                       count, eval_or_null);
         });
   }
 

@@ -192,7 +192,7 @@ int main() {
     tbl::tabulate_grouped(tc, dc, gx.data(), nb, par.data(), par.size(), nn, 1, 2,
                           out_dedup.data());
     smkov::table::tabulate_rows(&tbl::table_row, &tbl::table_points, tc, dc, gx.data(), gx.size(),
-                                 1, par.data(), par.size(), nb, nn, 1, 2, out_plain.data());
+                                1, par.data(), par.size(), nb, nn, 1, 2, out_plain.data());
     for (std::size_t i = 0; i < out_dedup.size(); ++i)
       check_near(out_dedup[i], out_plain[i], 0.0, "tabulate_grouped_exact");
   }
@@ -297,15 +297,15 @@ int main() {
     const smkov::table::TableCoord time{values, 4, 0, 1, 0};
     const smkov::table::TableCoord duration{values, 4, 0, 0, 2};
     smkov::table::tabulate_rows(row_fn, nullptr, time, duration, &dummy, 1, 0, &dummy, 1, 1, 2, 2,
-                                 1, out);
+                                1, out);
     check_true(out[0] == 0.0 && out[1] == 2.0 && out[2] == 1.0 && out[3] == 3.0,
                "tabulate_rows_gathers_strided_durations");
 
     const auto expect_bad_coord = [&](const smkov::table::TableCoord& bad, const char* label) {
       bool caught = false;
       try {
-        smkov::table::tabulate_rows(row_fn, nullptr, time, bad, &dummy, 1, 0, &dummy, 1, 2, 2, 1,
-                                     1, out);
+        smkov::table::tabulate_rows(row_fn, nullptr, time, bad, &dummy, 1, 0, &dummy, 1, 2, 2, 1, 1,
+                                    out);
       } catch (const smkov::error&) {
         caught = true;
       }

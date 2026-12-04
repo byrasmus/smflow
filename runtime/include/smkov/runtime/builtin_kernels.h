@@ -27,11 +27,11 @@ struct BuiltinKernelEntry : KernelEntry {
 }  // namespace runtime
 }  // namespace smkov
 
-#define SMKOV_BUILTIN_KERNEL_DEF(TAG, KEY, ...)                                                 \
+#define SMKOV_BUILTIN_KERNEL_DEF(TAG, KEY, ...)                                                  \
   namespace sm_bk_##TAG {                                                                        \
-    using namespace smkov::fused;                                                               \
-    struct sm_model : smkov::fused::model<__VA_ARGS__> {};                                      \
-    using sm_k = smkov::fused::kernel<sm_model>;                                                \
+    using namespace smkov::fused;                                                                \
+    struct sm_model : smkov::fused::model<__VA_ARGS__> {};                                       \
+    using sm_k = smkov::fused::kernel<sm_model>;                                                 \
     SM_FUSED_AVX2_COPY                                                                           \
   }                                                                                              \
   extern "C" int sm_bk_##TAG##_solve(const sm_kernel_io* io, const int* members, int count, int, \
@@ -57,7 +57,7 @@ struct BuiltinKernelEntry : KernelEntry {
   }
 
 // Each record supplies its exact structure key and fused model type.
-#define SMKOV_BUILTIN_KERNEL_TABLE(APPLY)                                                         \
+#define SMKOV_BUILTIN_KERNEL_TABLE(APPLY)                                                          \
   APPLY(                                                                                           \
       surv_1f,                                                                                     \
       "0,1,0,0,0,list<state<0,1,0,0,list<exit_<0,1,expr<>,expr<term<tab<0,0>>>>>>,state<1,0,1,1,"  \
@@ -134,18 +134,18 @@ struct BuiltinKernelEntry : KernelEntry {
            state<2, 0, 1, 1, list<>>>,                                                             \
       list<>, list<>, list<>)
 
-#define SMKOV_BUILTIN_KERNEL_ENTRY(TAG, KEY, ...)                                         \
+#define SMKOV_BUILTIN_KERNEL_ENTRY(TAG, KEY, ...)                                          \
   BuiltinKernelEntry(KEY, &sm_bk_##TAG##_solve, &sm_bk_##TAG##_work, &sm_bk_##TAG##_lanes, \
                      &sm_bk_##TAG##_check),
 
 // Instantiate the built-in fused kernel set and its provider in one translation unit.
-#define SMKOV_DEFINE_BUILTIN_KERNELS()                                              \
-  SMKOV_BUILTIN_KERNEL_TABLE(SMKOV_BUILTIN_KERNEL_DEF)                             \
-  namespace smkov {                                                                 \
+#define SMKOV_DEFINE_BUILTIN_KERNELS()                                               \
+  SMKOV_BUILTIN_KERNEL_TABLE(SMKOV_BUILTIN_KERNEL_DEF)                               \
+  namespace smkov {                                                                  \
   namespace runtime {                                                                \
   inline const BuiltinKernelEntry* find_builtin_kernel(std::string_view structure) { \
     static constexpr BuiltinKernelEntry kBuiltinKernels[] = {                        \
-        SMKOV_BUILTIN_KERNEL_TABLE(SMKOV_BUILTIN_KERNEL_ENTRY)};                   \
+        SMKOV_BUILTIN_KERNEL_TABLE(SMKOV_BUILTIN_KERNEL_ENTRY)};                     \
     for (const auto& entry : kBuiltinKernels) {                                      \
       if (structure == entry.key) {                                                  \
         return &entry;                                                               \

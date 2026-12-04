@@ -149,14 +149,14 @@ void check_portfolio_initial_groups() {
   const int invalid[] = {0, 1, 2, 3, 0};
   check(throws([&] {
           smkov::portfolio::classify_indexed_initial_groups(4, from, to, {3, 2, 1}, invalid,
-                                                             groups.data(), groups.size());
+                                                            groups.data(), groups.size());
         }) &&
             groups == std::vector<int>{0, 0, 1, 1, 0},
         "invalid compact indices leave the output untouched");
 
   check(throws([&] {
           smkov::portfolio::classify_indexed_initial_groups(4, {1}, {4}, {3, 2, 0}, indexed,
-                                                             groups.data(), groups.size());
+                                                            groups.data(), groups.size());
         }) &&
             groups == std::vector<int>{0, 0, 1, 1, 0},
         "an invalid transition outside the start states is rejected before writing groups");
@@ -167,7 +167,7 @@ void check_portfolio_initial_groups() {
   const int lengths[] = {5, 5, 5};
   const auto aggregated =
       smkov::aggregate::group_individuals(5, nullptr, 0, nullptr, 0, weights, 5, nullptr, nullptr,
-                                           shared_durations, lengths, 3, indexed);
+                                          shared_durations, lengths, 3, indexed);
   check(aggregated.n_groups == 2 &&
             aggregated.agg_mass == std::vector<std::vector<double>>{{8, 0}, {3, 0}, {0, 9}},
         "compact weighted aggregation mixes starts that share the same duration");

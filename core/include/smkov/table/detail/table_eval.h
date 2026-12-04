@@ -784,8 +784,8 @@ inline void eval_direct(const double* par, std::size_t par_len, const int* group
     }
   };
 
-  smkov::threading::for_static(
-      team, n_pts, [&](int, std::size_t beg, std::size_t end) { run_range(beg, end); });
+  smkov::threading::for_static(team, n_pts,
+                               [&](int, std::size_t beg, std::size_t end) { run_range(beg, end); });
 }
 
 // Tabulate a grouped table (no t_offset, nx == 1 with x[b] = group_id) by
@@ -835,15 +835,15 @@ inline void tabulate_grouped(const smkov::table::TableCoord& t, const smkov::tab
   const int n_unique = static_cast<int>(unique_x.size());
   if (n_unique >= nb || t.sb != 0.0 || d.sb != 0.0) {
     smkov::table::tabulate_rows(&table_row, &table_points, t, d, group_x,
-                                 static_cast<std::size_t>(nb), 1, par, par_len, nb, nn, nk, threads,
-                                 out, k_map, nk_out);
+                                static_cast<std::size_t>(nb), 1, par, par_len, nb, nn, nk, threads,
+                                out, k_map, nk_out);
     return;
   }
 
   std::vector<double> unique_out(static_cast<std::size_t>(n_unique) * row_len);
   smkov::table::tabulate_rows(&table_row, &table_points, t, d, unique_x.data(), unique_x.size(), 1,
-                               par, par_len, n_unique, nn, nk, threads, unique_out.data(), k_map,
-                               nk_out);
+                              par, par_len, n_unique, nn, nk, threads, unique_out.data(), k_map,
+                              nk_out);
 
   const std::size_t row_bytes = row_len * sizeof(double);
   const std::size_t total_elems = static_cast<std::size_t>(nb) * row_len;

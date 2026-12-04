@@ -83,9 +83,9 @@ void sm_block_store(SEXP out, NumericVector blk, double offset) {
 List sm_build_active_map(NumericVector t_vals, NumericVector d_vals, bool triangular,
                          int regular_cells, bool has_tail) {
   smkov::table::ActiveMap amap;
-  SM_R_ERRORS(amap = smkov::table::build_active_map(
-                  t_vals.begin(), static_cast<int>(t_vals.size()), d_vals.begin(),
-                  static_cast<int>(d_vals.size()), triangular, regular_cells, has_tail);)
+  SM_R_ERRORS(amap = smkov::table::build_active_map(t_vals.begin(), static_cast<int>(t_vals.size()),
+                                                    d_vals.begin(), static_cast<int>(d_vals.size()),
+                                                    triangular, regular_cells, has_tail);)
   return List::create(_["t"] = wrap(amap.t), _["d"] = wrap(amap.d), _["n_active"] = amap.n_active,
                       _["src_idx"] = wrap(amap.src_idx), _["dst_idx"] = wrap(amap.dst_idx),
                       _["act_n"] = wrap(amap.act_n), _["act_k"] = wrap(amap.act_k),
@@ -99,9 +99,9 @@ NumericVector sm_gather_active_3d(NumericVector src, int axis_mask, int b0, int 
                                   IntegerVector act_dst, int n_active) {
   NumericVector out(no_init(static_cast<R_xlen_t>(m) * n_active));
   SM_R_ERRORS(smkov::table::gather_active_3d(src.begin(), static_cast<std::size_t>(src.size()),
-                                              axis_mask, b0 - 1, m, time_steps, duration_cells,
-                                              act_n.begin(), act_k.begin(), act_dst.begin(),
-                                              n_active, out.begin());)
+                                             axis_mask, b0 - 1, m, time_steps, duration_cells,
+                                             act_n.begin(), act_k.begin(), act_dst.begin(),
+                                             n_active, out.begin());)
   return out;
 }
 
@@ -164,8 +164,8 @@ SEXP sm_factor(SEXP v, SEXP dims, SEXP sizes) {
       axes[i] = axis;
       shape[axis] = static_cast<std::size_t>(size);
     }
-    SM_R_ERRORS(strides = smkov::plan::factor_strides(static_cast<std::size_t>(Rf_xlength(v)),
-                                                       axes, count, shape);)
+    SM_R_ERRORS(strides = smkov::plan::factor_strides(static_cast<std::size_t>(Rf_xlength(v)), axes,
+                                                      count, shape);)
   }
   const char* fields[] = {"v", "dyn", "sb", "sn", "sk", ""};
   SEXP out = PROTECT(Rf_mkNamed(VECSXP, fields));

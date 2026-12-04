@@ -440,7 +440,7 @@ class Solver {
       const double tv = f.t.at(b, n, 0);
       const int Ae = std::min(A, f.d_distinct);
       smkov::scheme::native_duration_row(f.fn, tv, dp, x, f.par, A, Ae, has_tail ? tl : -1, buf,
-                                          sc.dbuf.data(), sc.vbuf.data());
+                                         sc.dbuf.data(), sc.vbuf.data());
     } else {
       if (f.d.sk == 0 && f.t.sk == 0) {
         const double v = native_at(f, b, n, 0);

@@ -319,7 +319,7 @@ Rcpp::NumericMatrix sm_glm_expand_interaction(const Rcpp::List& parts_r, double 
   SM_R_ERRORS(width = smkov::glm::interaction_width(parts);)
   Rcpp::NumericMatrix out(Rcpp::no_init(static_cast<int>(n_out), width));
   SM_R_ERRORS(smkov::glm::expand_interaction(parts, n_source, rows.empty() ? nullptr : rows.data(),
-                                              n_out, out.begin(), std::max(1, threads));)
+                                             n_out, out.begin(), std::max(1, threads));)
   return out;
 }
 
@@ -388,7 +388,7 @@ Rcpp::List sm_glm_fit_cpp(const Rcpp::List& blocks_r, double n_rows_d, int n_col
   FitResult res;
   smkov::gpu::GlmGpuReport gpu_rep;
   SM_R_ERRORS_OR(kGlmOutOfMemory, res = smkov::gpu::fit_glm_device(dm, y_ptr, w_ptr, off_ptr, fam,
-                                                                    opt, gpu_opt, &gpu_rep);)
+                                                                   opt, gpu_opt, &gpu_rep);)
 
   // Convert coefficients (NaN -> NA_REAL for R aliased convention).
   Rcpp::NumericVector coef_r(n_cols);
@@ -473,10 +473,10 @@ SEXP sm_glm_predict_cpp(const Rcpp::List& blocks_r, double n_rows_d, int n_cols,
   }
 
   SM_R_ERRORS_OR(kGlmOutOfMemory,
-                 smkov::glm::predict_glm(
-                     dm, beta_r.begin(), off_ptr, fam, response_scale,
-                     want_se ? r_row_major.data() : nullptr, want_se ? piv0.data() : nullptr, rank,
-                     dispersion, threads, fit_out.begin(), want_se ? se_out.begin() : nullptr);)
+                 smkov::glm::predict_glm(dm, beta_r.begin(), off_ptr, fam, response_scale,
+                                         want_se ? r_row_major.data() : nullptr,
+                                         want_se ? piv0.data() : nullptr, rank, dispersion, threads,
+                                         fit_out.begin(), want_se ? se_out.begin() : nullptr);)
 
   if (want_se) {
     return Rcpp::List::create(Rcpp::Named("fit") = fit_out, Rcpp::Named("se.fit") = se_out);
@@ -562,8 +562,7 @@ SEXP sm_glm_spline_basis(const Rcpp::NumericVector& x, std::vector<double> knots
     const auto basis =
         smkov::glm::prepare_spline_basis(knots, bounds[0], bounds[1], degree, natural, intercept);
     Rcpp::NumericMatrix result(Rcpp::no_init(static_cast<int>(rows), basis.columns));
-    smkov::glm::evaluate_spline_basis(basis, x.begin(), rows, has_outside, threads,
-                                       result.begin());
+    smkov::glm::evaluate_spline_basis(basis, x.begin(), rows, has_outside, threads, result.begin());
     return result;
   } catch (const smkov::error&) {
     // Unusual formula bases use the binding's ordinary evaluation path.
@@ -630,7 +629,7 @@ Rcpp::List sm_glm_spline_polynomial(std::vector<double> knots, Rcpp::NumericVect
   }
   smkov::glm::SplinePolynomial spline;
   SM_R_ERRORS(spline = smkov::glm::spline_polynomial(knots, bounds[0], bounds[1], degree, natural,
-                                                      intercept);)
+                                                     intercept);)
   Rcpp::NumericVector pivots(spline.pieces.size());
   Rcpp::List coefficients(spline.pieces.size());
   for (std::size_t i = 0; i < spline.pieces.size(); ++i) {

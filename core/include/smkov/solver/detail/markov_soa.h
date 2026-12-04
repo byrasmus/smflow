@@ -106,7 +106,7 @@ SM_INLINE void simd_survival_one(const smkov::simd::pack<W>& x, smkov::simd::pac
 
 template <int W>
 SM_INLINE smkov::simd::pack<W> simd_half_survival(const smkov::simd::pack<W>& tot,
-                                                   const smkov::simd::pack<W>& em) {
+                                                  const smkov::simd::pack<W>& em) {
   using P = smkov::simd::pack<W>;
   const P zero(0.0);
   const P poly_max(smkov::scheme::kPolyMax);

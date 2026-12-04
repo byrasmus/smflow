@@ -29,9 +29,9 @@ typedef struct smkov_v1_bound_fn smkov_v1_bound_fn;
 
 /* Native row-function signatures matching smkov/plugin.h (`sm_row_fn`, `sm_points_fn`). */
 typedef void (*smkov_v1_row_fn)(double time, const double* duration, int32_t count,
-                                 const double* data, const double* params, double* out);
+                                const double* data, const double* params, double* out);
 typedef void (*smkov_v1_points_fn)(const double* time, const double* duration, int32_t count,
-                                    const double* data, const double* params, double* out);
+                                   const double* data, const double* params, double* out);
 
 enum {
   SMKOV_V1_OK = 0,
@@ -45,7 +45,7 @@ enum {
 /* Called on the thread running solve, during tabulation. Return 0 on success.
  * The user pointer must stay alive for every solve that uses the function. */
 typedef int32_t (*smkov_v1_eval)(void* user, double time, double duration, int32_t individual,
-                                  double* value);
+                                 double* value);
 typedef int32_t (*smkov_v1_cancel)(void* user); /* nonzero requests cancellation */
 
 typedef struct {
@@ -85,7 +85,7 @@ typedef struct {
   const char* target; /* for transition lumps */
   smkov_v1_function amount;
   smkov_v1_values event;
-  const char* shared_core;          /* optional named amount */
+  const char* shared_core;         /* optional named amount */
   const smkov_v1_function* weight; /* optional weight for a shared core; default 1 */
 } smkov_v1_payment;
 
@@ -126,7 +126,7 @@ typedef struct {
   int32_t type; /* probability or view enum value, according to kind */
   const char* const* members;
   size_t member_count;
-  int32_t cumulate;                 /* 0 streams, 1 sums over the horizon */
+  int32_t cumulate;                /* 0 streams, 1 sums over the horizon */
   const smkov_v1_function* weight; /* optional view weight; default 1 */
 } smkov_v1_output;
 
@@ -175,11 +175,11 @@ typedef struct {
  * ABI. On failure the out handle is set to NULL, and a supplied non-empty
  * message buffer receives a NUL-terminated error (possibly truncated). */
 SMKOV_C_API int32_t smkov_v1_prepare(const char* const* states, size_t state_count,
-                                       const smkov_v1_transition* transitions,
-                                       size_t transition_count, smkov_v1_model** out,
-                                       char* message, size_t message_size);
+                                     const smkov_v1_transition* transitions,
+                                     size_t transition_count, smkov_v1_model** out, char* message,
+                                     size_t message_size);
 SMKOV_C_API int32_t smkov_v1_solve(const smkov_v1_model* model, const smkov_v1_request* request,
-                                     smkov_v1_result** out, char* message, size_t message_size);
+                                   smkov_v1_result** out, char* message, size_t message_size);
 SMKOV_C_API void smkov_v1_free_model(smkov_v1_model* model);
 SMKOV_C_API void smkov_v1_free_result(smkov_v1_result* result);
 
@@ -189,10 +189,10 @@ SMKOV_C_API smkov_v1_result_info smkov_v1_info(const smkov_v1_result* result);
 SMKOV_C_API const char* smkov_v1_state(const smkov_v1_result* result, size_t state);
 SMKOV_C_API const char* smkov_v1_output_name(const smkov_v1_result* result, size_t output);
 SMKOV_C_API size_t smkov_v1_array_count(const smkov_v1_result* result, size_t output);
-SMKOV_C_API int32_t smkov_v1_get_array(const smkov_v1_result* result, size_t output,
-                                         size_t array, smkov_v1_array* out);
+SMKOV_C_API int32_t smkov_v1_get_array(const smkov_v1_result* result, size_t output, size_t array,
+                                       smkov_v1_array* out);
 SMKOV_C_API const char* smkov_v1_axis(const smkov_v1_result* result, size_t output, size_t array,
-                                        size_t axis);
+                                      size_t axis);
 
 /* Language-agnostic IR v2 graph construction and in-process JIT compilation.
  * Node builders return a zero-based node id on success, or -1 on error. */
@@ -202,40 +202,38 @@ SMKOV_C_API int32_t smkov_v1_ir_const(smkov_v1_ir* ir, double value);
 SMKOV_C_API int32_t smkov_v1_ir_leaf(smkov_v1_ir* ir, const char* name);
 SMKOV_C_API int32_t smkov_v1_ir_ext(smkov_v1_ir* ir, const char* name);
 SMKOV_C_API int32_t smkov_v1_ir_op(smkov_v1_ir* ir, const char* op, const int32_t* args,
-                                     size_t arg_count);
+                                   size_t arg_count);
 
 /* Compile an IR node in process (AVX2+FMA machine code when available and
  * allow_jit != 0, else portable SIMD bytecode). Cached in the core LRU cache. */
 SMKOV_C_API int32_t smkov_v1_ir_compile(const smkov_v1_ir* ir, int32_t out_node,
-                                          const char* const* data_names, size_t data_count,
-                                          const char* const* param_names, size_t param_count,
-                                          int32_t allow_jit, smkov_v1_compiled_fn** out,
-                                          char* message, size_t message_size);
+                                        const char* const* data_names, size_t data_count,
+                                        const char* const* param_names, size_t param_count,
+                                        int32_t allow_jit, smkov_v1_compiled_fn** out,
+                                        char* message, size_t message_size);
 SMKOV_C_API void smkov_v1_compiled_fn_free(smkov_v1_compiled_fn* fn);
 SMKOV_C_API int32_t smkov_v1_compiled_fn_is_jit(const smkov_v1_compiled_fn* fn);
 SMKOV_C_API int32_t smkov_v1_compiled_fn_eval_row(const smkov_v1_compiled_fn* fn, double time,
-                                                    const double* duration, int32_t count,
-                                                    const double* data, const double* const* params,
-                                                    const size_t* param_lengths, size_t param_count,
-                                                    double* out, char* message,
-                                                    size_t message_size);
+                                                  const double* duration, int32_t count,
+                                                  const double* data, const double* const* params,
+                                                  const size_t* param_lengths, size_t param_count,
+                                                  double* out, char* message, size_t message_size);
 
 /* Bind an IR graph or native row function to covariate columns and parameters
  * for zero-callback use inside smkov_v1_transition / smkov_v1_payment /
  * smkov_v1_output. Wrap the handle with smkov_v1_bound_function(). */
 SMKOV_C_API int32_t smkov_v1_bind_ir(const smkov_v1_ir* ir, int32_t out_node,
-                                       const char* const* data_names,
-                                       const double* const* data_cols, size_t data_count,
-                                       int32_t individuals, const char* const* param_names,
-                                       const double* const* param_vals, const size_t* param_lengths,
-                                       size_t param_count, int32_t allow_jit,
-                                       smkov_v1_bound_fn** out, char* message,
-                                       size_t message_size);
+                                     const char* const* data_names, const double* const* data_cols,
+                                     size_t data_count, int32_t individuals,
+                                     const char* const* param_names,
+                                     const double* const* param_vals, const size_t* param_lengths,
+                                     size_t param_count, int32_t allow_jit, smkov_v1_bound_fn** out,
+                                     char* message, size_t message_size);
 SMKOV_C_API int32_t smkov_v1_bind_native(smkov_v1_row_fn row_fn, smkov_v1_points_fn points_fn,
-                                           const double* x, size_t x_count, int32_t nx,
-                                           const double* par, size_t par_count, uint32_t axes,
-                                           smkov_v1_bound_fn** out, char* message,
-                                           size_t message_size);
+                                         const double* x, size_t x_count, int32_t nx,
+                                         const double* par, size_t par_count, uint32_t axes,
+                                         smkov_v1_bound_fn** out, char* message,
+                                         size_t message_size);
 SMKOV_C_API void smkov_v1_bound_fn_free(smkov_v1_bound_fn* fn);
 SMKOV_C_API smkov_v1_function smkov_v1_bound_function(const smkov_v1_bound_fn* fn);
 

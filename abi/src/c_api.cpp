@@ -166,8 +166,7 @@ model::SolveRequest solve_request(const smkov_v1_request& in) {
   for (size_t i = 0; i < in.output_count; ++i) {
     const auto& x = in.outputs[i];
     std::string id = name(x.name, "output");
-    if (x.kind == SMKOV_V1_PROBABILITY && x.type >= SMKOV_V1_OCCUPANCY &&
-        x.type <= SMKOV_V1_FULL) {
+    if (x.kind == SMKOV_V1_PROBABILITY && x.type >= SMKOV_V1_OCCUPANCY && x.type <= SMKOV_V1_FULL) {
       out.outputs.push_back(
           model::ProbabilityOutput{std::move(id), static_cast<smkov::plan::Output>(x.type)});
     } else if (x.kind == SMKOV_V1_CASHFLOW && x.type >= SMKOV_V1_RAW &&
@@ -234,8 +233,8 @@ smkov_v1_values borrow(const std::vector<double>& x) noexcept {
 }  // namespace
 
 int32_t smkov_v1_prepare(const char* const* states, size_t state_count,
-                          const smkov_v1_transition* transitions, size_t transition_count,
-                          smkov_v1_model** out, char* message, size_t message_size) {
+                         const smkov_v1_transition* transitions, size_t transition_count,
+                         smkov_v1_model** out, char* message, size_t message_size) {
   return invoke(out, message, message_size, [&] {
     auto state_names = names(states, state_count, "state");
     check_array(transitions, transition_count, "transitions");
@@ -254,7 +253,7 @@ int32_t smkov_v1_prepare(const char* const* states, size_t state_count,
 }
 
 int32_t smkov_v1_solve(const smkov_v1_model* model, const smkov_v1_request* request,
-                        smkov_v1_result** out, char* message, size_t message_size) {
+                       smkov_v1_result** out, char* message, size_t message_size) {
   return invoke(out, message, message_size, [&] {
     if (!model || !request)
       smkov::fail("A prepared model and a solve request are required.");
@@ -304,18 +303,17 @@ size_t smkov_v1_array_count(const smkov_v1_result* result, size_t output) {
 }
 
 int32_t smkov_v1_get_array(const smkov_v1_result* result, size_t output, size_t array,
-                            smkov_v1_array* out) {
+                           smkov_v1_array* out) {
   const auto* x = array_at(result, output, array);
   if (!out)
     return 0;
   *out = x ? smkov_v1_array{x->name.c_str(), x->dimensions.data(), x->dimensions.size(),
-                             borrow(x->values)}
+                            borrow(x->values)}
            : smkov_v1_array{};
   return x ? 1 : 0;
 }
 
-const char* smkov_v1_axis(const smkov_v1_result* result, size_t output, size_t array,
-                           size_t axis) {
+const char* smkov_v1_axis(const smkov_v1_result* result, size_t output, size_t array, size_t axis) {
   const auto* x = array_at(result, output, array);
   return x && axis < x->axes.size() ? x->axes[axis].c_str() : nullptr;
 }
@@ -377,10 +375,10 @@ int32_t smkov_v1_ir_op(smkov_v1_ir* ir, const char* op, const int32_t* args, siz
   }
 }
 
-int32_t smkov_v1_ir_compile(const smkov_v1_ir* ir, int32_t out_node,
-                             const char* const* data_names, size_t data_count,
-                             const char* const* param_names, size_t param_count, int32_t allow_jit,
-                             smkov_v1_compiled_fn** out, char* message, size_t message_size) {
+int32_t smkov_v1_ir_compile(const smkov_v1_ir* ir, int32_t out_node, const char* const* data_names,
+                            size_t data_count, const char* const* param_names, size_t param_count,
+                            int32_t allow_jit, smkov_v1_compiled_fn** out, char* message,
+                            size_t message_size) {
   return invoke(out, message, message_size, [&] {
     if (!ir) {
       smkov::fail("An IR graph handle is required.");
@@ -394,7 +392,7 @@ int32_t smkov_v1_ir_compile(const smkov_v1_ir* ir, int32_t out_node,
     const std::string key =
         smkov::runtime::ir_compile_cache_key(ir->graph, out_node, dnames, pnames, jit_ok);
     auto mod = smkov::runtime::compile_ir_cached(ir->graph, out_node, dnames, pnames, jit_ok,
-                                                  smkov::jit::StageConfig{}, key);
+                                                 smkov::jit::StageConfig{}, key);
     if (!mod || !mod->ok()) {
       smkov::fail("Failed to compile IR graph.");
     }
@@ -415,10 +413,10 @@ int32_t smkov_v1_compiled_fn_is_jit(const smkov_v1_compiled_fn* fn) {
 }
 
 int32_t smkov_v1_compiled_fn_eval_row(const smkov_v1_compiled_fn* fn, double time,
-                                       const double* duration, int32_t count, const double* data,
-                                       const double* const* params, const size_t* param_lengths,
-                                       size_t param_count, double* out, char* message,
-                                       size_t message_size) {
+                                      const double* duration, int32_t count, const double* data,
+                                      const double* const* params, const size_t* param_lengths,
+                                      size_t param_count, double* out, char* message,
+                                      size_t message_size) {
   try {
     if (!fn || !fn->mod || !fn->mod->ok()) {
       smkov::fail("A valid compiled IR function handle is required.");
@@ -434,8 +432,8 @@ int32_t smkov_v1_compiled_fn_eval_row(const smkov_v1_compiled_fn* fn, double tim
     }
     if (param_count != fn->param_count) {
       smkov::fail("Expected %llu parameter vectors, got %llu.",
-                   static_cast<unsigned long long>(fn->param_count),
-                   static_cast<unsigned long long>(param_count));
+                  static_cast<unsigned long long>(fn->param_count),
+                  static_cast<unsigned long long>(param_count));
     }
     const auto par_block = smkov::runtime::pack_compiled_ir_params(
         fn->mod->is_jit(), params, param_lengths, param_count, fn->mod->bytecode());
@@ -454,10 +452,10 @@ int32_t smkov_v1_compiled_fn_eval_row(const smkov_v1_compiled_fn* fn, double tim
 }
 
 int32_t smkov_v1_bind_ir(const smkov_v1_ir* ir, int32_t out_node, const char* const* data_names,
-                          const double* const* data_cols, size_t data_count, int32_t individuals,
-                          const char* const* param_names, const double* const* param_vals,
-                          const size_t* param_lengths, size_t param_count, int32_t allow_jit,
-                          smkov_v1_bound_fn** out, char* message, size_t message_size) {
+                         const double* const* data_cols, size_t data_count, int32_t individuals,
+                         const char* const* param_names, const double* const* param_vals,
+                         const size_t* param_lengths, size_t param_count, int32_t allow_jit,
+                         smkov_v1_bound_fn** out, char* message, size_t message_size) {
   return invoke(out, message, message_size, [&] {
     if (!ir) {
       smkov::fail("An IR graph handle is required.");
@@ -481,10 +479,10 @@ int32_t smkov_v1_bind_ir(const smkov_v1_ir* ir, int32_t out_node, const char* co
   });
 }
 
-int32_t smkov_v1_bind_native(smkov_v1_row_fn row_fn, smkov_v1_points_fn points_fn,
-                              const double* x, size_t x_count, int32_t nx, const double* par,
-                              size_t par_count, uint32_t axes, smkov_v1_bound_fn** out,
-                              char* message, size_t message_size) {
+int32_t smkov_v1_bind_native(smkov_v1_row_fn row_fn, smkov_v1_points_fn points_fn, const double* x,
+                             size_t x_count, int32_t nx, const double* par, size_t par_count,
+                             uint32_t axes, smkov_v1_bound_fn** out, char* message,
+                             size_t message_size) {
   return invoke(out, message, message_size, [&] {
     if (!row_fn) {
       smkov::fail("A native row function pointer is required.");
@@ -493,8 +491,8 @@ int32_t smkov_v1_bind_native(smkov_v1_row_fn row_fn, smkov_v1_points_fn points_f
     check_array(par, par_count, "parameters");
     auto x_copy = std::make_shared<std::vector<double>>(
         x_count > 0 ? std::vector<double>(x, x + x_count) : std::vector<double>{0.0});
-    auto par_copy = std::make_shared<std::vector<double>>(
-        par_count + smkov::runtime::kParGuardSize, std::numeric_limits<double>::quiet_NaN());
+    auto par_copy = std::make_shared<std::vector<double>>(par_count + smkov::runtime::kParGuardSize,
+                                                          std::numeric_limits<double>::quiet_NaN());
     if (par_count > 0) {
       std::memcpy(par_copy->data(), par, par_count * sizeof(double));
     }
