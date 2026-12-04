@@ -295,10 +295,10 @@ inline std::size_t count_rows(const Source& source, std::size_t max_rows, Poll&&
 inline std::size_t state_rows(const StateSource& source, bool portfolio, std::size_t max_rows) {
   detail::check_state(source);
   const detail::AxisSelection ax = detail::select_axes(source);
-  std::size_t rows = detail::checked_mul(ax.n_t, ax.n_s, max_rows);
-  if (!portfolio)
-    rows = detail::checked_mul(rows, ax.n_b, max_rows);
-  return rows;
+  constexpr const char* kMessage =
+      "A probability table has more rows than a column can hold; select fewer rows.";
+  const auto rows = smkov::detail::checked_size_product(ax.n_t, ax.n_s, max_rows, kMessage);
+  return portfolio ? rows : smkov::detail::checked_size_product(rows, ax.n_b, max_rows, kMessage);
 }
 
 // Write a per-individual state probability frame (occupancy, marginal density,

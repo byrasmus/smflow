@@ -18,6 +18,7 @@
 #include <string>
 #include <vector>
 
+#include "detail/checked_size.h"
 #include "error.h"
 #include "plan.h"
 
@@ -77,12 +78,8 @@ inline void check_individuals(const std::size_t* sel, std::size_t sel_count,
   }
 }
 
-inline std::size_t checked_mul(std::size_t a, std::size_t b, std::size_t max_rows) {
-  if (a != 0 && b > max_rows / a) {
-    fail("A view frame has more rows than a column can hold; select fewer rows.");
-  }
-  return a * b;
-}
+inline constexpr const char* kRowLimit =
+    "A view frame has more rows than a column can hold; select fewer rows.";
 
 }  // namespace detail
 
@@ -150,7 +147,8 @@ inline std::size_t streamed_rows(int intervals, int individuals, std::size_t max
 // Row count for a selected interval window and individual subset.
 inline std::size_t selected_streamed_rows(std::size_t interval_count, std::size_t individual_count,
                                           std::size_t max_rows) {
-  return detail::checked_mul(interval_count, individual_count, max_rows);
+  return smkov::detail::checked_size_product(interval_count, individual_count, max_rows,
+                                             detail::kRowLimit);
 }
 
 // Write the keys of a streamed view: `write_id(row, individual)` for each
@@ -269,7 +267,9 @@ inline std::size_t cashflow_leaf_rows(const CashflowSelection& sel, bool streame
   const bool all_b = sel.individuals_sel.empty();
   const std::size_t n_b = all_b ? sel.individuals : sel.individuals_sel.size();
   if (streamed) {
-    return sel.portfolio ? win.count() : detail::checked_mul(win.count(), n_b, max_rows);
+    return sel.portfolio
+               ? win.count()
+               : smkov::detail::checked_size_product(win.count(), n_b, max_rows, detail::kRowLimit);
   }
   if (sel.portfolio) {
     if (n_b == 0)
