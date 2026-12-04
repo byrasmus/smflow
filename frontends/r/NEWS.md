@@ -16,3 +16,5 @@ First public release.
 - Use the shared C++17 engine from R, C++, and the versioned C interface.
   The documentation includes a fitted R projection, matching C and C++
   portfolio examples, and a live notebook for performance and numerical parity.
+- Guides cover rates from data, valuation, long horizons, validation, and surrender
+  and paid-up policies in `vignette("policyholder-behaviour")`.

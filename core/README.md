@@ -47,6 +47,10 @@ keeps opposite signed zeros distinct in floating-point group keys, since
 model functions can distinguish them.
 Portfolio probability assembly reserves the initial time row and caps the
 recorded intervals to fit the remaining output extent.
+Probability and cashflow assembly check the output size and bucket metadata
+before writing. Each individual belongs to at most one contributing bucket.
+Pass a buffer of the size returned by `portfolio::probability_assembly_size()`
+or `portfolio::cashflow_assembly_size()`.
 
 `plan::describe_grid()` validates the same inputs as `plan::make_grid()` and
 returns the grid sizes and limits. Its point arrays are empty. Use it for

@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <limits>
 #include <vector>
 
@@ -249,6 +250,57 @@ void check_portfolio_probability_assembly() {
         "probability assembly clamps a maximum step count before adding the initial time");
 }
 
+void check_portfolio_assembly_rejects_invalid_input_before_writing() {
+  using namespace smkov::portfolio;
+  const double missing = std::numeric_limits<double>::quiet_NaN();
+  const int initial_values[] = {2, 1};
+  const int negative_horizon[] = {-2};
+  const int first[] = {0};
+  const int repeated[] = {0, 0};
+  const int out_of_range[] = {2};
+  const double input[] = {1.0, 0.5};
+  const double sentinel = 7.0;
+  double out[] = {sentinel, sentinel, sentinel, sentinel};
+  const auto untouched = [&] {
+    return std::all_of(std::begin(out), std::end(out),
+                       [&](double value) { return value == sentinel; });
+  };
+  const auto reset = [&] { std::fill(std::begin(out), std::end(out), sentinel); };
+  check(throws([&] {
+          assemble_probability_cm({{input, first, 1, 2, nullptr, 1, 1}}, negative_horizon, 1, 1, 2,
+                                  1, 1, missing, out);
+        }) &&
+            untouched(),
+        "negative probability horizons are rejected before writing output");
+  reset();
+
+  constexpr int kExtent = 1 << 30;
+  check(throws([&] {
+          assemble_probability_cm({}, nullptr, kExtent, 1, kExtent, 16, 1, missing, out);
+        }) &&
+            untouched(),
+        "portfolio probability extents that wrap to zero are rejected");
+  reset();
+
+  check(throws([&] {
+          const std::vector<ProbabilityBucketView> overlapping{{input, first, 1, 2, nullptr, 1, 1},
+                                                               {input, first, 1, 2, nullptr, 1, 1}};
+          assemble_probability_cm(overlapping, initial_values, 2, 1, 2, 1, 1, missing, out);
+        }) &&
+            untouched(),
+        "overlapping probability buckets cannot write the same individual's output");
+  reset();
+
+  check(
+      throws([&] { assemble_cashflow_2d_cm({{input, repeated, 2, 1}}, 1, 2, out); }) && untouched(),
+      "streamed cashflow bucket indices must be unique before writing output");
+  reset();
+
+  check(throws([&] { assemble_cashflow_1d_cm({{input, out_of_range, 1, 0}}, 2, out); }) &&
+            untouched(),
+        "terminal cashflow bucket indices must be in range before writing output");
+}
+
 }  // namespace
 
 int main() {
@@ -256,6 +308,7 @@ int main() {
   check_portfolio_initial_groups();
   check_portfolio_index_limits();
   check_portfolio_probability_assembly();
+  check_portfolio_assembly_rejects_invalid_input_before_writing();
   if (failures == 0)
     std::printf("all portfolio planning checks passed\n");
   return failures == 0 ? 0 : 1;

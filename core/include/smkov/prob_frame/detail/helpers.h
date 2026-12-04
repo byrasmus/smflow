@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <vector>
 
+#include "../../detail/checked_size.h"
 #include "../../error.h"
 #include "../../plan.h"
 
@@ -92,13 +93,6 @@ inline AxisSelection select_axes(const S& source) {
   ax.n_b = ax.all_b ? source.individuals : source.individuals_sel.size();
   ax.n_s = ax.all_s ? source.states : source.states_sel.size();
   return ax;
-}
-
-inline std::size_t checked_mul(std::size_t a, std::size_t b, std::size_t max_rows) {
-  if (a != 0 && b > max_rows / a) {
-    fail("A probability table has more rows than a column can hold; select fewer rows.");
-  }
-  return a * b;
 }
 
 }  // namespace detail

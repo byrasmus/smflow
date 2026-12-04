@@ -22,6 +22,7 @@
 
 using namespace Rcpp;
 namespace plan = smkov::plan;
+namespace portfolio = smkov::portfolio;
 
 namespace {
 
@@ -31,6 +32,24 @@ SEXP limit_value(const plan::Limit& l) {
 
 std::vector<int> indices(const IntegerVector& x) {
   return std::vector<int>(x.begin(), x.end());
+}
+
+int assembly_index_count(R_xlen_t count) {
+  if (count > std::numeric_limits<int>::max()) {
+    stop("Too many individuals for one portfolio output. Split the portfolio into smaller sets.");
+  }
+  return static_cast<int>(count);
+}
+
+void zero_based_indices(const IntegerVector& input, std::vector<int>& output) {
+  output.resize(static_cast<std::size_t>(input.size()));
+  std::transform(input.begin(), input.end(), output.begin(), [](int index) {
+    // R's NA_INTEGER is INT_MIN. Check before subtracting the one-based offset.
+    if (index <= 0) {
+      stop("internal: portfolio indices must be positive integers");
+    }
+    return index - 1;
+  });
 }
 
 std::vector<plan::InitialMassColumn<const double>> mass_columns(const List& masses) {
@@ -597,50 +616,52 @@ SEXP sm_assemble_portfolio_prob(List bucket_arrays, List bucket_indices, List st
   const std::size_t nb = static_cast<std::size_t>(bucket_arrays.size());
   if (static_cast<std::size_t>(bucket_indices.size()) != nb)
     stop("internal: bucket array and index list lengths differ");
-  const int n = static_cast<int>(n_steps.size());
-  std::vector<smkov::portfolio::ProbabilityBucketView> views(nb);
+  if (rank < 2 || rank > 4 || (rank == 2 && s_all != 1) || (rank < 4 && kr_max != 1)) {
+    stop("internal: invalid portfolio probability array rank");
+  }
+  const int n = assembly_index_count(n_steps.size());
+  std::size_t total = 0;
+  SM_R_ERRORS(total = portfolio::probability_assembly_size(n, t_max, s_all, kr_max, R_XLEN_T_MAX);)
+  std::vector<portfolio::ProbabilityBucketView> views(nb);
   std::vector<std::vector<int>> idx_hold(nb);
   std::vector<std::vector<int>> smap_hold(nb);
 
   for (std::size_t bi = 0; bi < nb; ++bi) {
     IntegerVector idx = bucket_indices[static_cast<R_xlen_t>(bi)];
-    idx_hold[bi].resize(static_cast<std::size_t>(idx.size()));
-    for (R_xlen_t j = 0; j < idx.size(); ++j)
-      idx_hold[bi][static_cast<std::size_t>(j)] = idx[j] - 1;
-    views[bi].indices = idx_hold[bi].data();
-    views[bi].count = static_cast<int>(idx.size());
+    auto& view = views[bi];
+    view.count = assembly_index_count(idx.size());
+    zero_based_indices(idx, idx_hold[bi]);
+    view.indices = idx_hold[bi].data();
 
     SEXP arr = bucket_arrays[static_cast<R_xlen_t>(bi)];
     if (Rf_isNull(arr))
       continue;
     if (TYPEOF(arr) != REALSXP)
       stop("internal: bucket probability must be numeric");
-    SEXP dim_sexp = Rf_getAttrib(arr, R_DimSymbol);
-    if (Rf_isNull(dim_sexp))
-      stop("internal: bucket probability missing dim");
-    const int* d = INTEGER(dim_sexp);
-    const int nd = Rf_length(dim_sexp);
-    views[bi].data = REAL(arr);
-    views[bi].r_bk = d[0];
-    views[bi].s_bk = (nd >= 3) ? d[2] : 1;
-    views[bi].kr_bk = (nd >= 4) ? d[3] : 1;
+    SEXP dims = Rf_getAttrib(arr, R_DimSymbol);
+    if (TYPEOF(dims) != INTSXP || Rf_length(dims) != rank || INTEGER(dims)[1] != view.count) {
+      stop("internal: bucket probability array dimensions do not match its rank or individuals");
+    }
+    const int* shape = INTEGER(dims);
+    view.r_bk = shape[0];
+    view.s_bk = (rank >= 3) ? shape[2] : 1;
+    view.kr_bk = (rank >= 4) ? shape[3] : 1;
     if (state_maps.size() > static_cast<R_xlen_t>(bi) &&
         !Rf_isNull(state_maps[static_cast<R_xlen_t>(bi)])) {
       IntegerVector smap = state_maps[static_cast<R_xlen_t>(bi)];
-      smap_hold[bi].resize(static_cast<std::size_t>(smap.size()));
-      for (R_xlen_t j = 0; j < smap.size(); ++j)
-        smap_hold[bi][static_cast<std::size_t>(j)] = smap[j] - 1;
-      views[bi].state_map = smap_hold[bi].data();
+      if (smap.size() != view.s_bk) {
+        stop("internal: bucket probability state map length does not match its states");
+      }
+      zero_based_indices(smap, smap_hold[bi]);
+      view.state_map = smap_hold[bi].data();
     }
+    view.data = REAL(arr);
   }
 
-  const R_xlen_t total = static_cast<R_xlen_t>(t_max) * static_cast<R_xlen_t>(n) *
-                         static_cast<R_xlen_t>(s_all) * static_cast<R_xlen_t>(kr_max);
-  NumericVector out(total);
+  NumericVector out(no_init(static_cast<R_xlen_t>(total)));
   bool ok = false;
-  SM_R_ERRORS(ok = smkov::portfolio::assemble_probability_cm(views, n_steps.begin(), n, rec_every,
-                                                             t_max, s_all, kr_max, NA_REAL,
-                                                             out.begin());)
+  SM_R_ERRORS(ok = portfolio::assemble_probability_cm(views, n_steps.begin(), n, rec_every, t_max,
+                                                      s_all, kr_max, NA_REAL, out.begin());)
   if (!ok) {
     stop("The solve produced non-finite values in `%s` within policy horizon.", label.c_str());
   }
@@ -661,49 +682,46 @@ SEXP sm_assemble_portfolio_cf(List bucket_leaves, List bucket_indices, int r_max
   const std::size_t nb = static_cast<std::size_t>(bucket_leaves.size());
   if (static_cast<std::size_t>(bucket_indices.size()) != nb)
     stop("internal: cashflow leaf and index list lengths differ");
-  std::vector<smkov::portfolio::CashflowBucketView> views(nb);
+  std::size_t total = 0;
+  SM_R_ERRORS(total = portfolio::cashflow_assembly_size(n, is_matrix ? r_max : 1, R_XLEN_T_MAX);)
+  std::vector<portfolio::CashflowBucketView> views(nb);
   std::vector<std::vector<int>> idx_hold(nb);
 
   for (std::size_t bi = 0; bi < nb; ++bi) {
     IntegerVector idx = bucket_indices[static_cast<R_xlen_t>(bi)];
-    idx_hold[bi].resize(static_cast<std::size_t>(idx.size()));
-    for (R_xlen_t j = 0; j < idx.size(); ++j)
-      idx_hold[bi][static_cast<std::size_t>(j)] = idx[j] - 1;
-    views[bi].indices = idx_hold[bi].data();
-    views[bi].count = static_cast<int>(idx.size());
+    auto& view = views[bi];
+    view.count = assembly_index_count(idx.size());
+    zero_based_indices(idx, idx_hold[bi]);
+    view.indices = idx_hold[bi].data();
 
     SEXP leaf = bucket_leaves[static_cast<R_xlen_t>(bi)];
     if (Rf_isNull(leaf))
       continue;
     if (TYPEOF(leaf) != REALSXP)
       stop("internal: cashflow leaf must be numeric");
-    views[bi].data = REAL(leaf);
     if (is_matrix) {
-      SEXP dim_sexp = Rf_getAttrib(leaf, R_DimSymbol);
-      if (Rf_isNull(dim_sexp))
-        stop("internal: streamed cashflow leaf missing dim");
-      views[bi].r_bk = INTEGER(dim_sexp)[0];
+      SEXP dims = Rf_getAttrib(leaf, R_DimSymbol);
+      if (TYPEOF(dims) != INTSXP || Rf_length(dims) != 2 || INTEGER(dims)[1] != view.count) {
+        stop("internal: streamed cashflow dimensions do not match the bucket individuals");
+      }
+      view.r_bk = INTEGER(dims)[0];
+    } else if (XLENGTH(leaf) != view.count) {
+      stop("internal: terminal cashflow length does not match the bucket individuals");
     }
+    view.data = REAL(leaf);
   }
 
+  NumericVector out(no_init(static_cast<R_xlen_t>(total)));
   bool ok = false;
-  if (is_matrix) {
-    NumericVector out(static_cast<R_xlen_t>(r_max) * static_cast<R_xlen_t>(n));
-    SM_R_ERRORS(ok = smkov::portfolio::assemble_cashflow_2d_cm(views, r_max, n, out.begin());)
-    if (!ok) {
-      stop(
-          "The solve produced non-finite values in `cashflows`; check intensities and payments for "
-          "overflow or invalid values.");
-    }
-    out.attr("dim") = IntegerVector::create(r_max, n);
-    return out;
-  }
-  NumericVector out(static_cast<R_xlen_t>(n));
-  SM_R_ERRORS(ok = smkov::portfolio::assemble_cashflow_1d_cm(views, n, out.begin());)
+  SM_R_ERRORS(ok = is_matrix ? portfolio::assemble_cashflow_2d_cm(views, r_max, n, out.begin())
+                             : portfolio::assemble_cashflow_1d_cm(views, n, out.begin());)
   if (!ok) {
     stop(
         "The solve produced non-finite values in `cashflows`; check intensities and payments for "
         "overflow or invalid values.");
+  }
+  if (is_matrix) {
+    out.attr("dim") = IntegerVector::create(r_max, n);
   }
   return out;
 }

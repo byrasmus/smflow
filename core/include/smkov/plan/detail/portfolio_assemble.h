@@ -8,11 +8,10 @@
 #include <atomic>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <limits>
 #include <vector>
 
-#include "../../error.h"
+#include "../../detail/checked_size.h"
 #include "../../parallel.h"
 
 namespace smkov {
@@ -44,44 +43,128 @@ struct CashflowBucketView {
   int r_bk = 0;  // recorded intervals in `data` (ignored for 1D terminal)
 };
 
+namespace detail {
+
+// Bound both the allocation's byte size and pointer arithmetic within it.
+constexpr std::size_t kMaxOutputValues =
+    static_cast<std::size_t>(std::numeric_limits<std::ptrdiff_t>::max()) / sizeof(double);
+constexpr std::size_t kParallelOutputValues = 65536;
+
+inline std::size_t output_product(std::size_t left, std::size_t right, std::size_t max_values,
+                                  const char* message) {
+  return smkov::detail::checked_size_product(left, right, std::min(max_values, kMaxOutputValues),
+                                             message);
+}
+
+inline void fill_output(double* out, std::size_t size, double value, int threads) {
+  if (size == 0) {
+    return;
+  }
+  if (threads > 1 && size >= kParallelOutputValues) {
+    threading::for_static(threads, size, [&](int, std::size_t begin, std::size_t end) {
+      std::fill(out + begin, out + end, value);
+    });
+  } else {
+    std::fill(out, out + size, value);
+  }
+}
+
+template <class Visit>
+void validate_indices(const int* indices, int count, int individuals, Visit visit) {
+  if (count < 0 || count > individuals || (count > 0 && indices == nullptr)) {
+    fail("internal: invalid portfolio bucket individual count or indices");
+  }
+  for (int member = 0; member < count; ++member) {
+    const int individual = indices[member];
+    if (individual < 0 || individual >= individuals) {
+      fail("internal: bucket individual index out of bounds");
+    }
+    visit(individual);
+  }
+}
+
+inline void validate_cashflow_buckets(const std::vector<CashflowBucketView>& buckets, int n,
+                                      int rows, bool streamed) {
+  std::vector<unsigned char> seen(buckets.empty() ? 0u : static_cast<std::size_t>(n));
+  for (const auto& bucket : buckets) {
+    if (bucket.count == 0 || bucket.data == nullptr) {
+      continue;
+    }
+    if (streamed && (bucket.r_bk < 0 || bucket.r_bk > rows)) {
+      fail("internal: invalid cashflow bucket view");
+    }
+    validate_indices(bucket.indices, bucket.count, n, [&](int individual) {
+      if (seen[individual]) {
+        fail("internal: portfolio cashflow buckets contain a repeated individual");
+      }
+      seen[individual] = 1;
+    });
+  }
+}
+
+}  // namespace detail
+
+// Count values before allocating an output. A binding can impose its own limit.
+inline std::size_t probability_assembly_size(int n, int times, int states, int cells,
+                                             std::size_t max_values = detail::kMaxOutputValues) {
+  if (n < 0 || times < 1 || states < 1 || cells < 1) {
+    fail("internal: invalid portfolio probability assembly dimensions");
+  }
+  constexpr const char* kMessage =
+      "Portfolio probability output is too large. Use fewer individuals, a shorter horizon, "
+      "or a smaller probability output.";
+  const auto rows = detail::output_product(n, times, max_values, kMessage);
+  const auto state_values = detail::output_product(rows, states, max_values, kMessage);
+  return detail::output_product(state_values, cells, max_values, kMessage);
+}
+
+inline std::size_t cashflow_assembly_size(int n, int rows,
+                                          std::size_t max_values = detail::kMaxOutputValues) {
+  if (n < 0 || rows < 0) {
+    fail("internal: invalid portfolio cashflow dimensions");
+  }
+  return detail::output_product(n, rows, max_values,
+                                "Portfolio cashflow output is too large. Use fewer individuals, "
+                                "a shorter horizon, or a terminal cashflow view.");
+}
+
 // Assemble bucket probability arrays into column-major `out` of shape
 // [t_max, n, s_all, kr_max], zero-filling unreachable states and cells >= kr_bk
 // within each individual's horizon `mv = min(t_max, n_steps[i] / rec_every + 1)`,
 // setting post-horizon cells `[mv, t_max)` to `na_sentinel`, and validating that
 // every in-horizon cell written from bucket data is finite.
+// Views must name disjoint individuals and unique states per bucket. Callers
+// supply buffers spanning the dimensions in each view and an output of the
+// checked size above. Invalid metadata is rejected before the first write.
 // Returns true if all in-horizon values are finite; false otherwise.
 inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& buckets,
                                     const int* n_steps, int n, int rec_every, int t_max, int s_all,
                                     int kr_max, double na_sentinel, double* out) {
-  if (n < 0 || t_max < 1 || s_all < 1 || kr_max < 1 || rec_every < 1) {
-    fail("internal: invalid portfolio probability assembly dimensions");
+  const auto total = probability_assembly_size(n, t_max, s_all, kr_max);
+  if (rec_every < 1 || (total != 0 && out == nullptr)) {
+    fail("internal: invalid portfolio probability recording interval or output buffer");
   }
   const std::size_t t_u = static_cast<std::size_t>(t_max);
   const std::size_t n_u = static_cast<std::size_t>(n);
   const std::size_t s_u = static_cast<std::size_t>(s_all);
-  const std::size_t k_u = static_cast<std::size_t>(kr_max);
-  const std::size_t total = t_u * n_u * s_u * k_u;
-  const auto recorded_rows = [=](int individual) {
-    // Clamp the interval count before adding the row for time zero.
-    return std::min(n_steps[individual] / rec_every, t_max - 1) + 1;
-  };
-  const int max_t = std::max(1, smkov::threading::max_threads());
-  if (max_t > 1 && total >= 65536u) {
-    smkov::threading::for_static(max_t, total, [&](int, std::size_t beg, std::size_t end) {
-      std::fill(out + beg, out + end, na_sentinel);
-    });
-  } else {
-    std::fill(out, out + total, na_sentinel);
-  }
 
-  // Validate all bucket metadata and global indices up front (no exceptions inside parallel regions).
+  // Zero denotes an unvisited individual. Every valid horizon includes time zero.
+  std::vector<int> recorded_rows(buckets.empty() ? 0u : n_u);
+  std::vector<unsigned char> seen_states;
   for (const auto& bk : buckets) {
-    if (bk.count < 0)
-      fail("internal: negative bucket individual count");
-    if (bk.count == 0)
+    if (bk.count == 0) {
       continue;
-    if (bk.indices == nullptr)
-      fail("internal: missing bucket indices");
+    }
+    detail::validate_indices(bk.indices, bk.count, n, [&](int individual) {
+      if (n_steps == nullptr || n_steps[individual] < 0) {
+        fail("internal: portfolio probability horizons must have non-negative step counts");
+      }
+      if (recorded_rows[individual] != 0) {
+        fail("internal: portfolio probability buckets contain a repeated individual");
+      }
+      // Clamp the interval count before adding the row for time zero.
+      recorded_rows[individual] = std::min(n_steps[individual] / rec_every, t_max - 1) + 1;
+    });
     if (bk.data != nullptr) {
       if (bk.r_bk < 0 || bk.r_bk > t_max || bk.s_bk < 0 || bk.s_bk > s_all || bk.kr_bk < 0 ||
           bk.kr_bk > kr_max) {
@@ -90,19 +173,21 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
       if (bk.s_bk > 0 && bk.state_map == nullptr && s_all > 1) {
         fail("internal: missing bucket state map");
       }
+      seen_states.assign(s_u, 0);
       for (int ls = 0; ls < bk.s_bk; ++ls) {
         const int gs = bk.state_map != nullptr ? bk.state_map[ls] : ls;
         if (gs < 0 || gs >= s_all)
           fail("internal: bucket state index out of bounds");
+        if (seen_states[gs]) {
+          fail("internal: portfolio probability bucket contains a repeated state");
+        }
+        seen_states[gs] = 1;
       }
-    }
-    for (int m = 0; m < bk.count; ++m) {
-      const int gi = bk.indices[m];
-      if (gi < 0 || gi >= n)
-        fail("internal: bucket individual index out of bounds");
     }
   }
 
+  const int max_t = threading::max_threads();
+  detail::fill_output(out, total, na_sentinel, max_t);
   std::atomic<bool> all_ok{true};
   auto process_bucket = [&](const ProbabilityBucketView& bk) {
     if (bk.count == 0)
@@ -130,7 +215,7 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
           const std::size_t src_s_base = src_k_base + static_cast<std::size_t>(ls) * cnt_u * r_bk_u;
           for (int m = 0; m < bk.count; ++m) {
             const int gi = bk.indices[m];
-            const int mv = recorded_rows(gi);
+            const int mv = recorded_rows[gi];
             const int copy_rows = std::min(bk.r_bk, mv);
             double* dst = out + dst_s_base + static_cast<std::size_t>(gi) * t_u;
             const double* src = bk.data + src_s_base + static_cast<std::size_t>(m) * r_bk_u;
@@ -166,7 +251,7 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
         const std::size_t dst_s_base = dst_k_base + static_cast<std::size_t>(gs) * n_u * t_u;
         for (int m = 0; m < bk.count; ++m) {
           const int gi = bk.indices[m];
-          const int mv = recorded_rows(gi);
+          const int mv = recorded_rows[gi];
           double* dst = out + dst_s_base + static_cast<std::size_t>(gi) * t_u;
           std::fill(dst, dst + mv, 0.0);
         }
@@ -177,8 +262,8 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
     }
   };
 
-  if (max_t > 1 && buckets.size() >= 2u && total >= 65536u) {
-    const int team = std::min(max_t, static_cast<int>(buckets.size()));
+  if (max_t > 1 && buckets.size() >= 2u && total >= detail::kParallelOutputValues) {
+    const int team = static_cast<int>(std::min<std::size_t>(max_t, buckets.size()));
     smkov::threading::for_static(team, buckets.size(), [&](int, std::size_t beg, std::size_t end) {
       for (std::size_t bi = beg; bi < end; ++bi) {
         process_bucket(buckets[bi]);
@@ -194,34 +279,20 @@ inline bool assemble_probability_cm(const std::vector<ProbabilityBucketView>& bu
 
 // Assemble bucket streamed cashflow matrices [r_bk, count] into zero-initialized
 // column-major `out` of shape [r_max, n]. Returns true if all copied values are
-// finite.
+// finite. Buckets with data must name disjoint individuals.
 inline bool assemble_cashflow_2d_cm(const std::vector<CashflowBucketView>& buckets, int r_max,
                                     int n, double* out) {
-  if (r_max < 0 || n < 0)
-    fail("internal: invalid portfolio cashflow dimensions");
+  const auto total = cashflow_assembly_size(n, r_max);
+  if (total != 0 && out == nullptr) {
+    fail("internal: missing portfolio cashflow output buffer");
+  }
   const std::size_t r_u = static_cast<std::size_t>(r_max);
-  const std::size_t n_u = static_cast<std::size_t>(n);
-  const std::size_t total = r_u * n_u;
-  const int max_t = std::max(1, smkov::threading::max_threads());
-  if (max_t > 1 && total >= 65536u) {
-    smkov::threading::for_static(max_t, total, [&](int, std::size_t beg, std::size_t end) {
-      std::fill(out + beg, out + end, 0.0);
-    });
-  } else {
-    std::fill(out, out + total, 0.0);
+  detail::validate_cashflow_buckets(buckets, n, r_max, true);
+  if (total == 0) {
+    return true;
   }
-  for (const auto& bk : buckets) {
-    if (bk.count == 0 || bk.data == nullptr)
-      continue;
-    if (bk.count < 0 || bk.r_bk < 0 || bk.r_bk > r_max || bk.indices == nullptr) {
-      fail("internal: invalid cashflow bucket view");
-    }
-    for (int m = 0; m < bk.count; ++m) {
-      const int gi = bk.indices[m];
-      if (gi < 0 || gi >= n)
-        fail("internal: bucket individual index out of bounds");
-    }
-  }
+  const int max_t = threading::max_threads();
+  detail::fill_output(out, total, 0.0, max_t);
   std::atomic<bool> all_ok{true};
   auto process_bk = [&](const CashflowBucketView& bk) {
     if (bk.count == 0 || bk.data == nullptr)
@@ -250,8 +321,8 @@ inline bool assemble_cashflow_2d_cm(const std::vector<CashflowBucketView>& bucke
     if (!local_ok)
       all_ok.store(false, std::memory_order_relaxed);
   };
-  if (max_t > 1 && buckets.size() >= 2u && total >= 65536u) {
-    const int team = std::min(max_t, static_cast<int>(buckets.size()));
+  if (max_t > 1 && buckets.size() >= 2u && total >= detail::kParallelOutputValues) {
+    const int team = static_cast<int>(std::min<std::size_t>(max_t, buckets.size()));
     smkov::threading::for_static(team, buckets.size(), [&](int, std::size_t beg, std::size_t end) {
       for (std::size_t bi = beg; bi < end; ++bi)
         process_bk(buckets[bi]);
@@ -264,23 +335,23 @@ inline bool assemble_cashflow_2d_cm(const std::vector<CashflowBucketView>& bucke
 }
 
 // Assemble bucket terminal cashflow vectors [count] into zero-initialized `out`
-// of length `n`. Returns true if all copied values are finite.
+// of length `n`. Returns true if all copied values are finite. Buckets with
+// data must name disjoint individuals.
 inline bool assemble_cashflow_1d_cm(const std::vector<CashflowBucketView>& buckets, int n,
                                     double* out) {
-  if (n < 0)
-    fail("internal: invalid portfolio cashflow length");
-  std::fill(out, out + static_cast<std::size_t>(n), 0.0);
+  const auto total = cashflow_assembly_size(n, 1);
+  if (total != 0 && out == nullptr) {
+    fail("internal: missing portfolio cashflow output buffer");
+  }
+  detail::validate_cashflow_buckets(buckets, n, 1, false);
+  detail::fill_output(out, total, 0.0, 1);
   bool all_ok = true;
   for (const auto& bk : buckets) {
     if (bk.count == 0 || bk.data == nullptr)
       continue;
-    if (bk.count < 0 || bk.indices == nullptr)
-      fail("internal: invalid cashflow bucket view");
     double sum = 0.0;
     for (int m = 0; m < bk.count; ++m) {
       const int gi = bk.indices[m];
-      if (gi < 0 || gi >= n)
-        fail("internal: bucket individual index out of bounds");
       const double v = bk.data[m];
       out[gi] = v;
       sum += v;
