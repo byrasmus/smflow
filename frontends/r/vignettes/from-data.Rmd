@@ -233,13 +233,33 @@ tabled <- solve_model(
 signif(drop(tabled$outputs$onset_pv) / drop(res$outputs$onset_pv) - 1, 2)
 ```
 
+To predict many rows from a `stats::glm()` fit outside a projection, convert it
+with `as_sm_glm()`. Nothing is fitted again. `predict()` then reads the columns
+of `newdata` in C++ and skips the model matrix, which `stats::predict.glm()`
+builds with one row for each row of `newdata`. The predictions and standard
+errors are the same:
+
+```{r}
+fit_r <- stats::glm(stats::formula(fit), family = poisson(), data = train)
+fast <- as_sm_glm(fit_r)
+rows <- data.frame(attained_age = c(40, 50, 60), duration = 5, exposure = 1)
+cbind(
+  stats = predict(fit_r, rows, type = "response"),
+  converted = predict(fast, rows, type = "response"),
+  standard_error = predict(fast, rows, type = "response", se.fit = TRUE)$se.fit
+)
+```
+
 ```{r check-fitted-projection, include = FALSE}
 final <- res$outputs$occupancy[16, , ]
 onset_pv <- drop(res$outputs$onset_pv)
-fit_r <- stats::glm(stats::formula(fit), family = poisson(), data = train)
 prediction_rows <- data.frame(attained_age = age_grid, duration = 5, exposure = 1)
 rate_r <- predict(fit_r, newdata = prediction_rows, type = "response")
+se_r <- predict(fit_r, rows, se.fit = TRUE)$se.fit
+se_converted <- predict(fast, rows, se.fit = TRUE)$se.fit
 stopifnot(
+  "The converted fit predicts as the R GLM" =
+    max(abs(se_converted / se_r - 1)) < 1e-8,
   "The native fit agrees with the R GLM on annual rates" =
     fit$converged && max(abs(rate_after_five - rate_r)) < 1e-8,
   "Each final occupancy distribution sums to one" =

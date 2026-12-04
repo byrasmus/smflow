@@ -1,5 +1,8 @@
 # smkov (development version)
 
+- `as_sm_glm()` converts a fit from `stats::glm()` or `MASS::glm.nb()` without
+  fitting again. `predict()` then runs in the C++ engine without the model matrix
+  of `newdata`, and the object is smaller to store.
 - Kernels for models where people only start in states, and nobody can enter
   one, compile with Apple Clang. These models used the slower generic kernel on
   macOS.
