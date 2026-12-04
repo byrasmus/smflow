@@ -48,6 +48,7 @@ and scalar, compiled and generic kernels, batches and single people, CPU and GPU
 | A copied rule that drifted | Grouped solves lost a sign, and an option was ignored for portfolios | Every fast path against the general one, for every option |
 | Input checked by a comparison | NaN passes `x < 0`, and a missing integer became a large index | Missing, NaN, infinite, negative and overflowing input at each public function |
 | Shared mutable state | Two fits at once mixed each other's GPU arguments | Two callers at the same time, and one against several threads |
+| Memory that is right by luck | Working arrays had 16-byte alignment, and AVX code needed 32. It crashed only where the allocator returned another address | The native tests under ASan and UBSan, and more than one platform |
 | A number rounded twice | A table built from memory differed from one built from the file | Computing published values from the stored file |
 
 ### How to look for them
@@ -77,6 +78,7 @@ and scalar, compiled and generic kernels, batches and single people, CPU and GPU
 - [ ] A refactor gives byte-identical generated code or bit-identical results.
 - [ ] Changes to IR passes, lowering, emitters, the evaluator or `fastmath` pass
       `smflow_random_programs 20000` from the CMake build, besides `ctest`.
+      Changes to the solvers or the planning pass `smflow_random_portfolios 1000`.
 - [ ] The same numbers come from AVX2 dispatch and `-DSMFLOW_NO_DISPATCH`, from
       the generic and the compiled kernel, from one and several threads, and from
       CPU and OpenCL. List the combinations you could not run.

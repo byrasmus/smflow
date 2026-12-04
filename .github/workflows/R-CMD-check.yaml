@@ -2,13 +2,14 @@
 #
 # To keep the Actions minutes down:
 # - on pull requests to main that are ready for review: the package check on
-#   Ubuntu without the tests that compile at run time, as on CRAN, and the whole
-#   test suite with them on Ubuntu (GCC, x86-64) and macOS (Clang, ARM64).
+#   Ubuntu without the tests that compile at run time, as on CRAN, the native
+#   tests under ASan and UBSan, and the whole test suite with those that compile
+#   on Ubuntu and Windows (GCC, x86-64) and macOS (Clang, ARM64).
 #   A longer check belongs in the jobs below;
 # - by hand only (Actions > R-CMD-check > Run workflow, or
-#   `gh workflow run R-CMD-check.yaml`), never on a schedule: macOS, Windows,
-#   R devel and the oldest supported R, Clang, and the tests of the compiled
-#   code under ASan and UBSan.
+#   `gh workflow run R-CMD-check.yaml`), never on a schedule: the package check
+#   on macOS, Windows, R devel and the oldest supported R and with Clang, and the
+#   R tests of the compiled code under ASan and UBSan.
 on:
   pull_request:
     branches: [main]
@@ -82,6 +83,28 @@ jobs:
             tail -n 100 smflow.Rcheck/tests/testthat.Rout.fail
           fi
 
+  # Invalid memory accesses and undefined behaviour often give the right numbers on
+  # one machine and a crash on another. These are the tests that need no R, so they
+  # build in minutes. They include random models and random IR programs, and the
+  # bounds checks of the standard library.
+  native-sanitizers:
+    if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || inputs.which == 'quick'
+    runs-on: ubuntu-latest
+    name: Native tests under sanitizers
+    timeout-minutes: 20
+    env:
+      UBSAN_OPTIONS: print_stacktrace=1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build-sanitize -DSMFLOW_BUILD_C_API=ON -DCMAKE_BUILD_TYPE=None             -DCMAKE_C_FLAGS="$FLAGS" -DCMAKE_CXX_FLAGS="$FLAGS -D_GLIBCXX_ASSERTIONS"
+          cmake --build build-sanitize --parallel
+        env:
+          FLAGS: -O1 -g1 -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=all
+      - name: Test
+        run: ctest --test-dir build-sanitize --output-on-failure --parallel 4
+
   # Every test, also the ones that CRAN skips: they compile kernels and R
   # functions at run time. A kernel that does not build falls back to a slower
   # path with the same numbers, so only these tests notice. GCC and Clang accept
@@ -90,11 +113,14 @@ jobs:
     if: (github.event_name == 'pull_request' && !github.event.pull_request.draft) || inputs.which == 'quick'
     runs-on: ${{ matrix.os }}
     name: Compiled kernels (${{ matrix.os }})
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
     env:
       NOT_CRAN: "true"
       TESTTHAT_PARALLEL: "TRUE"
@@ -106,6 +132,10 @@ jobs:
         if: runner.os == 'Linux'
         with:
           job: compiled
+      # An index out of range stops the test instead of reading other memory.
+      - name: Check the bounds of the standard library
+        if: runner.os == 'Linux'
+        run: sed -i 's/^CXX17FLAGS = -O2$/& -D_GLIBCXX_ASSERTIONS/' ~/.R/Makevars && grep GLIBCXX ~/.R/Makevars
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true

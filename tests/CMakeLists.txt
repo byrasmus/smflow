@@ -13,6 +13,7 @@ smflow_add_test(cohort_topology compiler/cohort_topology.cpp smflow::compiler)
 smflow_add_test(ir compiler/ir.cpp smflow::compiler)
 smflow_add_test(random_programs compiler/random_programs.cpp smflow::compiler)
 smflow_add_test(model runtime/model.cpp smflow::runtime)
+smflow_add_test(random_portfolios runtime/random_portfolios.cpp smflow::runtime)
 smflow_add_test(planning integration/planning.cpp smflow::runtime)
 
 if(MINGW AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND
