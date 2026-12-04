@@ -51,11 +51,11 @@ compares against character level names such as \code{sex == "M"}) or \code{"code
 (compares against 1-based integer factor codes such as \code{sex == 2}, which
 allows full IR/JIT/GPU compilation when passing numeric codes in \code{data}).
 When used inside \code{\link[=solve_model]{solve_model()}} or \code{\link[=sm_prepare]{sm_prepare()}}, \code{smflow} validates
-fitted factor levels, integer codes (\verb{1..nlevels}), and \code{cut()} break
-ranges before evaluating policy rates, including in buckets that reuse
-a portfolio plan.
-Calling the returned function directly in R evaluates without per-call
-checks.}
+fitted factor levels, integer codes (\verb{1..nlevels}), and fitted \code{cut()}
+intervals for direct covariates before evaluating policy rates. This also
+applies to buckets that reuse a portfolio plan.
+Computed \code{cut()} inputs that fall outside the fitted intervals give
+missing values. During a projection, missing rates are rejected.}
 
 \item{source}{Logical; if \code{TRUE}, returns the generated R function source
 code as a character string instead of a closure.}

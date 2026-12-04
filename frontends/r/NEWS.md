@@ -4,6 +4,8 @@
   preserves numeric bin codes and reused factor labels.
 - Portfolio buckets that reuse a plan validate the fitted factor levels, factor
   codes, and `cut()` bounds before evaluating rates.
+- Projections reject covariates in a `cut()` interval absent from the fitted data.
+  Computed `cut()` inputs outside the fitted intervals give a missing rate.
 - Large portfolios with a narrow range of horizons within each initial-state
   group take less time to plan, even when one group has much longer horizons.
 - Kernels for models where people only start in states, and nobody can enter

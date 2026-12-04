@@ -21,7 +21,7 @@ See [Answering questions](#answering-questions) for the corresponding guides.
   time since entering the state with `d = "duration"` when the fit used a
   duration column, and exposure with `constants = list(exposure = 1)` to
   obtain a rate per unit time. Supply fitted factor levels or codes and keep
-  policy covariates within the fitted `cut()` break ranges.
+  policy covariates in `cut()` intervals represented in the fit.
 - For supplied rates, use scalars, vectorized functions, or `sm_table()`.
   `intensity_from_model()` accepts a compatible predictor and a feature
   function. For an expensive predictor, consider `sm_table_from_model()`

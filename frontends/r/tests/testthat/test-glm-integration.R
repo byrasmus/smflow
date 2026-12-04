@@ -255,6 +255,33 @@ test_that("glm_to_r() preserves fitted cut() intervals and labels", {
   expect_no_error(sm_r(rate))
 })
 
+test_that("a cut() interval discarded by the fit has no fitted rate to project", {
+  train <- data.frame(x = c(0.25, 0.5, 2.25, 2.5), y = c(0.1, 0.1, 0.3, 0.3))
+  fit <- stats::lm(y ~ cut(x, breaks = c(0, 1, 2, 3)), data = train)
+  rate <- glm_to_r(fit)
+  points <- data.frame(x = c(0.75, 2.75))
+  expect_equal(rate(x = points$x), unname(stats::predict(fit, newdata = points)))
+
+  ss <- state_space(c("active", "dead"), "active -> dead")
+  model <- build_model(ss, list("active -> dead" = rate))
+  expect_error(
+    solve_model(model, "active", 1, 4, data = data.frame(x = 1.5), device = "cpu", threads = 1L),
+    "interval absent from the fitted data"
+  )
+})
+
+test_that("a mapped cut() excludes unfitted intervals and preserves vector inputs", {
+  train <- expand.grid(x = c(0.25, 0.5, 2.25, 2.5), age = c(1, 2))
+  train$y <- ifelse(train$x < 1, 0.1, 0.3) + 0.01 * train$age
+  fit <- stats::lm(y ~ cut(x, breaks = c(0, 1, 2, 3)) + age, data = train)
+  rate <- glm_to_r(fit, t = "x")
+
+  points <- data.frame(x = 0.75, age = c(1, 2))
+  expect_equal(rate(t = 0.75, age = points$age), unname(stats::predict(fit, newdata = points)))
+  expect_true(all(is.na(rate(t = c(1.5, 3.5), age = 1))))
+  expect_no_error(sm_r(rate))
+})
+
 test_that("glm_to_r() validates unseen levels, out-of-range codes, and cut() bounds per solve", {
   set.seed(11)
   n <- 300

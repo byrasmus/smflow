@@ -157,35 +157,45 @@ glm_to_r_emit_cut <- function(pred_expr, fitted_levels, data_class, subs, new_tm
   inputs <- all.vars(x_sub)
   bounds <- vapply(breaks, glm_fmt_num, "")
   lines <- paste0(xv, " <- ", deparse1(x_sub))
-  level_exprs <- glm_to_r_cut_indicators(xv, bounds, right, inc_low)
+  predicates <- glm_to_r_cut_predicates(xv, bounds, right, inc_low)
+  level_exprs <- sprintf("ifelse(%s, 1, 0)", predicates)
   if (identical(data_class, "numeric")) {
     code <- new_tmp(".bin")
-    # Exactly one interval contributes its code. Use 0 / 0 for the out-of-range
-    # result so the emitted expression also works in sm_r(), which rejects NA literals.
+    # Exactly one interval contributes its code. Zero means no interval matched.
     weighted <- paste(sprintf("%d * %s", seq_along(level_exprs), level_exprs), collapse = " + ")
-    lines <- c(
-      lines,
-      paste0(code, " <- ", weighted),
-      sprintf("%s <- ifelse(%s == 0, 0 / 0, %s)", code, code, code)
-    )
-    return(list(kind = "numeric", col_exprs = code, domain = dom, lines = lines, inputs = inputs))
+    return(list(
+      kind = "numeric",
+      col_exprs = code,
+      domain = dom,
+      lines = c(lines, paste0(code, " <- ", weighted)),
+      inputs = inputs,
+      valid = paste0(code, " > 0")
+    ))
   }
 
+  unfitted <- integer()
   if (length(fitted_levels) != length(level_exprs)) {
-    # A label can cover several intervals, and fitting can drop unused levels.
-    endpoints <- if (right) breaks[-1L] else breaks[-length(breaks)]
-    bins <- cut(
-      endpoints,
-      breaks = breaks,
-      labels = eval(mc$labels, envir = terms_env),
-      right = right,
-      include.lowest = inc_low,
-      dig.lab = eval(mc$dig.lab %||% 3L, envir = terms_env)
-    )
-    fitted_levels <- fitted_levels %||% levels(bins)
-    per_level <- split(level_exprs, factor(bins, levels = fitted_levels))
+    groups <- glm_to_r_cut_groups(mc, fitted_levels, breaks, right, inc_low, terms_env)
+    fitted_levels <- levels(groups)
+    unfitted <- which(is.na(groups))
+    if (!is.null(dom) && length(unfitted)) {
+      dom$breaks <- breaks
+      dom$unfitted_intervals <- unfitted
+    }
+    per_level <- split(level_exprs, groups)
+    if (any(lengths(per_level) == 0L)) {
+      sm_abort("glm_to_r(): `cut()` labels must match the fitted levels. Use the original labels.")
+    }
     level_exprs <- vapply(per_level, paste, "", collapse = " + ", USE.NAMES = FALSE)
     level_exprs <- paste0("(", level_exprs, ")")
+  }
+  valid <- if (is.null(dom)) {
+    # Computed variables can leave the fitted intervals during the projection.
+    if (length(unfitted)) {
+      paste(sprintf("(%s)", predicates[-unfitted]), collapse = " | ")
+    } else {
+      glm_to_r_cut_predicates(xv, bounds[c(1L, length(bounds))], right, inc_low)
+    }
   }
   list(
     kind = "factor",
@@ -196,16 +206,31 @@ glm_to_r_emit_cut <- function(pred_expr, fitted_levels, data_class, subs, new_tm
     was_logical = FALSE,
     domain = dom,
     lines = lines,
-    inputs = inputs
+    inputs = inputs,
+    valid = valid
   )
 }
 
-glm_to_r_cut_indicators <- function(x, bounds, right, include_lowest) {
+# A label can cover several intervals, and fitting can drop unused levels.
+glm_to_r_cut_groups <- function(call, fitted_levels, breaks, right, include_lowest, terms_env) {
+  endpoints <- if (right) breaks[-1L] else breaks[-length(breaks)]
+  bins <- cut(
+    endpoints,
+    breaks = breaks,
+    labels = eval(call$labels, envir = terms_env),
+    right = right,
+    include.lowest = include_lowest,
+    dig.lab = eval(call$dig.lab %||% 3L, envir = terms_env)
+  )
+  factor(bins, levels = fitted_levels %||% levels(bins))
+}
+
+glm_to_r_cut_predicates <- function(x, bounds, right, include_lowest) {
   intervals <- seq_len(length(bounds) - 1L)
   lower_op <- ifelse(!right | (include_lowest & intervals == 1L), ">=", ">")
   upper_op <- ifelse(right | (include_lowest & intervals == length(intervals)), "<=", "<")
   sprintf(
-    "ifelse((%s %s %s) & (%s %s %s), 1, 0)",
+    "(%s %s %s) & (%s %s %s)",
     x,
     lower_op,
     bounds[intervals],
