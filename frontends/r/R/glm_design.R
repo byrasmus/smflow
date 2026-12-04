@@ -139,9 +139,11 @@ glm_prepare_var_train <- function(val, var_name) {
     if (storage.mode(val) != "double") {
       storage.mode(val) <- "double"
     }
-    cn <- colnames(val)
-    if (is.null(cn)) {
-      cn <- as.character(seq_len(ncol(val)))
+    # stats::model.matrix() names a single column after the variable alone.
+    cn <- if (ncol(val) == 1L) {
+      ""
+    } else {
+      colnames(val) %||% as.character(seq_len(ncol(val)))
     }
     return(list(kind = "matrix", values = val, col_suffixes = cn, n_cols = ncol(val)))
   }

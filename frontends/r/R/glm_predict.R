@@ -47,7 +47,7 @@ predict.sm_glm <- function(
   spec <- object$sm_glm_spec
 
   if (is.null(newdata)) {
-    return(glm_predict_training(object, type, se.fit, dispersion))
+    return(glm_predict_training(object, type, se.fit, dispersion, terms, threads))
   }
   if (is.null(spec)) {
     # Fallback to stats::predict.glm() if object lacks sm_glm_spec.
@@ -63,6 +63,37 @@ predict.sm_glm <- function(
     ))
   }
 
+  call_offset <- if (!is.null(object$call$offset)) {
+    list(expr = object$call$offset, env = parent.frame())
+  }
+  glm_predict_rows(
+    object,
+    spec,
+    newdata,
+    type,
+    se.fit,
+    dispersion,
+    terms,
+    na.action,
+    threads,
+    call_offset
+  )
+}
+
+# Predictions on the rows of `newdata`, in which the expressions of
+# `spec$predvars` and `call_offset` are evaluated.
+glm_predict_rows <- function(
+  object,
+  spec,
+  newdata,
+  type,
+  se_fit,
+  dispersion,
+  terms,
+  na_action,
+  threads,
+  call_offset
+) {
   if (object$rank < length(object$coefficients)) {
     warning(
       "prediction from rank-deficient fit; attr(*, \"non-estim\") has doubtful cases",
@@ -78,14 +109,12 @@ predict.sm_glm <- function(
     env,
     attr(object$terms, "dataClasses"),
     threads = n_threads,
-    call_offset = if (!is.null(object$call$offset)) {
-      list(expr = object$call$offset, env = parent.frame())
-    }
+    call_offset = call_offset
   )
   disp <- glm_dispersion(object, dispersion)
   rn <- rownames(newdata)
 
-  na_fn <- na.action
+  na_fn <- na_action
   if (is.character(na_fn)) {
     na_fn <- get(na_fn, mode = "function")
   }
@@ -101,7 +130,7 @@ predict.sm_glm <- function(
       spec = spec,
       built = built,
       terms_arg = terms,
-      se_fit = se.fit,
+      se_fit = se_fit,
       disp = disp,
       n_threads = n_threads,
       rn = rn,
@@ -110,7 +139,7 @@ predict.sm_glm <- function(
     ))
   }
 
-  glm_predict_values(object, spec, built, type, se.fit, disp, n_threads, rn, has_na, drop_na)
+  glm_predict_values(object, spec, built, type, se_fit, disp, n_threads, rn, has_na, drop_na)
 }
 
 glm_predict_values <- function(
@@ -193,7 +222,7 @@ glm_predict_values <- function(
   )
 }
 
-glm_predict_training <- function(object, type, se_fit, dispersion) {
+glm_predict_training <- function(object, type, se_fit, dispersion, terms, threads) {
   if (!length(object$linear.predictors)) {
     sm_abort(
       "predict.sm_glm() without `newdata` requires `keep_fitted = TRUE` during sm_glm(). ",
@@ -202,13 +231,7 @@ glm_predict_training <- function(object, type, se_fit, dispersion) {
   }
   if (se_fit || identical(type, "terms")) {
     if (!is.null(object$model)) {
-      return(predict.sm_glm(
-        object,
-        newdata = object$model,
-        type = type,
-        se.fit = se_fit,
-        dispersion = dispersion
-      ))
+      return(glm_predict_model_frame(object, type, se_fit, dispersion, terms, threads))
     }
     sm_abort(
       "predict.sm_glm() with `se.fit = TRUE` or `type = 'terms'` requires `newdata` ",
@@ -221,6 +244,35 @@ glm_predict_training <- function(object, type, se_fit, dispersion) {
     object$linear.predictors
   }
   stats::napredict(object$na.action, values)
+}
+
+# A model frame holds the evaluated variables under their names, for example
+# the column `log(x)`, and the `offset` argument as `(offset)`. Its own
+# `na.action` carries the names of the dropped rows.
+glm_predict_model_frame <- function(object, type, se_fit, dispersion, terms, threads) {
+  spec <- object$sm_glm_spec
+  spec$predvars <- as.call(c(quote(list), lapply(spec$var_names, as.name)))
+  out <- glm_predict_rows(
+    object,
+    spec,
+    object$model,
+    type,
+    se_fit,
+    dispersion,
+    terms,
+    stats::na.pass,
+    threads,
+    call_offset = if (!is.null(object$model[["(offset)"]])) {
+      list(expr = as.name("(offset)"), env = emptyenv())
+    }
+  )
+  dropped <- attr(object$model, "na.action")
+  if (!se_fit) {
+    return(stats::napredict(dropped, out))
+  }
+  out$fit <- stats::napredict(dropped, out$fit)
+  out$se.fit <- stats::napredict(dropped, out$se.fit)
+  out
 }
 
 glm_prediction_term_indices <- function(terms_arg, all_labels) {
