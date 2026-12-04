@@ -1,6 +1,6 @@
 // Convert R keys and persisted choices for the shared CPU/GPU calibration.
 
-#include "../inst/include/smflow/runtime/thread_calibration.h"
+#include "../inst/include/smkov/runtime/thread_calibration.h"
 
 #include <Rcpp.h>
 
@@ -10,15 +10,15 @@
 #include <utility>
 #include <vector>
 
-#include "../inst/include/smflow/runtime/calibration_store.h"
+#include "../inst/include/smkov/runtime/calibration_store.h"
 #include "owned_external_pointer.h"
 
 namespace {
 
-using Calibration = smflow::threading::GroupThreadCalibrations;
+using Calibration = smkov::threading::GroupThreadCalibrations;
 
 SEXP thread_calibration_tag() {
-  return Rf_install("smflow_thread_calibration");
+  return Rf_install("smkov_thread_calibration");
 }
 
 Calibration& thread_calibration(SEXP handle) {
@@ -41,8 +41,7 @@ std::string_view thread_key_view(SEXP key) {
 
 // [[Rcpp::export(.sm_thread_session, rng = false)]]
 SEXP sm_thread_session() {
-  return smflow_r::owned_external_pointer(std::make_unique<Calibration>(),
-                                          thread_calibration_tag());
+  return smkov_r::owned_external_pointer(std::make_unique<Calibration>(), thread_calibration_tag());
 }
 
 // [[Rcpp::export(.sm_thread_choice, rng = false)]]
@@ -80,12 +79,12 @@ SEXP sm_thread_record(SEXP handle, SEXP key, int used, double seconds) {
 
 // [[Rcpp::export(.sm_machine_fingerprint, rng = false)]]
 std::string sm_machine_fingerprint(int openmp_procs) {
-  return smflow::runtime::machine_fingerprint(openmp_procs);
+  return smkov::runtime::machine_fingerprint(openmp_procs);
 }
 
 // [[Rcpp::export(.sm_load_thread_calibrations, rng = false)]]
 Rcpp::List sm_load_thread_calibrations(std::string path, std::string machine) {
-  const auto records = smflow::runtime::load_thread_calibrations(path, machine);
+  const auto records = smkov::runtime::load_thread_calibrations(path, machine);
   const auto n = static_cast<R_xlen_t>(records.size());
   Rcpp::List out(n);
   Rcpp::CharacterVector names(n);
@@ -103,18 +102,18 @@ Rcpp::List sm_load_thread_calibrations(std::string path, std::string machine) {
 // [[Rcpp::export(.sm_save_thread_calibration, rng = false)]]
 bool sm_save_thread_calibration(std::string path, std::string machine, std::string hash, int best,
                                 Rcpp::IntegerVector cand, Rcpp::NumericVector times, double at) {
-  smflow::runtime::ThreadCalibrationRecord rec;
+  smkov::runtime::ThreadCalibrationRecord rec;
   rec.hash = std::move(hash);
   rec.best = best;
   rec.candidates.assign(cand.begin(), cand.end());
   rec.times.assign(times.begin(), times.end());
   rec.at = at;
-  return smflow::runtime::save_thread_calibration(path, machine, rec);
+  return smkov::runtime::save_thread_calibration(path, machine, rec);
 }
 
 // [[Rcpp::export(.sm_load_gpu_probes, rng = false)]]
 Rcpp::List sm_load_gpu_probes(std::string path) {
-  const auto records = smflow::runtime::load_gpu_probes(path);
+  const auto records = smkov::runtime::load_gpu_probes(path);
   const auto n = static_cast<R_xlen_t>(records.size());
   Rcpp::List out(n);
   Rcpp::CharacterVector names(n);
@@ -130,16 +129,16 @@ Rcpp::List sm_load_gpu_probes(std::string path) {
 
 // [[Rcpp::export(.sm_thread_calibration_key, rng = false)]]
 std::string sm_thread_calibration_key(std::string structure, double individuals, int threads) {
-  return smflow::threading::thread_calibration_key(structure, individuals, threads);
+  return smkov::threading::thread_calibration_key(structure, individuals, threads);
 }
 
 // [[Rcpp::export(.sm_save_gpu_probe, rng = false)]]
 bool sm_save_gpu_probe(std::string path, std::string fingerprint, bool ok, std::string reason,
                        double at) {
-  smflow::runtime::GpuProbeRecord rec;
+  smkov::runtime::GpuProbeRecord rec;
   rec.fingerprint = std::move(fingerprint);
   rec.ok = ok;
   rec.reason = std::move(reason);
   rec.at = at;
-  return smflow::runtime::save_gpu_probe(path, rec);
+  return smkov::runtime::save_gpu_probe(path, rec);
 }

@@ -1,7 +1,7 @@
-# Lets <smflow_plugin.h> build its run-time selected AVX2 code on Windows
-# x86-64 (print these lines with smflow::sm_package_flags()). The flags
+# Lets <smkov_plugin.h> build its run-time selected AVX2 code on Windows
+# x86-64 (print these lines with smkov::sm_package_flags()). The flags
 # are added only when the compiler targets x86-64, so Windows on ARM builds
 # the baseline code. No flags are needed on Linux or macOS.
 SM_COMMA = ,
-SM_WIN_AVX2 = $(if $(findstring x86_64,$(shell $(CXX) -dumpmachine)),-DSMFLOW_WIN_AVX2 -Wa$(SM_COMMA)-muse-unaligned-vector-move)
+SM_WIN_AVX2 = $(if $(findstring x86_64,$(shell $(CXX) -dumpmachine)),-DSMKOV_WIN_AVX2 -Wa$(SM_COMMA)-muse-unaligned-vector-move)
 PKG_CXXFLAGS = $(SM_WIN_AVX2)

@@ -249,7 +249,7 @@ solve_step_batch <- function(ptr, plan, ev, dyn, d0, rows, ir_modules, threads) 
   }
   if (startsWith(plan$device, "gpu")) {
     why <- "step-major models with per-step R functions or custom probability callbacks run on CPU"
-    if (isFALSE(getOption("smflow.gpu_fallback", TRUE))) {
+    if (isFALSE(getOption("smkov.gpu_fallback", TRUE))) {
       sm_abort("GPU execution unavailable for this model: ", why, ".")
     }
     if (!is.null(plan$report) && is.null(plan$report$gpu_fallback_reason)) {

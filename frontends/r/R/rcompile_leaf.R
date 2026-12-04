@@ -119,7 +119,7 @@ r_bind_stage <- function(leaf, env, data, params, fields, shared_tables, grid, n
 }
 
 # The whole row in place of a stage, for the caller's reasons
-# (smflow::ir::recompute_by_caller()).
+# (smkov::ir::recompute_by_caller()).
 recompute_by_caller <- function(bits) .sm_ir_recompute_by_caller(as.integer(bits))
 
 r_compile_leaf <- function(
@@ -241,7 +241,7 @@ r_compile_leaf <- function(
   }
   # Why parts on fewer axes are computed at each point of the whole row: a
   # stage the caller did not bind counts as the caller's choice.
-  counting <- report_wanted() || isTRUE(getOption("smflow.kernel_counters", FALSE))
+  counting <- report_wanted() || isTRUE(getOption("smkov.kernel_counters", FALSE))
   native$recompute <- leaf$rc$recompute %||%
     if (counting) {
       ir_recompute_of(leaf$fn, params)
@@ -266,9 +266,9 @@ r_compile_leaf <- function(
 # Deparse the source and format the reason only when a solve can show it.
 r_compile_fallback <- function(leaf, reason) {
   if (
-    !isFALSE(getOption("smflow.hints", TRUE)) ||
-      isTRUE(getOption("smflow.report", FALSE)) ||
-      isTRUE(getOption("smflow.strict", FALSE))
+    !isFALSE(getOption("smkov.hints", TRUE)) ||
+      isTRUE(getOption("smkov.report", FALSE)) ||
+      isTRUE(getOption("smkov.strict", FALSE))
   ) {
     leaf$trace_failure <- reason
   }

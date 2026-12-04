@@ -1,4 +1,4 @@
 library(testthat)
-library(smflow)
+library(smkov)
 
-test_check("smflow")
+test_check("smkov")

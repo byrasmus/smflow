@@ -3,7 +3,7 @@
 # model in R, the fitted coefficients or weights.
 
 run_example <- function(name) {
-  file <- system.file("examples", name, package = "smflow")
+  file <- system.file("examples", name, package = "smkov")
   env <- new.env(parent = globalenv())
   utils::capture.output(sys.source(file, envir = env))
   env
@@ -81,7 +81,7 @@ first_twenty <- function(res) {
 }
 
 test_that("gpu.R runs on a machine without a GPU", {
-  withr::local_options(smflow.gpu_simulate_unavailable = TRUE)
+  withr::local_options(smkov.gpu_simulate_unavailable = TRUE)
   expect_message(ex <- run_example("gpu.R"), "No usable float64 GPU")
   expect_null(ex$on_gpu)
   expect_identical(attr(ex$on_cpu, "device"), "cpu")
@@ -91,12 +91,12 @@ test_that("gpu.R runs on a machine without a GPU", {
 test_that("gpu.R forces the GPU, gets the CPU's numbers and restores the options", {
   skip_on_cran()
   skip_if_not(has_fp64_test_gpu(), "no float64 GPU")
-  withr::local_options(smflow.gpu_fallback = TRUE, smflow.gpu_device = -1L)
+  withr::local_options(smkov.gpu_fallback = TRUE, smkov.gpu_device = -1L)
   ex <- run_example("gpu.R")
   expect_match(attr(ex$on_gpu, "device"), "^gpu")
   expect_equal(ex$on_gpu$outputs$occupancy, ex$on_cpu$outputs$occupancy, tolerance = 1e-11)
   expect_equal(ex$on_gpu$outputs$pv, ex$on_cpu$outputs$pv, tolerance = 1e-11)
-  expect_true(getOption("smflow.gpu_fallback"))
-  expect_identical(getOption("smflow.gpu_device"), -1L)
+  expect_true(getOption("smkov.gpu_fallback"))
+  expect_identical(getOption("smkov.gpu_device"), -1L)
   expect_stored(first_twenty(ex$on_gpu), "examples", "gpu", tol = 1e-11)
 })

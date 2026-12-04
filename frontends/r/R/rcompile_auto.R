@@ -7,11 +7,11 @@
 # with the reason for the fallback. exp() of a sum
 # is not split here, unlike in sm_r(): a factor of such a product can overflow
 # where the function itself does not, and the user has not asked for it.
-# options(smflow.auto_r = FALSE) keeps plain functions as they are.
+# options(smkov.auto_r = FALSE) keeps plain functions as they are.
 auto_r_enabled <- function() {
-  v <- getOption("smflow.auto_r", TRUE)
+  v <- getOption("smkov.auto_r", TRUE)
   if (!is.logical(v) || length(v) != 1L || is.na(v)) {
-    sm_abort("options(smflow.auto_r = ) must be TRUE or FALSE.")
+    sm_abort("options(smkov.auto_r = ) must be TRUE or FALSE.")
   }
   v
 }

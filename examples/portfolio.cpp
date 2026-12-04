@@ -6,9 +6,9 @@
 #include <iostream>
 #include <string>
 
-#include "smflow/solve.h"
+#include "smkov/solve.h"
 
-namespace model = smflow::model;
+namespace model = smkov::model;
 
 namespace {
 

@@ -5,10 +5,10 @@ render_document <- function(path) {
   input <- basename(path)
   output <- "render-check.html"
   if (endsWith(tolower(input), ".qmd")) {
-    quarto <- Sys.getenv("SMFLOW_QUARTO", Sys.which("quarto"))
+    quarto <- Sys.getenv("SMKOV_QUARTO", Sys.which("quarto"))
     if (!nzchar(quarto)) {
       stop(
-        "Install Quarto or set SMFLOW_QUARTO to its executable.",
+        "Install Quarto or set SMKOV_QUARTO to its executable.",
         call. = FALSE
       )
     }
@@ -18,10 +18,10 @@ render_document <- function(path) {
       echo = TRUE
     )
   } else {
-    options(smflow.device = "cpu")
-    cache <- Sys.getenv("SMFLOW_RENDER_CACHE")
+    options(smkov.device = "cpu")
+    cache <- Sys.getenv("SMKOV_RENDER_CACHE")
     if (nzchar(cache)) {
-      options(smflow.cpp_cache = cache)
+      options(smkov.cpp_cache = cache)
     }
     rmarkdown::render(input, output_file = output, quiet = TRUE)
   }
@@ -82,7 +82,7 @@ stage_sources <- function(files, directory) {
 }
 
 check_documents <- function(paths, sources, workers, compile) {
-  scratch <- tempfile("smflow-docs-")
+  scratch <- tempfile("smkov-docs-")
   stopifnot(dir.create(scratch))
   running <- list()
   on.exit({
@@ -121,8 +121,8 @@ check_documents <- function(paths, sources, workers, compile) {
         wd = directory,
         env = c(
           "current",
-          SMFLOW_VIGNETTE_COMPILE = if (compile) "true" else "false",
-          SMFLOW_RENDER_CACHE = if (compile) {
+          SMKOV_VIGNETTE_COMPILE = if (compile) "true" else "false",
+          SMKOV_RENDER_CACHE = if (compile) {
             file.path(scratch, "modules")
           } else {
             ""

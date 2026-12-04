@@ -42,16 +42,16 @@ plan_key <- function(
     # the options that planning reads
     options = lapply(
       c(
-        "smflow.reuse",
-        "smflow.auto_r",
-        "smflow.ir_axis_tables",
-        "smflow.ir_jit",
-        "smflow.fast_math",
-        "smflow.fast_exp",
-        "smflow.kernel_counters",
-        "smflow.report",
-        "smflow.hints",
-        "smflow.strict"
+        "smkov.reuse",
+        "smkov.auto_r",
+        "smkov.ir_axis_tables",
+        "smkov.ir_jit",
+        "smkov.fast_math",
+        "smkov.fast_exp",
+        "smkov.kernel_counters",
+        "smkov.report",
+        "smkov.hints",
+        "smkov.strict"
       ),
       getOption
     )

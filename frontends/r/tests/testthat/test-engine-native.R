@@ -65,7 +65,7 @@ test_that("sm_r() functions and the same R functions agree everywhere they are u
   # a fall-back to R would hide a difference, so it is an error here
   local_mocked_bindings(
     sm_hint = function(key, ...) if (startsWith(key, "r_")) stop("sm_r() fell back: ", ...),
-    .package = "smflow"
+    .package = "smkov"
   )
   ss <- ss_id()
   b <- c(0.08, 20)
@@ -109,7 +109,7 @@ test_that("sm_r() functions and the same R functions agree everywhere they are u
   }
   ref <- solve(r_fn, r_pay)
   for (threads in c(1L, 2L)) {
-    withr::local_options(smflow.threads = threads)
+    withr::local_options(smkov.threads = threads)
     out <- solve(sm_r(r_fn), sm_r(r_pay))
     for (i in seq_along(ref)) {
       expect_tree_equal(out[[i]]$probability, ref[[i]]$probability, tol = 1e-12)
@@ -135,7 +135,7 @@ test_that("sm_cpp() mistakes are caught when the function is created", {
 
 test_that("a single sm_cpp() expression is split at its top level, and only where that is safe", {
   parts <- function(code, data = "age") {
-    p <- smflow:::cpp_split(code, data)
+    p <- smkov:::cpp_split(code, data)
     if (is.null(p)) {
       return("whole")
     }
@@ -376,15 +376,15 @@ test_that("sm_cpp() mistakes in the inputs are caught before the solve runs", {
 })
 
 test_that("a function evaluated in R at every step is pointed out once, by name", {
-  env <- smflow:::.sm_env
+  env <- smkov:::.sm_env
   old <- env$hinted
   withr::defer(env$hinted <- old)
   # as written: a function that could be translated would be compiled instead
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   slow <- function() solve_model(model_id(), "healthy", 1, 4, data = portfolio)
   env$hinted <- NULL
-  withr::with_options(list(smflow.hints = FALSE), expect_message(slow(), NA))
-  withr::local_options(smflow.hints = TRUE)
+  withr::with_options(list(smkov.hints = FALSE), expect_message(slow(), NA))
+  withr::local_options(smkov.hints = TRUE)
   expect_message(
     slow(),
     "Intensity 'disabled -> dead': evaluated in R at every time step.*sm_product"
@@ -408,7 +408,7 @@ test_that("a function evaluated in R at every step is pointed out once, by name"
   # (on the generic kernel: a kernel compiled for the model may say once that
   # compiling took more than 2 s, which is not what this test is about)
   withr::with_options(
-    list(smflow.kernel = "generic"),
+    list(smkov.kernel = "generic"),
     expect_message(fast <- solve_model(split, "healthy", 1, 4, data = portfolio), NA)
   )
   # ... and gives the same numbers (1e-12: a product of tables instead of one expression)
@@ -449,7 +449,7 @@ test_that("a duration target or event time used by several states gives what sep
   # the same number for both states
   numbers <- run(0.5, 0.5, 1, 1)
   # and without any reuse inside the call
-  withr::with_options(list(smflow.reuse = FALSE), {
+  withr::with_options(list(smkov.reuse = FALSE), {
     expect_tree_equal(run(wait, wait, when, when)$cashflows, shared$cashflows, tol = 1e-12)
     expect_tree_equal(run(0.5, 0.5, 1, 1)$cashflows, numbers$cashflows, tol = 1e-12)
   })

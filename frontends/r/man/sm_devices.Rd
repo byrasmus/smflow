@@ -36,14 +36,14 @@ requires no GPU SDK at installation. When OpenCL finds no GPU,
 support are listed as unusable, and \code{\link[=solve_model]{solve_model()}} uses the CPU automatically
 when no usable GPU is available.
 
-Set \code{options(smflow.gpu_device = n)} to select the whole-number GPU index
-shown here, or use \code{-1} for automatic selection. \code{smflow.gpu_max_chunk}
+Set \code{options(smkov.gpu_device = n)} to select the whole-number GPU index
+shown here, or use \code{-1} for automatic selection. \code{smkov.gpu_max_chunk}
 accepts a non-negative whole number, with \code{0} for automatic GPU chunking.
 }
 \examples{
 sm_devices()
 }
 \seealso{
-\code{\link[=solve_model]{solve_model()}} for the \code{device} argument and \code{smflow.device}
+\code{\link[=solve_model]{solve_model()}} for the \code{device} argument and \code{smkov.device}
 option.
 }

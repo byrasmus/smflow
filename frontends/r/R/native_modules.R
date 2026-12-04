@@ -5,11 +5,11 @@
 # and tests leave nothing in the user's cache.
 cpp_cache_dir <- function() {
   default <- if (nzchar(Sys.getenv("_R_CHECK_PACKAGE_NAME_"))) {
-    file.path(tempdir(), "smflow-cache")
+    file.path(tempdir(), "smkov-cache")
   } else {
-    tools::R_user_dir("smflow", "cache")
+    tools::R_user_dir("smkov", "cache")
   }
-  dir <- getOption("smflow.cpp_cache", default)
+  dir <- getOption("smkov.cpp_cache", default)
   if (!dir.exists(dir)) {
     dir.create(dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -46,9 +46,9 @@ headers_hash <- function(scope = c("all", "native", "fused", "compiled", "solver
   if (!is.null(.sm_env$headers_hashes[[scope]])) {
     return(.sm_env$headers_hashes[[scope]])
   }
-  inc <- system.file("include", package = "smflow")
+  inc <- system.file("include", package = "smkov")
   if (!nzchar(inc)) {
-    sm_abort("Cannot find the smflow headers; reinstall the package.")
+    sm_abort("Cannot find the smkov headers; reinstall the package.")
   }
   rel <- if (scope == "all") {
     sort(list.files(inc, pattern = "\\.h$", recursive = TRUE))
@@ -56,7 +56,7 @@ headers_hash <- function(scope = c("all", "native", "fused", "compiled", "solver
     header_deps(inc, .sm_header_scope_roots(scope))
   }
   if (!length(rel)) {
-    sm_abort("Cannot find the smflow headers; reinstall the package.")
+    sm_abort("Cannot find the smkov headers; reinstall the package.")
   }
   h <- .sm_header_fingerprint(inc, rel)
   if (is.null(.sm_env$headers_hashes)) {
@@ -71,7 +71,7 @@ headers_hash <- function(scope = c("all", "native", "fused", "compiled", "solver
 # Windows). Returns NULL to request a transparent fallback to R CMD SHLIB on
 # unusual toolchains or non-code build failures.
 build_module_direct <- function(src_file, out_dll, inc, flags) {
-  if (isFALSE(getOption("smflow.direct_compile", TRUE))) {
+  if (isFALSE(getOption("smkov.direct_compile", TRUE))) {
     return(NULL)
   }
   cfg <- tryCatch(cpp_toolchain_config(), error = function(e) NULL)
@@ -138,7 +138,7 @@ build_module_direct <- function(src_file, out_dll, inc, flags) {
 # Build `source` into a shared library in the cache (unless it is there
 # already) and return list(ok, dll, log). With cached_only, skip the build.
 # Delegates hashing, disk cache lookup, negative failure caching, atomic
-# publication, and LRU eviction to smflow::runtime::build_module_artifact().
+# publication, and LRU eviction to smkov::runtime::build_module_artifact().
 build_module <- function(source, flags, verbose = FALSE, cached_only = FALSE) {
   dir <- cpp_cache_dir()
   source_text <- paste(as.character(source), collapse = "\n")
@@ -146,9 +146,9 @@ build_module <- function(source, flags, verbose = FALSE, cached_only = FALSE) {
     vapply(getLoadedDLLs(), function(dll) dll[["path"]], "")
   }
   compile_cb <- function(src_file, built, norm_flags) {
-    inc <- system.file("include", package = "smflow")
+    inc <- system.file("include", package = "smkov")
     if (!nzchar(inc)) {
-      sm_abort("Cannot find the smflow headers; reinstall the package.")
+      sm_abort("Cannot find the smkov headers; reinstall the package.")
     }
     inc_norm <- normalizePath(inc, winslash = "/")
     direct <- build_module_direct(src_file, built, inc_norm, norm_flags)
@@ -193,9 +193,9 @@ build_module <- function(source, flags, verbose = FALSE, cached_only = FALSE) {
     as.character(flags %||% "")[1L],
     dir,
     .Platform$dynlib.ext,
-    system.file("DESCRIPTION", package = "smflow"),
+    system.file("DESCRIPTION", package = "smkov"),
     .sm_plugin_abi(),
-    isTRUE(getOption("smflow.rebuild", FALSE)),
+    isTRUE(getOption("smkov.rebuild", FALSE)),
     isTRUE(cached_only),
     cpp_cache_limit(),
     compile_cb,
@@ -213,9 +213,9 @@ build_module <- function(source, flags, verbose = FALSE, cached_only = FALSE) {
 # Largest size of the compile cache in bytes; the
 # option can only lower it in practice, a module is rarely above 1 MB.
 cpp_cache_limit <- function() {
-  x <- getOption("smflow.cpp_cache_limit", 1e9)
+  x <- getOption("smkov.cpp_cache_limit", 1e9)
   if (!is_scalar_number(x) || x <= 0) {
-    sm_abort("options(smflow.cpp_cache_limit = ) must be a positive number of bytes and finite.")
+    sm_abort("options(smkov.cpp_cache_limit = ) must be a positive number of bytes and finite.")
   }
   as.numeric(x)
 }

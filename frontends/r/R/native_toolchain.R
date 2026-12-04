@@ -2,7 +2,7 @@
 # without -fopenmp-simd the kernel's `omp simd` loops are not vectorised (a
 # precompiled kernel was 1.3 times slower without these flags, measured
 # 2026-11-16).
-.cpp_openmp_simd <- "-DSMFLOW_OPENMP_SIMD"
+.cpp_openmp_simd <- "-DSMKOV_OPENMP_SIMD"
 .cpp_base_flags <- paste("-ftree-vectorize -fopenmp-simd -fno-math-errno", .cpp_openmp_simd)
 
 # The lines of a src/Makevars.win that let the headers build their AVX2 copies
@@ -11,9 +11,9 @@
 # 256-bit moves. The flags are for x86-64 only; the test runs when a file is
 # compiled, after R's Makeconf has set CXX, so Windows on ARM builds the
 # baseline code. Use as PKG_CXXFLAGS = ... $(SM_WIN_AVX2).
-.win_avx2_flags <- "-DSMFLOW_WIN_AVX2 -Wa,-muse-unaligned-vector-move"
+.win_avx2_flags <- "-DSMKOV_WIN_AVX2 -Wa,-muse-unaligned-vector-move"
 .win_avx2_lines <- c(
-  "# AVX2 copies chosen at run time; x86-64 only (see smflow::sm_package_flags())",
+  "# AVX2 copies chosen at run time; x86-64 only (see smkov::sm_package_flags())",
   "SM_COMMA = ,",
   paste0(
     "SM_WIN_AVX2 = $(if $(findstring x86_64,$(shell $(CXX) -dumpmachine)),",
@@ -263,7 +263,7 @@ cpp_toolchain_config <- function() {
 }
 
 cpp_compile_flags <- function() {
-  native_isa <- isTRUE(getOption("smflow.cpp_native_isa", TRUE))
+  native_isa <- isTRUE(getOption("smkov.cpp_native_isa", TRUE))
   key <- if (native_isa) {
     "compile_flags_native"
   } else {

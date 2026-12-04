@@ -1,5 +1,5 @@
-#ifndef SMFLOW_R_BATCH_INPUTS_H
-#define SMFLOW_R_BATCH_INPUTS_H
+#ifndef SMKOV_R_BATCH_INPUTS_H
+#define SMKOV_R_BATCH_INPUTS_H
 
 #include <Rcpp.h>
 
@@ -7,11 +7,11 @@
 #include <utility>
 #include <vector>
 
-#include "../inst/include/smflow/answer.h"
-#include "../inst/include/smflow/batch.h"
-#include "../inst/include/smflow/runtime/prepared_plan.h"
+#include "../inst/include/smkov/answer.h"
+#include "../inst/include/smkov/batch.h"
+#include "../inst/include/smkov/runtime/prepared_plan.h"
 
-namespace smflow_r {
+namespace smkov_r {
 
 // Whether `name` is an element of `list` with a value.
 inline bool has_value(const Rcpp::List& list, const char* name) {
@@ -20,13 +20,13 @@ inline bool has_value(const Rcpp::List& list, const char* name) {
 
 // The topology of a bound model (engine_model() in R/batch_solver.R). The
 // initial masses and durations come with each solve.
-inline smflow::batch::Model batch_model_from_r(const Rcpp::List& model) {
+inline smkov::batch::Model batch_model_from_r(const Rcpp::List& model) {
   using Rcpp::as;
-  smflow::batch::Model out;
+  smkov::batch::Model out;
   const Rcpp::List states = model["states"];
   for (R_xlen_t i = 0; i < states.size(); ++i) {
     const Rcpp::List x = states[i];
-    smflow::batch::State state;
+    smkov::batch::State state;
     state.has_point = as<bool>(x["has_point"]);
     state.incoming = as<bool>(x["incoming"]);
     state.exit_target = as<std::vector<int>>(x["exit_target"]);
@@ -46,7 +46,7 @@ inline smflow::batch::Model batch_model_from_r(const Rcpp::List& model) {
   const Rcpp::List views = model["views"];
   for (R_xlen_t i = 0; i < views.size(); ++i) {
     const Rcpp::List x = views[i];
-    smflow::batch::View view;
+    smkov::batch::View view;
     view.weighted = as<bool>(x["weighted"]);
     view.terminal = as<bool>(x["terminal"]);
     const Rcpp::List sources = x["sources"];
@@ -66,14 +66,14 @@ inline smflow::batch::Model batch_model_from_r(const Rcpp::List& model) {
 
 // Give the states with an initial point mass their masses and durations, one
 // vector per state (NULL for the others).
-inline void set_initial_values(smflow::batch::Model& model, const Rcpp::List& masses,
+inline void set_initial_values(smkov::batch::Model& model, const Rcpp::List& masses,
                                const Rcpp::List& durations) {
   const auto states = static_cast<R_xlen_t>(model.states.size());
   if (masses.size() != states || durations.size() != states) {
     Rcpp::stop("internal: one initial mass and duration per state expected");
   }
   for (R_xlen_t i = 0; i < states; ++i) {
-    smflow::batch::State& state = model.states[static_cast<std::size_t>(i)];
+    smkov::batch::State& state = model.states[static_cast<std::size_t>(i)];
     if (state.has_point) {
       state.mass = Rcpp::as<std::vector<double>>(masses[i]);
       state.d0 = Rcpp::as<std::vector<double>>(durations[i]);
@@ -83,8 +83,8 @@ inline void set_initial_values(smflow::batch::Model& model, const Rcpp::List& ma
 
 // The expression root of every place a request can name (answer_roots() in
 // R/evaluate_answers.R), 0 for none.
-inline smflow::prepared::Roots roots_from_r(const Rcpp::List& roots) {
-  smflow::prepared::Roots out;
+inline smkov::prepared::Roots roots_from_r(const Rcpp::List& roots) {
+  smkov::prepared::Roots out;
   const auto ids = [&roots](const char* name) {
     return has_value(roots, name) ? Rcpp::as<std::vector<int>>(roots[name]) : std::vector<int>();
   };
@@ -103,13 +103,13 @@ inline smflow::prepared::Roots roots_from_r(const Rcpp::List& roots) {
 // borrows plain double vectors. Logical ones are converted and kept here. Any
 // other column is a null pointer, and any other parameter is not ok.
 struct TableInputs {
-  smflow::answer::Inputs engine;
+  smkov::answer::Inputs engine;
   std::vector<std::vector<double>> converted;
   std::vector<char> data_logical;   // 1 when data column i is logical in R
   std::vector<char> param_logical;  // 1 when parameter i is logical in R
 
   void bind(const Rcpp::List& data, const Rcpp::List& params) {
-    engine = smflow::answer::Inputs();
+    engine = smkov::answer::Inputs();
     converted.clear();
     const auto columns = static_cast<std::size_t>(data.size());
     converted.reserve(columns);
@@ -176,6 +176,6 @@ struct TableInputs {
   }
 };
 
-}  // namespace smflow_r
+}  // namespace smkov_r
 
-#endif  // SMFLOW_R_BATCH_INPUTS_H
+#endif  // SMKOV_R_BATCH_INPUTS_H

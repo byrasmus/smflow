@@ -1,5 +1,5 @@
 test_that("sm_prepare() fast C++ path matches solve_model() on fresh data, params, and sizes", {
-  old <- options(smflow.kernel = "generic", smflow.device = "cpu")
+  old <- options(smkov.kernel = "generic", smkov.device = "cpu")
   on.exit(options(old), add = TRUE)
 
   ss <- state_space(
@@ -125,7 +125,7 @@ test_that("sm_prepare() fast C++ path matches solve_model() on fresh data, param
 })
 
 test_that("sm_prepare() never caches environment captures and validates inputs", {
-  old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.device = "cpu")
+  old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.device = "cpu")
   on.exit(options(old), add = TRUE)
 
   ss <- state_space(c("alive", "dead"), "alive -> dead")

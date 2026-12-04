@@ -1,5 +1,5 @@
 # Kernels compiled for a model's structure (R/kernel_cache.R,
-# smflow/fused.h) against the generic kernel, the key of a
+# smkov/fused.h) against the generic kernel, the key of a
 # compiled kernel, and every way back to the generic kernel.
 
 # A random whole-horizon model (no leaf varies over individual, time and
@@ -199,12 +199,12 @@ test_that("a kernel with each state compiled separately gives the inlined kernel
   skip_on_cran()
   skip_if_not(has_toolchain(), "no C++ toolchain")
   local_fused()
-  expect_false(smflow:::.sm_fused_outlined(32L))
-  expect_true(smflow:::.sm_fused_outlined(33L))
+  expect_false(smkov:::.sm_fused_outlined(32L))
+  expect_true(smkov:::.sm_fused_outlined(33L))
   for (seed in 1:2) {
     run <- fused_draw(seed)
-    inlined <- withr::with_options(list(smflow.report = TRUE), run())
-    separate <- withr::with_options(list(smflow.fused_outline = TRUE, smflow.report = TRUE), run())
+    inlined <- withr::with_options(list(smkov.report = TRUE), run())
+    separate <- withr::with_options(list(smkov.fused_outline = TRUE, smkov.report = TRUE), run())
     expect_identical(sm_report(inlined)$kernel_layout, "inlined")
     expect_identical(sm_report(separate)$kernel_layout, "separate")
     expect_match(
@@ -224,8 +224,8 @@ test_that("a kernel with each state compiled separately gives the inlined kernel
     )
   }
   expect_error(
-    withr::with_options(list(smflow.fused_outline = "yes"), fused_draw(1)()),
-    "smflow.fused_outline"
+    withr::with_options(list(smkov.fused_outline = "yes"), fused_draw(1)()),
+    "smkov.fused_outline"
   )
 })
 
@@ -366,7 +366,7 @@ test_that("run-time data never builds a new kernel; structure does", {
 
 test_that("every failure falls back to the generic kernel with one hint", {
   local_fused(fresh = TRUE)
-  withr::local_options(smflow.hints = TRUE)
+  withr::local_options(smkov.hints = TRUE)
   e <- sm_env()
   old_hinted <- e$hinted
   old_toolchain <- e$fused_no_toolchain
@@ -394,9 +394,9 @@ test_that("every failure falls back to the generic kernel with one hint", {
   }
 
   reset()
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   check <- function(code, text, detail = text) {
-    quiet <- withr::with_options(list(smflow.hints = FALSE), expect_silent(run()))
+    quiet <- withr::with_options(list(smkov.hints = FALSE), expect_silent(run()))
     expect_message(r <- run(), paste0(code, ": ", text), fixed = TRUE)
     expect_silent(again <- run())
     reason <- sm_report(r)$kernel_reason
@@ -415,7 +415,7 @@ test_that("every failure falls back to the generic kernel with one hint", {
       attempts <<- attempts + 1L
       list(ok = FALSE, log = "make: g++: command not found")
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   check("N12", "No working C++ compiler")
   expect_identical(attempts, 1L)
@@ -423,44 +423,44 @@ test_that("every failure falls back to the generic kernel with one hint", {
   reset()
   local_mocked_bindings(
     build_module = function(...) list(ok = FALSE, log = "make: *** Killed"),
-    .package = "smflow"
+    .package = "smkov"
   )
   check("N16", "Compiling a kernel for this model failed", "make: *** Killed")
   expect_null(e$fused_no_toolchain)
   withr::with_options(
-    list(smflow.strict = TRUE),
+    list(smkov.strict = TRUE),
     expect_error(run(), "fused kernel (N16)", fixed = TRUE)
   )
 
   reset()
   local_mocked_bindings(
     build_module = function(...) list(ok = TRUE, dll = tempfile(fileext = ".dll")),
-    .package = "smflow"
+    .package = "smkov"
   )
   check("N16", "Loading the kernel compiled for this model failed")
 
   reset()
-  dll <- getLoadedDLLs()[["smflow"]][["path"]]
+  dll <- getLoadedDLLs()[["smkov"]][["path"]]
   local_mocked_bindings(
     build_module = function(...) list(ok = TRUE, dll = dll),
-    .package = "smflow"
+    .package = "smkov"
   )
   check("N16", "Loading the kernel compiled for this model failed", "sm_fused_solve")
-  expect_identical(getLoadedDLLs()[["smflow"]][["path"]], dll)
+  expect_identical(getLoadedDLLs()[["smkov"]][["path"]], dll)
 
   reset()
   oom <- "cc1plus.exe: out of memory allocating 65536 bytes after a total of 8589934592 bytes"
   local_mocked_bindings(
     build_module = function(...) list(ok = FALSE, log = oom),
-    .package = "smflow"
+    .package = "smkov"
   )
   check("N17", "The compiler ran out of memory compiling a kernel for this model", oom)
 })
 
 test_that("the kernel option chooses the kernel and is validated", {
   local_fused()
-  withr::local_options(smflow.kernel = "generic")
-  local_mocked_bindings(build_module = function(...) stop("must not build"), .package = "smflow")
+  withr::local_options(smkov.kernel = "generic")
+  local_mocked_bindings(build_module = function(...) stop("must not build"), .package = "smkov")
   ss <- ss_id()
   sep <- build_model(
     ss,
@@ -473,10 +473,10 @@ test_that("the kernel option chooses the kernel and is validated", {
   )
   expect_no_error(solve_model(sep, "healthy", 2, 12, data = portfolio))
   expect_equal(n_fused(), 0L)
-  withr::local_options(smflow.kernel = "fast")
+  withr::local_options(smkov.kernel = "fast")
   expect_error(
     solve_model(sep, "healthy", 2, 12, data = portfolio),
-    "options(smflow.kernel = ) must be \"fused\" or \"generic\".",
+    "options(smkov.kernel = ) must be \"fused\" or \"generic\".",
     fixed = TRUE
   )
 })
@@ -510,7 +510,7 @@ test_that("a structure longer than an R variable name is handled", {
       seen <<- c(seen, nchar(source))
       list(ok = FALSE, log = "x.cpp:1:1: error: mocked")
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   run <- function() {
     solve_model(
@@ -534,8 +534,8 @@ test_that("the same model gives the same kernel source in two fresh sessions", {
   # The build is replaced so that each session prints the hash of the kernel
   # source it would compile, and compiles nothing.
   code <- paste(
-    "library(smflow); options(smflow.kernel = 'fused', smflow.hints = FALSE);",
-    "ns <- asNamespace('smflow'); unlockBinding('build_module', ns);",
+    "library(smkov); options(smkov.kernel = 'fused', smkov.hints = FALSE);",
+    "ns <- asNamespace('smkov'); unlockBinding('build_module', ns);",
     "assign('build_module', function(source, ...) {",
     "  if (grepl('SM_FUSED_KERNEL', source, fixed = TRUE)) cat(ns$source_hash(source), '\\n');",
     "  list(ok = FALSE, log = 'x.cpp:1:1: error: mocked') }, ns);",
@@ -578,10 +578,10 @@ test_that("limit values never change the structure, also with shared compiled ro
   seen <- character()
   local_mocked_bindings(
     whole_kernel = function(ptr, counters = FALSE) {
-      seen <<- c(seen, smflow:::.sm_structure(ptr))
+      seen <<- c(seen, smkov:::.sm_structure(ptr))
       NULL
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   run <- function(...) solve_model(model, "healthy", 2, 12, data = portfolio, cashflows = cf, ...)
   run(duration_limits = duration_limits(intensity = 1, payment = 1))

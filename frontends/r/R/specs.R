@@ -143,7 +143,7 @@ spec_axis_tables <- function(spec) {
 #'   Poisson GLM or proportional hazards model.
 #'
 #' Each argument is a function (whose argument names declare its
-#' dependencies, see [smflow-package]), a single number or another
+#' dependencies, see [smkov-package]), a single number or another
 #' combinator. For example a proportional hazards intensity with a
 #' duration-dependent baseline,
 #' `sm_loglinear(function(t, age, sex) b0 + b1 * (age + t) + b2 * sex, function(d) log(base(d)))`,

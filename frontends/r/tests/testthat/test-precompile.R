@@ -12,8 +12,8 @@ pre_toolchain <- function() {
 # A package folder with a DESCRIPTION and NAMESPACE as given.
 fake_package <- function(
   dir,
-  linking = "Rcpp, smflow",
-  imports = "Rcpp, smflow",
+  linking = "Rcpp, smkov",
+  imports = "Rcpp, smkov",
   namespace = c("useDynLib(fakepkg, .registration = TRUE)", "importFrom(Rcpp, sourceCpp)")
 ) {
   dir.create(dir, recursive = TRUE)
@@ -43,35 +43,35 @@ test_that("sm_precompile() says what a package lacks, and refuses what is not a 
   expect_error(sm_precompile(other, run()), "not a package folder")
   expect_error(sm_precompile(file.path(work, "1bad"), run()), "not a valid package name")
 
-  bare <- fake_package(file.path(work, "bare"), linking = "", imports = "smflow", namespace = "")
+  bare <- fake_package(file.path(work, "bare"), linking = "", imports = "smkov", namespace = "")
   err <- tryCatch(sm_precompile(bare, run()), error = conditionMessage)
   expect_match(err, "LinkingTo: Rcpp (DESCRIPTION)", fixed = TRUE)
-  expect_match(err, "LinkingTo: smflow (DESCRIPTION)", fixed = TRUE)
+  expect_match(err, "LinkingTo: smkov (DESCRIPTION)", fixed = TRUE)
   expect_match(err, "Imports: Rcpp (DESCRIPTION)", fixed = TRUE)
   expect_match(err, "useDynLib(fakepkg, .registration = TRUE) (NAMESPACE)", fixed = TRUE)
   expect_match(err, "importFrom(Rcpp, sourceCpp) (NAMESPACE)", fixed = TRUE)
   # a version in a field is not part of the name
-  ok <- fake_package(file.path(work, "versioned"), linking = "Rcpp, smflow (>= 0.1)")
-  expect_identical(smflow:::precompile_package(ok)$name, "fakepkg")
+  ok <- fake_package(file.path(work, "versioned"), linking = "Rcpp, smkov (>= 0.1)")
+  expect_identical(smkov:::precompile_package(ok)$name, "fakepkg")
 })
 
 test_that("Makevars are written if missing, and missing flags are named if not", {
   src <- withr::local_tempdir()
-  written <- smflow:::precompile_makevars(src)
+  written <- smkov:::precompile_makevars(src)
   expect_setequal(basename(written), c("Makevars", "Makevars.win"))
   expect_match(
     paste(readLines(file.path(src, "Makevars")), collapse = "\n"),
-    "-fopenmp-simd -fno-math-errno -DSMFLOW_OPENMP_SIMD",
+    "-fopenmp-simd -fno-math-errno -DSMKOV_OPENMP_SIMD",
     fixed = TRUE
   )
   expect_match(
     paste(readLines(file.path(src, "Makevars.win")), collapse = "\n"),
-    "SMFLOW_WIN_AVX2",
+    "SMKOV_WIN_AVX2",
     fixed = TRUE
   )
   # the user's own files are never changed
   writeLines("PKG_CXXFLAGS = -ftree-vectorize", file.path(src, "Makevars"))
-  expect_message(again <- smflow:::precompile_makevars(src), "add -fopenmp-simd -fno-math-errno")
+  expect_message(again <- smkov:::precompile_makevars(src), "add -fopenmp-simd -fno-math-errno")
   expect_length(again, 0L)
   expect_identical(readLines(file.path(src, "Makevars")), "PKG_CXXFLAGS = -ftree-vectorize")
 })
@@ -80,7 +80,7 @@ test_that("the Makevars.win lines add the AVX2 flags only when the compiler targ
   make <- Sys.which("make")
   skip_if(!nzchar(make), "no make")
   src <- withr::local_tempdir()
-  smflow:::precompile_makevars(src)
+  smkov:::precompile_makevars(src)
   # CXX is set after the file, as R's Makeconf does; `echo` stands in for the
   # compiler's -dumpmachine
   show <- file.path(src, "show.mk")
@@ -101,16 +101,16 @@ test_that("the Makevars.win lines add the AVX2 flags only when the compiler targ
     )
   }
   x86 <- flags("x86_64-w64-mingw32")
-  expect_match(x86, "-DSMFLOW_WIN_AVX2 -Wa,-muse-unaligned-vector-move", fixed = TRUE)
+  expect_match(x86, "-DSMKOV_WIN_AVX2 -Wa,-muse-unaligned-vector-move", fixed = TRUE)
   expect_match(x86, "-fopenmp-simd", fixed = TRUE)
   arm <- flags("aarch64-w64-mingw32")
-  expect_no_match(arm, "SMFLOW_WIN_AVX2|muse-unaligned")
+  expect_no_match(arm, "SMKOV_WIN_AVX2|muse-unaligned")
   expect_match(arm, "-fopenmp-simd", fixed = TRUE)
   expect_output(sm_package_flags(), "PKG_CXXFLAGS = $(SM_WIN_AVX2)", fixed = TRUE)
 })
 
 test_that("a solve that compiles nothing has nothing to precompile, and writes nothing", {
-  withr::local_options(smflow.kernel = "generic", smflow.auto_r = FALSE)
+  withr::local_options(smkov.kernel = "generic", smkov.auto_r = FALSE)
   dir <- file.path(withr::local_tempdir(), "nothing")
   model <- model_id()
   expect_error(
@@ -119,12 +119,12 @@ test_that("a solve that compiles nothing has nothing to precompile, and writes n
   )
   expect_false(file.exists(file.path(dir, "src", "sm_precompiled.cpp")))
   # recording stops when sm_precompile() returns, also after an error
-  expect_null(smflow:::.sm_env$recording)
+  expect_null(smkov:::.sm_env$recording)
 })
 
 test_that("a package's table is used only if it was compiled against these headers", {
-  withr::local_options(smflow.hints = TRUE)
-  e <- smflow:::.sm_env
+  withr::local_options(smkov.hints = TRUE)
+  e <- smkov:::.sm_env
   old <- e$hinted
   e$hinted <- NULL
   withr::defer(e$hinted <- old)
@@ -133,34 +133,34 @@ test_that("a package's table is used only if it was compiled against these heade
     native = list(keys = character(), values = list()),
     kernel = list(keys = character(), values = list())
   )
-  ptr <- smflow:::.sm_test_pointer(0L, smflow:::.sm_plugin_abi(), 0L, 0L, TRUE)
-  table <- function(headers = smflow:::headers_hash("compiled")) {
+  ptr <- smkov:::.sm_test_pointer(0L, smkov:::.sm_plugin_abi(), 0L, 0L, TRUE)
+  table <- function(headers = smkov:::headers_hash("compiled")) {
     list(
       format = 1L,
       headers = headers,
-      plugin_abi = smflow:::.sm_plugin_abi(),
-      kernel_abi = smflow:::.sm_kernel_abi(),
+      plugin_abi = smkov:::.sm_plugin_abi(),
+      kernel_abi = smkov:::.sm_kernel_abi(),
       dispatch = TRUE,
       native = list(key = "abc", simd = TRUE, row = list(ptr), points = list(ptr)),
       kernel = list(key = character(), solve = list(), work = list(), check = list())
     )
   }
-  good <- smflow:::precompiled_add(reg, "goodpkg", new.env(), function() table())
+  good <- smkov:::precompiled_add(reg, "goodpkg", new.env(), function() table())
   expect_identical(good$native$keys, "abc")
   expect_identical(good$native$values[[1]]$pkg$ns, "goodpkg")
   expect_message(
-    stale <- smflow:::precompiled_add(reg, "stalepkg", new.env(), function() table("other")),
-    "precompiled for another version of smflow"
+    stale <- smkov:::precompiled_add(reg, "stalepkg", new.env(), function() table("other")),
+    "precompiled for another version of smkov"
   )
   expect_length(stale$native$keys, 0L)
   expect_message(
-    bad <- smflow:::precompiled_add(reg, "badpkg", new.env(), function() list(format = 2L)),
+    bad <- smkov:::precompiled_add(reg, "badpkg", new.env(), function() list(format = 2L)),
     "cannot read"
   )
   expect_length(bad$native$keys, 0L)
   # a table that fails is not used either
   expect_message(
-    failed <- smflow:::precompiled_add(reg, "failpkg", new.env(), function() stop("boom")),
+    failed <- smkov:::precompiled_add(reg, "failpkg", new.env(), function() stop("boom")),
     "cannot read"
   )
   expect_length(failed$native$keys, 0L)
@@ -201,7 +201,7 @@ test_that("a package built with sm_precompile() solves without compiling anythin
     ),
     model_file
   )
-  withr::local_options(smflow.kernel = "fused", smflow.cpp_cache = file.path(work, "cache"))
+  withr::local_options(smkov.kernel = "fused", smkov.cpp_cache = file.path(work, "cache"))
   e <- new.env()
   sys.source(model_file, envir = e)
   pkg <- file.path(work, "precomptest")
@@ -212,7 +212,7 @@ test_that("a package built with sm_precompile() solves without compiling anythin
   expect_true(file.exists(file.path(pkg, "R", "RcppExports.R")))
   expected <- e$run()
 
-  # the same smflow as this session, for the build and for the child
+  # the same smkov as this session, for the build and for the child
   libs <- c(lib, .libPaths())
   install <- function(into) {
     out <- withr::with_envvar(
@@ -248,13 +248,13 @@ test_that("a package built with sm_precompile() solves without compiling anythin
     writeLines(
       c(
         sprintf(".libPaths(%s)", paste(deparse(c(into, libs)), collapse = "")),
-        "library(smflow)",
+        "library(smkov)",
         "builds <- 0L",
         "assignInNamespace('build_module', function(...) {",
         "  builds <<- builds + 1L",
         "  list(ok = FALSE, log = 'no compiler here')",
-        "}, 'smflow')",
-        sprintf("options(smflow.kernel = 'fused', smflow.cpp_cache = %s)", deparse(empty)),
+        "}, 'smkov')",
+        sprintf("options(smkov.kernel = 'fused', smkov.cpp_cache = %s)", deparse(empty)),
         "loadNamespace('precomptest')",
         sprintf("sys.source(%s, envir = environment())", deparse(model_file)),
         "res <- run()",
@@ -263,7 +263,7 @@ test_that("a package built with sm_precompile() solves without compiling anythin
         "library.dynam.unload('precomptest', path)",
         "loadNamespace('precomptest')",
         "again <- run()",
-        "env <- smflow:::.sm_env",
+        "env <- smkov:::.sm_env",
         "pkg_envs <- lapply(env$precompiled$native$values, function(v) v$pkg$env)",
         "saveRDS(list(res = res, again = again, builds = builds,",
         "             kernels = sum(!vapply(env$fused$values, isFALSE, TRUE)),",
@@ -301,7 +301,7 @@ test_that("a package built with sm_precompile() solves without compiling anythin
   dir.create(lib_base)
   for (mk in file.path(pkg, "src", c("Makevars", "Makevars.win"))) {
     x <- readLines(mk)
-    writeLines(sub("^PKG_CXXFLAGS =", "PKG_CXXFLAGS = -DSMFLOW_NO_DISPATCH", x), mk)
+    writeLines(sub("^PKG_CXXFLAGS =", "PKG_CXXFLAGS = -DSMKOV_NO_DISPATCH", x), mk)
   }
   install(lib_base)
   child(lib_base, "base")
@@ -310,10 +310,10 @@ test_that("a package built with sm_precompile() solves without compiling anythin
   own <- file.path(pkg, "src", "mine.cpp")
   writeLines("// mine", own)
   stale <- file.path(pkg, "src", "sm_pre_0000.cpp")
-  writeLines(c(smflow:::.precompile_mark, "// stale"), stale)
+  writeLines(c(smkov:::.precompile_mark, "// stale"), stale)
   again <- suppressMessages(sm_precompile(pkg, e$run()))
   expect_setequal(basename(again), base[!base %in% c("Makevars", "Makevars.win")])
-  expect_true(any(grepl("SMFLOW_NO_DISPATCH", readLines(file.path(pkg, "src", "Makevars")))))
+  expect_true(any(grepl("SMKOV_NO_DISPATCH", readLines(file.path(pkg, "src", "Makevars")))))
   expect_true(file.exists(own))
   expect_false(file.exists(stale))
 })

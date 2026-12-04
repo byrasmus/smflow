@@ -1,5 +1,5 @@
 test_that("aggregate = TRUE matches full weighted portfolio totals across outputs", {
-  old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE)
+  old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE)
   on.exit(options(old), add = TRUE)
 
   ss <- state_space(
@@ -129,7 +129,7 @@ test_that("aggregate = TRUE matches full weighted portfolio totals across output
 })
 
 test_that("aggregate = TRUE validates arguments cleanly", {
-  old <- options(smflow.kernel = "generic", smflow.auto_r = FALSE)
+  old <- options(smkov.kernel = "generic", smkov.auto_r = FALSE)
   on.exit(options(old), add = TRUE)
   ss <- state_space(c("alive", "dead"), "alive -> dead")
   m <- build_model(ss, transitions = list("alive -> dead" = 0.05))
@@ -164,7 +164,7 @@ test_that("aggregate = TRUE validates arguments cleanly", {
 })
 
 test_that("aggregate preserves signed zeros in covariates read by payment functions", {
-  withr::local_options(smflow.auto_r = FALSE)
+  withr::local_options(smkov.auto_r = FALSE)
   ss <- state_space("alive", NULL)
   model <- build_model(ss)
   cf <- cashflows(ss, pay = cf_state_rate(alive = function(x) ifelse(1 / x > 0, 1, 3)))

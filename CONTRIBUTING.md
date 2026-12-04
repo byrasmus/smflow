@@ -1,12 +1,12 @@
-# Contributing to smflow
+# Contributing to smkov
 
-Thank you for your interest in contributing to **smflow**. This guide defines
+Thank you for your interest in contributing to **smkov**. This guide defines
 the repository layout, user-experience principles, language code standards
 (readability, formatting, and zero-overhead performance), and testing standard.
 
 ## 1. Ways to contribute
 
-- **Questions and bug reports:** Use [GitHub Issues](https://github.com/byrasmus/smflow/issues).
+- **Questions and bug reports:** Use [GitHub Issues](https://github.com/byrasmus/smkov/issues).
   For a bug, include a minimal reproducible example (reprex),
   your `sessionInfo()` or compiler version, and the expected vs. actual result.
 - **Documentation & examples:** Clarifications, vignettes, and worked
@@ -21,7 +21,7 @@ for review, required checks, and tagging.
 
 ## 2. Repository layout
 
-`smflow` has **one shared C++17 engine**, an R package, and an optional C ABI
+`smkov` has **one shared C++17 engine**, an R package, and an optional C ABI
 shared library.
 
 | Path | Role |
@@ -37,12 +37,12 @@ shared library.
 
 The R package owns the R API, `data.frame` and S3 types, plotting, and
 user-facing errors. It evaluates R functions and traces them into
-`smflow::ir`, adapts buffer views, manages R object lifetimes and interrupts,
+`smkov::ir`, adapts buffer views, manages R object lifetimes and interrupts,
 and handles CRAN packaging and `sm_precompile()`. Put reusable code in the
 native layer that owns its contract. See the [dependency rules](docs/architecture.md#4-dependency-direction).
 
 The R package ships a byte-identical merge of the native headers under
-`frontends/r/inst/include/smflow/` for CRAN source builds. Edit each header
+`frontends/r/inst/include/smkov/` for CRAN source builds. Edit each header
 in its owning layer. Synchronize the mirror after every header change.
 
 ```sh
@@ -60,7 +60,7 @@ CI runs `Rscript frontends/r/tools/sync-core.R --check` and fails on drift.
   consistent across languages (`horizon`, `steps_per_unit`, `data`,
   `cashflows`, `outputs`, `duration_limits`).
 - **Actionable errors:** User-facing errors (in R via `sm_abort()`, in C++ via
-  `smflow::error`) must state **what** went wrong, **where** (argument, state,
+  `smkov::error`) must state **what** went wrong, **where** (argument, state,
   or transition name), and **how** to fix it. Unreachable internal bugs start
   with `"internal: ..."`.
 - **Clean changes, no dead paths:** Remove replaced internal code paths, unused
@@ -213,10 +213,10 @@ the fused kernel.
   declaration per line**, clear section dividers (`// ---- section ----`).
 - **Naming:**
   - `PascalCase` for public types/structs (`ModelSpec`, `Solver`, `Inputs`).
-  - `snake_case` for functions, variables, namespaces (`smflow`, `smflow::simd`,
-    `smflow::math`), and internal helper structs.
+  - `snake_case` for functions, variables, namespaces (`smkov`, `smkov::simd`,
+    `smkov::math`), and internal helper structs.
   - `kPascalCase` for `constexpr` constants (`kPolyMax`, `kWarpSize`).
-  - `SM_*` / `SMFLOW_*` for macros (prefer `constexpr` and `inline`).
+  - `SM_*` / `SMKOV_*` for macros (prefer `constexpr` and `inline`).
   - Give struct fields and API parameters descriptive names
     (`stride_individual`, `cell_count`). Reserve single-letter axis names (`b`,
     `n`, `k`, `s`, `t`, `d`, `h`) for local variables inside mathematical loops,
@@ -248,7 +248,7 @@ the fused kernel.
     enable `-ffast-math`.
   - **Cross-platform portability:** Every change must build and pass on
     Windows, Linux, and macOS (both x86-64 and ARM64 / Apple Silicon), with
-    `-DSMFLOW_NO_DISPATCH` and without requiring OpenMP or a build-time GPU SDK.
+    `-DSMKOV_NO_DISPATCH` and without requiring OpenMP or a build-time GPU SDK.
   - **Equal CPU and GPU citizenship:** CPU and OpenCL GPU are equally important
     for both correctness and performance. Evaluate every new feature, numerical
     rule, and performance change for both CPU and GPU (IR lowering, kernel
@@ -335,10 +335,10 @@ variation does not determine test success.
 
 Use `--workers=1` for serial diagnosis, `--kind=quarto` or
 `--kind=rmarkdown` to render just one format, or `--compile` to exercise
-runtime C++ examples. Set `SMFLOW_QUARTO` if Quarto is outside `PATH`.
+runtime C++ examples. Set `SMKOV_QUARTO` if Quarto is outside `PATH`.
 R CMD check also runs the vignette assertions when it builds them.
 
-Update the [bundled agent skill](frontends/r/inst/agents/smflow/SKILL.md)
+Update the [bundled agent skill](frontends/r/inst/agents/smkov/SKILL.md)
 when the public workflow, options, or document locations change. Keep API
 details in the help and guides. The documentation check verifies the
 installed skill against its source and checks that its references resolve
@@ -349,14 +349,14 @@ Keep the README examples runnable from a fresh R session. When changing
 the fit-and-project example, regenerate its figure from the actual output.
 
 ```sh
-Rscript --vanilla tests/docs/readmes.R --figure .github/assets/smflow-quickstart-output.png
+Rscript --vanilla tests/docs/readmes.R --figure .github/assets/smkov-quickstart-output.png
 ```
 
 ### Package and native checks
 
 1. **Core C++ examples (no R required):**
    ```sh
-   cmake -S . -B build-cpp -DSMFLOW_BUILD_C_API=ON
+   cmake -S . -B build-cpp -DSMKOV_BUILD_C_API=ON
    cmake --build build-cpp
    ctest --test-dir build-cpp --output-on-failure
    ```
@@ -371,7 +371,7 @@ Rscript --vanilla tests/docs/readmes.R --figure .github/assets/smflow-quickstart
    ```sh
    R CMD INSTALL frontends/r
    Rscript -e "testthat::test_local('frontends/r')"
-   R CMD build frontends/r && R CMD check --as-cran smflow_*.tar.gz
+   R CMD build frontends/r && R CMD check --as-cran smkov_*.tar.gz
    ```
 5. **Published timings:** Refresh the [paired benchmark](docs/benchmark.md)
    after changes that could affect a workload shown in the README. Run

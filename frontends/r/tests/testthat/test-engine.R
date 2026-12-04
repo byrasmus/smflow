@@ -176,7 +176,7 @@ test_that("whole-horizon and step-wise kernels agree", {
 })
 
 test_that("the kernel interface describes structure only and refuses an invalid kernel", {
-  # The structure the host hands to a kernel (smflow/kernel.h)
+  # The structure the host hands to a kernel (smkov/kernel.h)
   # is the key of a kernel generated for the model: it must not change with
   # run-time data, and must change with the model.
   ss <- ss_id()
@@ -195,10 +195,10 @@ test_that("the kernel interface describes structure only and refuses an invalid 
   seen <- character()
   local_mocked_bindings(
     whole_kernel = function(ptr, counters = FALSE) {
-      seen <<- c(seen, smflow:::.sm_structure(ptr))
+      seen <<- c(seen, smkov:::.sm_structure(ptr))
       NULL
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   run <- function(model = sep, data = portfolio, horizon = 3, ...) {
     solve_model(
@@ -222,7 +222,7 @@ test_that("the kernel interface describes structure only and refuses an invalid 
 
   local_mocked_bindings(
     whole_kernel = function(ptr, counters = FALSE) list(solve = NULL, work = NULL, check = NULL),
-    .package = "smflow"
+    .package = "smkov"
   )
   expect_error(run(), "internal: kernel entry point `solve` is not valid", fixed = TRUE)
 })
@@ -251,9 +251,9 @@ test_that("results do not depend on threads, batch size or evaluation block size
   ref <- run(threads = 1)
   same(run(threads = 2), ref)
   same(run(threads = 2, batch_size = 5), ref)
-  withr::local_options(smflow.eval_block = 50L)
+  withr::local_options(smkov.eval_block = 50L)
   same(run(threads = 2), ref)
-  withr::local_options(smflow.eval_block = 1L)
+  withr::local_options(smkov.eval_block = 1L)
   same(run(threads = 1), ref)
 })
 
@@ -315,7 +315,7 @@ test_that("block-wise evaluation handles grouped outputs, derived fields and dur
     ))
   }
   ref <- run()
-  withr::local_options(smflow.eval_block = 64L)
+  withr::local_options(smkov.eval_block = 64L)
   out <- run()
   expect_tree_equal(out$probability, ref$probability, tol = 1e-15)
   expect_tree_equal(out$cashflows, ref$cashflows, tol = 1e-15)
@@ -334,7 +334,7 @@ test_that("functions that are not elementwise are reported, not mis-evaluated", 
     )
   )
   expect_error(solve_model(m, "healthy", 2, 4, data = portfolio), "returned 3 values")
-  withr::local_options(smflow.eval_block = 2L)
+  withr::local_options(smkov.eval_block = 2L)
   expect_error(solve_model(m, "healthy", 2, 4, data = portfolio), "returned 3 values")
   m2 <- build_model(
     ss,
@@ -353,11 +353,11 @@ test_that("functions that are not elementwise are reported, not mis-evaluated", 
 })
 
 test_that("phase timings are attached on request", {
-  withr::local_options(smflow.timing = TRUE)
+  withr::local_options(smkov.timing = TRUE)
   r <- solve_model(model_id(), "healthy", 1, 4, data = portfolio)
   tm <- attr(r, "timing")
   expect_true(is.numeric(tm) && all(c("plan", "tabulate", "solve", "assemble") %in% names(tm)))
-  withr::local_options(smflow.timing = FALSE)
+  withr::local_options(smkov.timing = FALSE)
   expect_null(attr(solve_model(model_id(), "healthy", 1, 4, data = portfolio), "timing"))
 })
 
@@ -394,7 +394,7 @@ test_that("overlapping table columns equal group views on every kernel", {
     everything = view_group(everything, weight = discount, cumulate = TRUE)
   )
   solve <- function(kernel, ...) {
-    withr::local_options(smflow.hints = FALSE, smflow.kernel = kernel)
+    withr::local_options(smkov.hints = FALSE, smkov.kernel = kernel)
     solve_model(
       model_id(ss),
       mix_events_initial(),

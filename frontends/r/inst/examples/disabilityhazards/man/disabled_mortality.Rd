@@ -13,9 +13,9 @@ recovery()
 disability_annuity()
 }
 \description{
-Each function returns an object for `smflow::build_model()` or
-`smflow::cashflows()`. The numbers come from compiled code; the
-parameters are read from `params` in `smflow::solve_model()` and the
+Each function returns an object for `smkov::build_model()` or
+`smkov::cashflows()`. The numbers come from compiled code; the
+parameters are read from `params` in `smkov::solve_model()` and the
 covariates from its `data`. The names of both are compiled into the
 functions (see `src/hazards.cpp`).
 }
@@ -26,7 +26,7 @@ functions (see `src/hazards.cpp`).
 * `disability_annuity()`: data column `salary`; parameters `replacement`,
   `waiting`.
 
-smflow checks the compiled sizes and names, and probes the functions
+smkov checks the compiled sizes and names, and probes the functions
 before solving; mistakes are rejected with an error instead of producing
 wrong numbers.
 }

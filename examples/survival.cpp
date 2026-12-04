@@ -1,4 +1,4 @@
-// The smflow engine used directly from C++, without any language binding.
+// The smkov engine used directly from C++, without any language binding.
 //
 // Two states, alive (0) and dead (1), with a constant mortality mu. Everyone
 // starts alive at duration zero, so the probability of being alive after
@@ -7,8 +7,8 @@
 //   cmake -S . -B build
 //   cmake --build build && ctest --test-dir build
 
-#include <smflow/fused.h>  // Also verify the fused header in standalone builds.
-#include <smflow/solver.h>
+#include <smkov/fused.h>  // Also verify the fused header in standalone builds.
+#include <smkov/solver.h>
 
 #include <cmath>
 #include <cstdio>
@@ -20,11 +20,11 @@ int main() {
   const double h = 0.1;
 
   // the hazard: one value for every individual, step and duration
-  smflow::FactorSpec hazard;
+  smkov::FactorSpec hazard;
   hazard.v = &mu;
   hazard.len = 1;
 
-  smflow::ModelSpec m;
+  smkov::ModelSpec m;
   m.B = 1;
   m.S = 2;
   m.Kr = m.Wt = 1;
@@ -32,7 +32,7 @@ int main() {
   m.h = h;
   m.states.resize(2);
   m.states[0].has_point = true;  // the initial mass sits at duration zero
-  smflow::ExitSpec death;
+  smkov::ExitSpec death;
   death.target = 1;
   death.point.terms = {{hazard}};
   m.states[0].exits = {death};
@@ -46,12 +46,12 @@ int main() {
   m.init_sb = 1;
   m.init_ss = 1;
 
-  smflow::Solver solver(m);
+  smkov::Solver solver(m);
   for (int th : {1, 4}) {
-    smflow::solve_whole(solver, th, nullptr, [] {});
+    smkov::solve_whole(solver, th, nullptr, [] {});
 
     // (time, individual, state), column-major
-    const std::vector<double>& occupancy = smflow::recorded(solver, 0);
+    const std::vector<double>& occupancy = smkov::recorded(solver, 0);
     const int T = steps / record_every + 1;
     double worst = 0.0;
     for (int r = 0; r < T; ++r) {

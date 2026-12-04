@@ -36,7 +36,7 @@ portfolio (or for one individual). Uses base graphics and returns the
 plotted table invisibly, so the same numbers can be reused.
 }
 \examples{
-old <- options(smflow.kernel = "generic")  # no compiling (see ?solve_model)
+old <- options(smkov.kernel = "generic")  # no compiling (see ?solve_model)
 ss <- state_space(c("alive", "dead"), "alive -> dead")
 m <- build_model(ss, transitions = list("alive -> dead" = 0.1))
 cf <- cashflows(ss, pension = cf_state_rate(alive = 1000))

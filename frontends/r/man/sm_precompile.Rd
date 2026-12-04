@@ -45,7 +45,7 @@ code \code{sm_precompile()} did not record compiles it at run time, as without
 it.
 
 Run \code{sm_precompile()} again after changing the model, and after installing
-another version of smflow: code compiled against other smflow
+another version of smkov: code compiled against other smkov
 headers is not used (with a message saying so), and the model is compiled
 at run time instead.
 }
@@ -54,13 +54,13 @@ at run time instead.
 
 \code{path} is the folder of an existing package, or a new or empty folder, in
 which a minimal package is created. An existing package needs
-\verb{LinkingTo: Rcpp, smflow}, \verb{Imports: Rcpp, smflow}, and in its
+\verb{LinkingTo: Rcpp, smkov}, \verb{Imports: Rcpp, smkov}, and in its
 \code{NAMESPACE} \verb{useDynLib(<package>, .registration = TRUE)} and
 \code{importFrom(Rcpp, sourceCpp)}; \code{sm_precompile()} says what is missing.
 It writes the files \code{src/sm_pre_*.cpp} and \code{src/sm_precompiled.cpp}
 (replacing those it wrote before) and runs \code{\link[Rcpp:compileAttributes]{Rcpp::compileAttributes()}}.
 If the package has no \code{src/Makevars} and \code{src/Makevars.win}, it writes
-them with the compiler flags smflow compiles its own modules with;
+them with the compiler flags smkov compiles its own modules with;
 if it has them, it says which of those flags they lack.
 
 The code is compiled for no particular CPU and picks a copy compiled for

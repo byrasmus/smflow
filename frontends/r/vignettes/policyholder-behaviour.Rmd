@@ -9,13 +9,13 @@ vignette: >
 
 ```{r, include = FALSE}
 knitr::opts_chunk$set(collapse = TRUE, comment = "#>", fig.width = 7, fig.height = 4)
-# Built without SMFLOW_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
+# Built without SMKOV_VIGNETTE_COMPILE=true (as on CRAN), the solver compiles
 # nothing and writes no cache; the numbers are the same.
-compile <- identical(Sys.getenv("SMFLOW_VIGNETTE_COMPILE"), "true")
+compile <- identical(Sys.getenv("SMKOV_VIGNETTE_COMPILE"), "true")
 if (!compile) {
-  options(smflow.kernel = "generic", smflow.auto_r = FALSE, smflow.hints = FALSE)
+  options(smkov.kernel = "generic", smkov.auto_r = FALSE, smkov.hints = FALSE)
 }
-options(smflow.threads = 2)
+options(smkov.threads = 2)
 ```
 
 A policyholder can surrender a contract, or stop paying premiums and keep it as a
@@ -53,7 +53,7 @@ The policyholder pays a premium until age 67. The contract pays a pension from
 before 67. All rates and amounts are made up for this example.
 
 ```{r}
-library(smflow)
+library(smkov)
 retirement <- 67
 
 mortality <- function(t, age) 0.0002 + 2.2e-05 * exp(0.095 * (age + t))
@@ -285,7 +285,7 @@ data.frame(
 
 ```{r check-copies, include = FALSE}
 # Small checks do not need a compiled kernel.
-kernel_option <- options(smflow.kernel = "generic")
+kernel_option <- options(smkov.kernel = "generic")
 # The unsplit model has one paid-up block and one conversion.
 merged_ss <- state_space(
   c("active", "disabled", "paid_up", "paid_up_disabled", "dead", "surrendered"),
@@ -368,7 +368,7 @@ leaves is written the same way, with `d` in the two conversion rates.
 
 ```{r, include = FALSE}
 # The last model is a small check and does not need a compiled kernel.
-options(smflow.kernel = "generic")
+options(smkov.kernel = "generic")
 ```
 
 Constant rates with a changing factor have an exact answer that does not use the

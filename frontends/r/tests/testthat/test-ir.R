@@ -6,7 +6,7 @@ trace_of <- function(f) {
   args <- lapply(stats::setNames(nm = names(formals(f))), function(nm) {
     if (nm %in% c("t", "d")) nm else "col"
   })
-  tr <- smflow:::trace_function(f, args)
+  tr <- smkov:::trace_function(f, args)
   expect_true(tr$ok)
   tr
 }
@@ -25,7 +25,7 @@ split_value <- function(tr, split, values, point_count) {
             lapply(seq_along(p$ids), function(j) {
               sub <- tr
               sub$out <- p$ids[j]
-              v <- smflow:::trace_eval(sub, values, point_count)
+              v <- smkov:::trace_eval(sub, values, point_count)
               if (p$inverse[j]) 1 / v else v
             })
           )
@@ -53,31 +53,31 @@ test_that("numbers in the text form are correctly rounded on every platform", {
   tenth <- 3602879701896397 * 2^-55
   f <- function(t) NULL
   body(f) <- bquote(t * .(small) + .(tenth))
-  text <- smflow:::ir_text(trace_of(f))
+  text <- smkov:::ir_text(trace_of(f))
   expect_true("%2 = const(2.0000000000000001e-300)" %in% text, info = paste(text, collapse = "; "))
   expect_true("%4 = const(0.10000000000000001)" %in% text, info = paste(text, collapse = "; "))
 })
 
 test_that("axis sets are the union of the arguments' in a context", {
   tr <- trace_of(function(t, d, age) 0.002 * exp(0.08 * (age + t - 20)) * (1 + exp(-d)))
-  ax <- smflow:::ir_axes(tr, grid_axes)
+  ax <- smkov:::ir_axes(tr, grid_axes)
   expect_identical(ax[[tr$out]], c("b", "n", "k"))
   # along the start masses d moves with t: both are (b, n)
-  ax2 <- smflow:::ir_axes(tr, list(t = "n", d = c("b", "n"), age = "b"))
+  ax2 <- smkov:::ir_axes(tr, list(t = "n", d = c("b", "n"), age = "b"))
   expect_identical(ax2[[tr$out]], c("b", "n"))
 })
 
 test_that("a product is split into parts by axis set; a number joins the first part", {
   f <- function(t, d, age) 0.002 * exp(0.08 * (age + t - 20)) * (1 + exp(-d))
   tr <- trace_of(f)
-  sp <- smflow:::ir_split(tr, grid_axes)
+  sp <- smkov:::ir_split(tr, grid_axes)
   expect_identical(parts_axes(sp), list(list(c("b", "n"), "k")))
   expect_lt(max(abs(split_value(tr, sp, pts(), 30) / f(pts()$t, pts()$d, pts()$age) - 1)), 1e-13)
   second <- sp[[1]][[2]]
   expect_false(any(second$inverse))
   tr$out <- second$ids
   expect_identical(
-    utils::head(smflow:::ir_text(tr), -1L),
+    utils::head(smkov:::ir_text(tr), -1L),
     c("%1 = const(1)", "%2 = leaf(d)", "%3 = neg(%2)", "%4 = exp(%3)", "%5 = +(%1, %4)")
   )
 })
@@ -85,17 +85,17 @@ test_that("a product is split into parts by axis set; a number joins the first p
 test_that("a sum is split into terms, and each term by axis set", {
   f <- function(t, d, age) 0.03 + 0.0011 * (age + t - 45) + 0.02 * exp(-d / 2.5)
   tr <- trace_of(f)
-  sp <- smflow:::ir_split(tr, grid_axes)
+  sp <- smkov:::ir_split(tr, grid_axes)
   expect_identical(parts_axes(sp), list(list(character()), list(c("b", "n")), list("k")))
   expect_lt(max(abs(split_value(tr, sp, pts(), 30) / f(pts()$t, pts()$d, pts()$age) - 1)), 1e-13)
 })
 
 test_that("exp() of a sum stays whole; division and subtraction split", {
-  sp <- smflow:::ir_split(trace_of(function(t, d) exp(0.1 * t + 0.2 * d)), grid_axes)
+  sp <- smkov:::ir_split(trace_of(function(t, d) exp(0.1 * t + 0.2 * d)), grid_axes)
   expect_identical(parts_axes(sp), list(list(c("n", "k"))))
   f <- function(t, d, salary) salary * t / (1 + d) - d
   tr <- trace_of(f)
-  sp <- smflow:::ir_split(tr, grid_axes)
+  sp <- smkov:::ir_split(tr, grid_axes)
   expect_identical(parts_axes(sp), list(list("b", "n", "k"), list("k")))
   expect_true(sp[[1]][[3]]$inverse)
   expect_lt(max(abs(split_value(tr, sp, pts(), 30) / f(pts()$t, pts()$d, pts()$salary) - 1)), 1e-13)
@@ -110,11 +110,11 @@ test_that("table operations clamp and interpolate at zero-based positions", {
   expect_identical(sm_lookup(q, numeric()), numeric())
   expect_error(sm_lookup(numeric(), 1), "non-empty numeric vector")
   expect_error(sm_interp(q, "1"), "must be numeric")
-  f <- function(t, age) sm_interp(q, t + age) + smflow::sm_lookup(q, t - age)
+  f <- function(t, age) sm_interp(q, t + age) + smkov::sm_lookup(q, t - age)
   tr <- trace_of(f)
-  expect_true(any(grepl("= sm_interp", smflow:::ir_text(tr), fixed = TRUE)))
-  expect_true(smflow:::trace_check(tr, list(t = x, age = rep(1, length(x))), length(x)))
-  expect_identical(smflow:::ir_axes(tr, grid_axes)[[tr$out]], c("b", "n"))
+  expect_true(any(grepl("= sm_interp", smkov:::ir_text(tr), fixed = TRUE)))
+  expect_true(smkov:::trace_check(tr, list(t = x, age = rep(1, length(x))), length(x)))
+  expect_identical(smkov:::ir_axes(tr, grid_axes)[[tr$out]], c("b", "n"))
 })
 
 test_that("solves compile table operations and read current parameter and environment values", {
@@ -124,14 +124,14 @@ test_that("solves compile table operations and read current parameter and enviro
     "no toolchain"
   )
   local_test_cache()
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   ss <- state_space(c("alive", "dead"), "alive -> dead")
   tab <- c(0.01, 0.02, 0.04)
   f <- function(t, age, q) sm_interp(q, t + age) + sm_lookup(tab, t + age)
   m <- build_model(ss, transitions = list("alive -> dead" = f))
   run <- function(q, auto = TRUE) {
     withr::with_options(
-      list(smflow.auto_r = auto),
+      list(smkov.auto_r = auto),
       solve_model(m, "alive", 2, 4, data = data.frame(age = c(-1, 0.25, 2)), params = list(q = q))
     )
   }
@@ -156,7 +156,7 @@ test_that("matrix products use loops over run-time vectors in compiled traces", 
     "no toolchain"
   )
   local_test_cache()
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   width <- 32L
   # A square weight matrix used to require more than 400 scalar IR nodes.
   rate <- function(t, d, age, w, v) {
@@ -165,11 +165,11 @@ test_that("matrix products use loops over run-time vectors in compiled traces", 
     0.01 * exp(as.vector(h %*% v))
   }
   params <- list(w = sin(seq_len(width^2L)) / width, v = seq(-0.1, 0.1, length.out = width))
-  tr <- smflow:::trace_function(rate, list(t = "t", d = "d", age = "col", w = width^2L, v = width))
+  tr <- smkov:::trace_function(rate, list(t = "t", d = "d", age = "col", w = width^2L, v = width))
   expect_true(tr$ok, info = tr$reason)
   expect_true(any(tr$g$op == "dot"))
-  expect_lt(smflow:::ir_size(tr), smflow:::engine_const("max_compiled"))
-  cpp <- smflow:::ir_cpp(tr, rate)$code
+  expect_lt(smkov:::ir_size(tr), smkov:::engine_const("max_compiled"))
+  cpp <- smkov:::ir_cpp(tr, rate)$code
   expect_match(cpp, "for (int j = 1; j < 32; ++j)", fixed = TRUE)
   ss <- state_space(c("well", "ill", "dead"), c("well -> ill", "ill -> dead"))
   m <- build_model(ss, transitions = list("well -> ill" = 0.1, "ill -> dead" = rate))
@@ -180,7 +180,7 @@ test_that("matrix products use loops over run-time vectors in compiled traces", 
   expect_identical(sm_report(result)$table$tier, "A")
   expect_equal(
     result$probability,
-    withr::with_options(list(smflow.auto_r = FALSE), run())$probability,
+    withr::with_options(list(smkov.auto_r = FALSE), run())$probability,
     tolerance = 1e-12
   )
 })
@@ -189,7 +189,7 @@ test_that("rebuilt models reuse lowering for the same graph and bind current num
   skip_on_cran()
   skip_if_not(has_compiler(), "no toolchain")
   local_test_cache()
-  withr::local_options(smflow.reuse = TRUE, smflow.report = TRUE)
+  withr::local_options(smkov.reuse = TRUE, smkov.report = TRUE)
   ss <- state_space(c("alive", "dead"), "alive -> dead")
   original_shape <- function(z) exp(-z)
   solve <- function(offset, w, shape = original_shape, auto = TRUE) {
@@ -199,14 +199,14 @@ test_that("rebuilt models reuse lowering for the same graph and bind current num
       z <- as.vector(cbind(t, age) %*% w[1:2])
       offset[1L] + shape(z) * sum(w)
     }
-    withr::with_options(list(smflow.auto_r = auto), {
+    withr::with_options(list(smkov.auto_r = auto), {
       model <- build_model(ss, transitions = list("alive -> dead" = rate))
       solve_model(model, "alive", 2, 4, data = data.frame(age = c(30, 60)), params = list(w = w))
     })
   }
 
   lowered <- 0L
-  lower <- smflow:::ir_lower
+  lower <- smkov:::ir_lower
   local_mocked_bindings(
     ir_lower = function(tr, fn) {
       if (isTRUE(tr$ok) && is.numeric(tr$args$w)) {
@@ -214,7 +214,7 @@ test_that("rebuilt models reuse lowering for the same graph and bind current num
       }
       lower(tr, fn)
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   check <- function(offset, w, shape = original_shape) {
     actual <- solve(offset, w, shape)
@@ -242,7 +242,7 @@ test_that("traced factors are tabulated on smaller grids and shared between inte
   skip_on_cran()
   skip_if_not(has_compiler(), "no toolchain")
   local_test_cache()
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   floor_rate <- function(x) pmax(x, 0.001)
   rates <- list(
     "well -> ill" = 0.05,
@@ -254,7 +254,7 @@ test_that("traced factors are tabulated on smaller grids and shared between inte
   run <- function() solve_model(m, "well", 2, 4, data = data.frame(age = c(40, 55, 67)))
 
   duration_tables <- integer()
-  native_table <- smflow:::.sm_native_table
+  native_table <- smkov:::.sm_native_table
   local_mocked_bindings(
     .sm_native_table = function(
       ptr,
@@ -275,7 +275,7 @@ test_that("traced factors are tabulated on smaller grids and shared between inte
       }
       native_table(ptr, points, tco, dco, x, nx, par, nb, nn, nk, threads, k_map)
     },
-    .package = "smflow"
+    .package = "smkov"
   )
 
   result <- run()
@@ -284,19 +284,19 @@ test_that("traced factors are tabulated on smaller grids and shared between inte
   expect_true(all(tab$tier == "A"))
   expect_length(duration_tables, 1L)
   expect_equal(tab$evaluations[tab$axes == "k"], duration_tables)
-  separate <- withr::with_options(list(smflow.reuse = FALSE), run())
+  separate <- withr::with_options(list(smkov.reuse = FALSE), run())
   expect_length(duration_tables, 3L)
-  expected <- withr::with_options(list(smflow.auto_r = FALSE), run())
+  expected <- withr::with_options(list(smkov.auto_r = FALSE), run())
   expect_equal(result$probability, expected$probability, tolerance = 1e-12)
   expect_equal(separate$probability, result$probability, tolerance = 1e-12)
 })
 
 test_that("table placement preserves the association of binary operations", {
   tr <- trace_of(function(t, d, age) (t + age) * (d / 2) + 0.01)
-  p <- smflow:::ir_table_roots(tr, grid_axes)
+  p <- smkov:::ir_table_roots(tr, grid_axes)
   expect_identical(lapply(p, function(term) tr$g$op[term]), list(c("+", "/"), "const"))
   tr <- trace_of(function(t, d, age) exp(t + d + age) * (1 + d))
-  expect_null(smflow:::ir_table_roots(tr, grid_axes))
+  expect_null(smkov:::ir_table_roots(tr, grid_axes))
 })
 
 test_that("table code is independent of the order of local definitions and formals", {
@@ -310,12 +310,12 @@ test_that("table code is independent of the order of local definitions and forma
     x <- sin(d + t)
     x + y
   }
-  code <- function(fn) smflow:::ir_cpp(trace_of(fn), fn, part = TRUE)
+  code <- function(fn) smkov:::ir_cpp(trace_of(fn), fn, part = TRUE)
   expect_identical(code(f), code(g))
 })
 
 test_that("shared IR tables bind the same inputs, including the source of captured values", {
-  share <- smflow:::r_table_interner()
+  share <- smkov:::r_table_interner()
   native <- list(
     code = "return r_a1 + r_c1;",
     data = "age",
@@ -335,7 +335,7 @@ test_that("nested duration-independent calculations share a table inside compile
   skip_on_cran()
   skip_if_not(has_compiler(), "no toolchain")
   local_test_cache()
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   shape <- function(a) sin(a) + log1p(a)
   rates <- list(
     "well -> ill" = 0.05,
@@ -359,7 +359,7 @@ test_that("nested duration-independent calculations share a table inside compile
   expect_setequal(tab$axes, c("b,n", "b,n,k"))
   expect_equal(tab$evaluations[tab$axes == "b,n"], 3 * 24)
   expect_true(all(tab$tier == "A"))
-  expected <- withr::with_options(list(smflow.auto_r = FALSE), run())
+  expected <- withr::with_options(list(smkov.auto_r = FALSE), run())
   expect_equal(result$probability, expected$probability, tolerance = 1e-12)
   expect_setequal(sm_report(run(rep(55, 3)))$table$axes, "b,n,k")
 })
@@ -368,7 +368,7 @@ test_that("a staged non-finite intermediate can yield a valid intensity", {
   skip_on_cran()
   skip_if_not(has_compiler(), "no toolchain")
   local_test_cache()
-  withr::local_options(smflow.report = TRUE)
+  withr::local_options(smkov.report = TRUE)
   growth <- function(a) exp(a + sin(a))
   rates <- list("well -> ill" = 0.05, "ill -> dead" = function(t, d, age) {
     exp(-growth(age + t) - d) + 0.01
@@ -378,20 +378,20 @@ test_that("a staged non-finite intermediate can yield a valid intensity", {
   run <- function() solve_model(m, "well", 3, 8, data = data.frame(age = c(0, 5, 1000)))
   result <- run()
   expect_setequal(sm_report(result)$table$axes, c("b,n", "b,n,k"))
-  expected <- withr::with_options(list(smflow.auto_r = FALSE), run())
+  expected <- withr::with_options(list(smkov.auto_r = FALSE), run())
   expect_equal(result$probability, expected$probability, tolerance = 1e-12)
 })
 
 test_that("duration-dependent branch and index decisions keep their expression intact", {
   tr <- trace_of(function(t, d, age) ifelse(exp(sin(t + age)) + d > 1, 0.01, 0.02))
-  expect_length(smflow:::ir_stage_roots(tr, grid_axes), 0L)
+  expect_length(smkov:::ir_stage_roots(tr, grid_axes), 0L)
 })
 
 test_that("small subexpressions alone do not start a staged row", {
   tr <- trace_of(function(t, d, age) exp(exp(t + age / 100) + d))
-  expect_length(smflow:::ir_stage_roots(tr, grid_axes), 0L)
+  expect_length(smkov:::ir_stage_roots(tr, grid_axes), 0L)
   tr <- trace_of(function(t, d, age) exp(t + age / 100 + sin(d)))
-  expect_length(smflow:::ir_stage_roots(tr, grid_axes), 0L)
+  expect_length(smkov:::ir_stage_roots(tr, grid_axes), 0L)
 })
 
 test_that("a long polynomial in duration is staged without a costly function", {
@@ -410,10 +410,10 @@ test_that("a long polynomial in duration is staged without a costly function", {
     exp(((age + t - 50) / 30) * q1 + q0)
   }
   tr <- trace_of(f)
-  roots <- smflow:::ir_stage_roots(tr, grid_axes)
+  roots <- smkov:::ir_stage_roots(tr, grid_axes)
   expect_length(roots, 2L)
   expect_null(attr(roots, "optional"))
-  axes <- smflow:::ir_axes(tr, grid_axes)
+  axes <- smkov:::ir_axes(tr, grid_axes)
   expect_true(all(vapply(axes[roots], identical, TRUE, "k")))
   # Work is counted once per operation, however often its value is used: six
   # squarings are six operations, not a table's worth.
@@ -424,7 +424,7 @@ test_that("a long polynomial in duration is staged without a costly function", {
     }
     exp((age + t) / 30 + y)
   }
-  expect_length(smflow:::ir_stage_roots(trace_of(g), grid_axes), 0L)
+  expect_length(smkov:::ir_stage_roots(trace_of(g), grid_axes), 0L)
   # A long chain of squarings stays a finite count.
   h <- function(t, d, age) {
     y <- d / 10
@@ -433,7 +433,7 @@ test_that("a long polynomial in duration is staged without a costly function", {
     }
     exp((age + t) / 30 + y)
   }
-  expect_length(smflow:::ir_stage_roots(trace_of(h), grid_axes), 1L)
+  expect_length(smkov:::ir_stage_roots(trace_of(h), grid_axes), 1L)
 })
 
 test_that("emitted IR counts operations separately in tables and shared kernel rows", {
@@ -441,9 +441,9 @@ test_that("emitted IR counts operations separately in tables and shared kernel r
   skip_if_not(has_compiler(), "no toolchain")
   local_test_cache()
   withr::local_options(
-    smflow.kernel = "fused",
-    smflow.cpp_native_isa = FALSE,
-    smflow.kernel_counters = TRUE
+    smkov.kernel = "fused",
+    smkov.cpp_native_isa = FALSE,
+    smkov.kernel_counters = TRUE
   )
   nonlinear <- function(x) x * x + x
   rate <- function(t, d, age) 0.001 + 0.001 * nonlinear((t + d + 0.01 * age) / 10)
@@ -471,8 +471,8 @@ test_that("emitted IR counts operations separately in tables and shared kernel r
   expect_equal(sum(attr(result, "kernel_counts")[[1L]]$native_points), 69)
 
   trace <- trace_of(rate)
-  axes <- smflow:::ir_axes(trace, grid_axes)
-  nodes <- smflow:::ir_reachable(trace)
+  axes <- smkov:::ir_axes(trace, grid_axes)
+  nodes <- smkov:::ir_reachable(trace)
   nodes <- nodes[!trace$g$op[nodes] %in% c("const", "leaf", "ext")]
   varies <- vapply(axes[nodes], function(x) any(x %in% c("n", "k")), logical(1))
   # The active grid needs 2 distinct durations in the first step and 3
@@ -484,7 +484,7 @@ test_that("emitted IR counts operations separately in tables and shared kernel r
   # run-time modules (two doubles for SSE2 and NEON; GCC on Linux also uses
   # four, from the AVX2 copy chosen at run time), so the test finds the width
   # the kernel's counts fit and requires the tables to fit the same one.
-  widths <- if (smflow:::.sm_simd_available()) c(2, 4, 8) else 1
+  widths <- if (smkov:::.sm_simd_available()) c(2, 4, 8) else 1
   fits <- vapply(
     widths,
     function(w) {
@@ -539,9 +539,9 @@ test_that("emitted IR counts operations separately in tables and shared kernel r
   stepped <- run(stepped_model)
   expect_identical(attr(stepped, "kernel"), "generic")
   expect_equal(attr(stepped, "ir_counts")[[1L]]$kernel, count$kernel)
-  stepped_plain <- withr::with_options(list(smflow.kernel_counters = FALSE), run(stepped_model))
+  stepped_plain <- withr::with_options(list(smkov.kernel_counters = FALSE), run(stepped_model))
   expect_equal(stepped_plain$cashflows, stepped$cashflows, tolerance = 1e-12)
-  native_table <- smflow:::.sm_native_table
+  native_table <- smkov:::.sm_native_table
   fail <- TRUE
   local_mocked_bindings(
     .sm_native_table = function(...) {
@@ -550,13 +550,13 @@ test_that("emitted IR counts operations separately in tables and shared kernel r
       }
       native_table(...)
     },
-    .package = "smflow"
+    .package = "smkov"
   )
   expect_error(run(), "table execution interrupted")
   fail <- FALSE
   repeated <- run()
   expect_identical(attr(repeated, "ir_counts"), attr(result, "ir_counts"))
-  ordinary <- withr::with_options(list(smflow.kernel_counters = FALSE), run())
+  ordinary <- withr::with_options(list(smkov.kernel_counters = FALSE), run())
   expect_null(attr(ordinary, "ir_counts"))
   # The kernel with counters is other generated code, so the compiler may
   # contract a multiply and an add into one FMA in other places (the AVX2

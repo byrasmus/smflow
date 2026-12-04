@@ -375,7 +375,7 @@ ir_context_axes <- function(nodes, ctx, columns, fields = NULL) {
   })
 }
 
-# First active step of each distinct duration (smflow::ir::duration_arrivals()).
+# First active step of each distinct duration (smkov::ir::duration_arrivals()).
 # Keeping the signs of zero separate matches the row evaluator's comparison
 # of numerical inputs.
 ir_duration_arrivals <- function(values, steps) {
@@ -417,13 +417,13 @@ ir_register_row <- function(counter, leaf, ctx, ev, recompute = 0L) {
   }
 }
 
-# The operations a counted solve (options(smflow.kernel_counters = TRUE))
+# The operations a counted solve (options(smkov.kernel_counters = TRUE))
 # evaluated more often than planned: a data frame with the leaf, scope
 # ("table" or "row"), operation, required (its projection) and logical
 # evaluations. An interpreted table computes each operation on its own axes.
 # A compiled row or table computes each operation at most at each of its
 # points, and above the projection only where its unit carries a reason
-# (smflow::ir::Recompute), which the report shows (sm_report()$table$recomputed).
+# (smkov::ir::Recompute), which the report shows (sm_report()$table$recomputed).
 ir_work_unexplained <- function(result) {
   counts <- attr(result, "ir_counts")
   explained <- function(bits) {
@@ -534,5 +534,5 @@ ir_row_required <- function(modules, grid, individuals) {
   })
 }
 
-# Number of operations and operands that need code (smflow::ir::size()).
+# Number of operations and operands that need code (smkov::ir::size()).
 ir_size <- function(tr) .sm_ir_size(ir_graph_data(tr$g), tr$out)

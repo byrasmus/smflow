@@ -1,4 +1,4 @@
-// Vectorised elementary functions and IR tables for R (smflow/tabulate.h).
+// Vectorised elementary functions and IR tables for R (smkov/tabulate.h).
 
 #include <Rcpp.h>
 #include <Rversion.h>
@@ -9,14 +9,14 @@
 #include <string>
 #include <vector>
 
-#include "../inst/include/smflow/kernel.h"
-#include "../inst/include/smflow/runtime/compiler_diagnostics.h"
-#include "../inst/include/smflow/tabulate.h"
-#include "../inst/include/smflow_plugin.h"
+#include "../inst/include/smkov/kernel.h"
+#include "../inst/include/smkov/runtime/compiler_diagnostics.h"
+#include "../inst/include/smkov/tabulate.h"
+#include "../inst/include/smkov_plugin.h"
 #include "r_errors.h"
 #include "r_table_probe.h"
 
-namespace table = smflow::table;
+namespace table = smkov::table;
 
 namespace {
 
@@ -75,7 +75,7 @@ SEXP ir_table_run(const Rcpp::IntegerMatrix& code, const Rcpp::NumericVector& li
   Rcpp::NumericVector visits(count ? nodes : 0);
   Rcpp::NumericVector padding(count ? nodes : 0);
   SM_R_ERRORS_OR(
-      "Out of memory: smflow could not allocate a rate table. Reduce the number of individuals, "
+      "Out of memory: smkov could not allocate a rate table. Reduce the number of individuals, "
       "`batch_size` or `horizon` * `steps_per_unit`.",
       const table::IrTable program(op, op + nodes, op + 2 * nodes, nodes, literals.begin(),
                                    in.data(), static_cast<int>(in.size()), rows, cols);
@@ -90,9 +90,9 @@ SEXP ir_table_run(const Rcpp::IntegerMatrix& code, const Rcpp::NumericVector& li
   const auto evaluate = [](SEXP call) -> SEXP { return Rcpp::Rcpp_fast_eval(call, R_GlobalEnv); };
   const bool ok = table::check_table_blocks(
       rows, cols, block_rows, [&](std::size_t offset, const int* points, int samples) {
-        return smflow_r::table_agrees(
-            reference, in, logical, n_args, static_cast<std::size_t>(cols), out.begin(),
-            static_cast<std::size_t>(out.size()), offset, points, samples, evaluate);
+        return smkov_r::table_agrees(reference, in, logical, n_args, static_cast<std::size_t>(cols),
+                                     out.begin(), static_cast<std::size_t>(out.size()), offset,
+                                     points, samples, evaluate);
       });
   if (!ok) {
     return Rf_ScalarLogical(0);
@@ -107,7 +107,7 @@ SEXP ir_table_run(const Rcpp::IntegerMatrix& code, const Rcpp::NumericVector& li
 }  // namespace
 
 // out[i] = f(x[i]) with the package's elementary functions
-// (smflow::table::MathFunction ids); attributes are kept.
+// (smkov::table::MathFunction ids); attributes are kept.
 // [[Rcpp::export(.sm_math)]]
 SEXP sm_math(SEXP x, int id) {
   if (TYPEOF(x) != REALSXP)
@@ -123,7 +123,7 @@ SEXP sm_math(SEXP x, int id) {
   return out;
 }
 
-// An axis table's IR (smflow::table::IrTable), one row per node: operation,
+// An axis table's IR (smkov::table::IrTable), one row per node: operation,
 // first and second operand. Each input has one value or `size`. NULL when
 // the table cannot be computed here (inputs of another type or length, a
 // missing value in the result), FALSE when it differs from the R function
@@ -140,7 +140,7 @@ SEXP sm_ir_table(Rcpp::IntegerMatrix code, Rcpp::NumericVector literals, Rcpp::L
 }
 
 // The same over a table of `rows` x `cols` (row-major), each input over its
-// `axes` (smflow::table::IrAxes: 0 one value, 1 one per row, 2 one per
+// `axes` (smkov::table::IrAxes: 0 one value, 1 one per row, 2 one per
 // column, 3 one per point), probed in each block of `block_rows` rows.
 // [[Rcpp::export(.sm_ir_grid)]]
 SEXP sm_ir_grid(Rcpp::IntegerMatrix code, Rcpp::NumericVector literals, Rcpp::List inputs,
@@ -175,11 +175,11 @@ int sm_kernel_abi() {
 // Probed against the active C++ compiler in R (cpp_compile_flags()) before use.
 // [[Rcpp::export(.sm_cpu_flags)]]
 std::string sm_cpu_flags() {
-  return smflow::runtime::cpu_isa_flags();
+  return smkov::runtime::cpu_isa_flags();
 }
 
 // Which instruction set the package's own SIMD code paths use on this CPU.
 // [[Rcpp::export(.sm_simd_info)]]
 std::string sm_simd_info() {
-  return smflow::runtime::simd_info();
+  return smkov::runtime::simd_info();
 }

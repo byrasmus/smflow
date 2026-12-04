@@ -9,7 +9,7 @@ changes include the baseline, numeric tolerance, and paired timings. -->
 
 - [ ] Changes to native headers are mirrored via `Rscript frontends/r/tools/sync-core.R`.
 - [ ] Code follows [`CONTRIBUTING.md`](../CONTRIBUTING.md) formatting and style (`.clang-format`, `frontends/r/air.toml`, `frontends/r/.lintr`).
-- [ ] Cross-platform portability (Windows/Linux/macOS, x86-64/ARM64, `-DSMFLOW_NO_DISPATCH`) and both CPU and GPU impact have been evaluated.
+- [ ] Cross-platform portability (Windows/Linux/macOS, x86-64/ARM64, `-DSMKOV_NO_DISPATCH`) and both CPU and GPU impact have been evaluated.
 - [ ] Tests justify their existence and pass (`testthat`, `ctest`, and numerical parity checks).
 - [ ] User-facing docs, roxygen (`frontends/r/man/`, `frontends/r/NAMESPACE`), and `frontends/r/NEWS.md` are updated where relevant.
 
