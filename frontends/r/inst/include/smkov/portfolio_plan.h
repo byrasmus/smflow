@@ -91,20 +91,18 @@ inline void sort_horizons(std::vector<int>& order, const std::vector<int>& n_ste
     return;
   }
 
-  const int span_limit =
-      static_cast<int>(std::min<std::size_t>(order.size(), kMaxCountingSortSpan));
   int first = 0;
   int last = max_steps;
-  if (last > span_limit) {
+  if (last > kMaxCountingSortSpan) {
     // A long horizon in another structural group should not rule out counting
-    // sort here. Bound the scratch space by this group's size and horizon span.
+    // sort here. Use the span of this group, which also bounds the scratch space.
     first = n_steps[order.front()];
     last = first;
     for (int index : order) {
       const int steps = n_steps[index];
       first = std::min(first, steps);
       last = std::max(last, steps);
-      if (last - first > span_limit) {
+      if (last - first > kMaxCountingSortSpan) {
         std::stable_sort(order.begin(), order.end(), by_horizon);
         return;
       }
