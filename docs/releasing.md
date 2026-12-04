@@ -2,21 +2,28 @@
 
 ## Routine changes
 
-Start a short-lived branch from `origin/main`. Use focused commits so Git can
-show which change introduced a behavior. Keep unrelated work on separate
-branches. Open a pull request when the change and its verification are ready.
-Use a draft when feedback would help before then.
+Start a short-lived branch from `origin/main`. Group related changes in one
+pull request and keep unrelated work on separate branches. Use focused local
+commits. Finish iteration and run the [local checks](../CONTRIBUTING.md#6-verification-before-opening-a-pr)
+before pushing a batch or marking a draft ready. Push review fixes together
+after verifying them on the current base.
 
-Run the relevant checks locally before asking for review. The required
-GitHub checks cover native and R tests, executable documentation and examples,
-and release review evidence. They run when a pull request to `main` is ready
-for review, and on every push to it after that. Drafts run only the release
-review check.
-Merges reuse the checks from the current base. A merge that changes compiled
-code only refreshes the build cache that new pull requests start from.
-Request a manual run when you need a new verification of a released commit. See
-the [contributor guide](../CONTRIBUTING.md) for commands, portability, and
-benchmark parity.
+For a ready pull request, GitHub runs the native tests, R package check and
+benchmark evidence check in one Ubuntu job. When documentation inputs change,
+the documentation check runs the README and skill examples and renders the
+notebooks and vignettes. The release review check validates version bumps.
+The latest revision must pass the required checks. Drafts and merges to
+`main` use no automatic build jobs.
+
+Run the extended checks on the final locally verified revision. Use
+`gh workflow run R-CMD-check.yaml --ref BRANCH -f which=compiled` to test
+runtime compilation on Ubuntu and macOS for compiler, kernel or toolchain
+changes. Choose `compiled-linux` or `compiled-macos` to diagnose one runner.
+The `platforms` and `sanitize` runs remain available for release and changes
+that need their coverage. Select a single sanitizer test with
+`-f which=sanitize -f sanitizer_file=FILE` for diagnosis. On the same commit,
+use `gh run rerun RUN_ID --failed` to retry failed jobs. Run the pkgdown
+workflow on the feature branch when changing the site setup.
 
 GitHub requires a pull request, passing checks on the current base, and
 resolved conversations. The rules also apply to administrators. The
@@ -45,10 +52,11 @@ When a coherent set of user-facing changes is ready for distribution, use a
    `Rscript --vanilla tests/release/check-version.R vX.Y.Z`. Run the native
    tests and C/C++ examples, build a clean R tarball, and run
    `R CMD check --as-cran` on it. Run the documentation workflow and the
-   platform matrix. Include the sanitizer jobs for changes to native code.
-   Record the results in `frontends/r/cran-comments.md`. Build the pkgdown
-   site locally with `pkgdown::build_site("frontends/r", install = FALSE)` and
-   run `Rscript --vanilla tests/docs/check-site.R frontends/r/docs`.
+   platform matrix, and run the compiled tests on Ubuntu and macOS. Include
+   the sanitizer jobs for changes to native code. Record the results in
+   `frontends/r/cran-comments.md`. Build the pkgdown site locally with
+   `pkgdown::build_site("frontends/r", install = FALSE)` and run
+   `Rscript --vanilla tests/docs/check-site.R frontends/r/docs`.
    For performance changes, record paired measurements and numerical parity
    as described in the [benchmark protocol](benchmark.md).
 4. Have a separate agent review the exact release diff and test evidence.

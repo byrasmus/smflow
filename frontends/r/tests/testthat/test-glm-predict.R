@@ -268,3 +268,62 @@ test_that("GLM training predictions keep the rows that na.exclude left out", {
     }
   }
 })
+
+test_that("predictions from a stored model frame use the fitted rows", {
+  # The frame holds the column `log(x)`, not `x`. The expression was evaluated
+  # again, which failed or read an `x` from the workspace.
+  data <- data.frame(
+    y = c(2, 5, 1, 7, 3, 6, 4, NA, 2, 8),
+    x = c(0.6, 1.2, 0.5, 2, 0.4, 1.5, 3, 1, 2.5, 0.9),
+    f = rep(c("a", "b"), 5L),
+    e = seq_len(10L)
+  )
+  formulas <- list(
+    y ~ log(x) + f,
+    y ~ poly(x, 2) + offset(log(e)),
+    y ~ scale(x) * f,
+    y ~ f + offset(x / 10) - 1
+  )
+  for (formula in formulas) {
+    fit <- sm_glm(
+      formula,
+      stats::quasipoisson(),
+      data,
+      offset = log(e),
+      na.action = stats::na.exclude,
+      control = list(epsilon = 1e-14, maxit = 50),
+      model = TRUE,
+      threads = 1L
+    )
+    ref <- stats::glm(
+      formula,
+      stats::quasipoisson(),
+      data,
+      offset = log(e),
+      na.action = stats::na.exclude,
+      control = list(epsilon = 1e-14, maxit = 50)
+    )
+    expect_identical(names(stats::coef(fit)), names(stats::coef(ref)))
+    for (type in c("link", "response", "terms")) {
+      expect_equal(
+        stats::predict(fit, type = type, se.fit = TRUE),
+        stats::predict(ref, type = type, se.fit = TRUE),
+        tolerance = 1e-7
+      )
+    }
+    expect_equal(
+      stats::predict(fit, type = "terms", terms = attr(stats::terms(ref), "term.labels")[1L]),
+      stats::predict(ref, type = "terms", terms = attr(stats::terms(ref), "term.labels")[1L]),
+      tolerance = 1e-7
+    )
+  }
+})
+
+test_that("a matrix predictor with one column is named as in stats::glm()", {
+  data <- data.frame(y = c(1, 4, 2, 6, 3, 8), x = c(1, 3, 2, 5, 4, 7), f = rep(c("a", "b"), 3L))
+  data$m <- matrix(c(2, 1, 4, 3, 7, 5), 6L, 1L, dimnames = list(NULL, "q"))
+  formula <- y ~ scale(x) + m:f
+  fit <- sm_glm(formula, data = data, threads = 1L)
+  ref <- stats::glm(formula, data = data)
+  expect_equal(stats::coef(fit), stats::coef(ref), tolerance = 1e-10)
+})

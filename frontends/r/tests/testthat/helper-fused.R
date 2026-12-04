@@ -12,6 +12,8 @@ sm_env <- function() smflow:::.sm_env
 # so device calibration cannot bypass the kernel or its diagnostic counters.
 # Use the suite's kernel cache so each kernel compiles once per header change.
 # `fresh = TRUE` gives an empty cache for tests of the build and its failures.
+# In other tests a kernel that does not build is an error: the generic kernel
+# gives the same numbers, so the fallback would hide it.
 local_fused <- function(env = parent.frame(), fresh = FALSE) {
   cache <- if (fresh) withr::local_tempdir(.local_envir = env) else sm_test_cache()
   withr::local_options(
@@ -25,6 +27,15 @@ local_fused <- function(env = parent.frame(), fresh = FALSE) {
   old <- e$fused
   e$fused <- NULL
   withr::defer(e$fused <- old, envir = env)
+  if (!fresh) {
+    testthat::local_mocked_bindings(
+      report_kernel_failure = function(what, detail, ...) {
+        stop(what, ":\n", detail, call. = FALSE)
+      },
+      .package = "smflow",
+      .env = env
+    )
+  }
 }
 n_fused <- function() {
   reg <- sm_env()$fused
