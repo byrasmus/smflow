@@ -160,11 +160,13 @@ jobs:
       - name: Run every test
         env:
           SM_TEST_CACHE: ${{ runner.temp }}/smkov-test-cache
+        # Rscript -e reads only the first line of an expression on Windows.
+        shell: Rscript {0}
         run: |
-          Rscript -e 'testthat::test_dir(
+          testthat::test_dir(
             "frontends/r/tests/testthat", package = "smkov",
             load_package = "installed", reporter = "check", stop_on_failure = TRUE
-          )'
+          )
 
   platforms:
     if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'platforms')
