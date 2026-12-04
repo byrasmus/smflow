@@ -245,7 +245,8 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && (inputs.which == 'both' || inputs.which == 'sanitize')
     name: ${{ matrix.file }} under ASan and UBSan (gcc)
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    # fused and fused-groups did not finish in 90 minutes
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
