@@ -41,6 +41,14 @@ resolve_commit <- function(ref) {
 suite_id <- function() {
   paste(git("hash-object", "--", suite_files), collapse = "/")
 }
+# Identifies the measured content, which a squash merge keeps while it drops the commit.
+source_id <- function(commit, description) {
+  config <- tempfile()
+  on.exit(unlink(config), add = TRUE)
+  writeLines(package_config(description), config)
+  trees <- git("rev-parse", shQuote(paste0(commit, ":", source_paths)))
+  paste(c(trees, git("hash-object", "--", shQuote(config))), collapse = "/")
+}
 
 snapshot_package <- function(commit) {
   candidates <- file.path(c(r_package, "r"), "DESCRIPTION")
@@ -263,6 +271,7 @@ check_receipt <- function(results) {
     "candidate",
     "baseline",
     "suite",
+    "sources",
     "date",
     "host",
     "system",
@@ -351,39 +360,25 @@ check_public_results <- function() {
   }
   results <- read.csv(results_path, stringsAsFactors = FALSE)
   check_receipt(results)
-  commit <- resolve_commit(results$candidate[1L])
-  baseline <- resolve_commit(results$baseline[1L])
-  stopifnot(
-    identical(commit, results$candidate[1L]),
-    identical(baseline, results$baseline[1L]),
-    commit != baseline
+  stopifnot(results$candidate[1L] != results$baseline[1L])
+  current <- source_id(
+    "HEAD",
+    readLines(file.path(r_package, "DESCRIPTION"), warn = FALSE)
   )
-  git("merge-base", "--is-ancestor", baseline, commit)
-  git("merge-base", "--is-ancestor", commit, "HEAD")
   changed <- c(
-    git("diff", "--name-only", commit, "--", source_paths),
+    git("diff", "--name-only", "HEAD", "--", source_paths),
     git("ls-files", "--others", "--exclude-standard", "--", source_paths)
   )
   if (
-    !identical(
-      package_config(git(
-        "show",
-        paste0(commit, ":", snapshot_package(commit), "/DESCRIPTION")
-      )),
-      package_config(readLines(
-        file.path(r_package, "DESCRIPTION"),
-        warn = FALSE
-      ))
-    )
+    length(changed) ||
+      results$sources[1L] != current ||
+      results$suite[1L] != suite_id()
   ) {
-    changed <- c(changed, file.path(r_package, "DESCRIPTION"))
-  }
-  if (length(changed) || results$suite[1L] != suite_id()) {
     stop(
       "Published benchmark results do not cover these sources or workloads. See docs/benchmark.md.",
       if (length(changed)) {
         paste0(
-          "\nExamples: ",
+          "\nUncommitted: ",
           paste(head(unique(changed), 5L), collapse = ", ")
         )
       },
@@ -455,6 +450,13 @@ benchmark_public_results <- function(baseline, candidate, host, threads) {
     candidate = candidate,
     baseline = baseline,
     suite = suite,
+    sources = source_id(
+      candidate,
+      git(
+        "show",
+        paste0(candidate, ":", snapshot_package(candidate), "/DESCRIPTION")
+      )
+    ),
     date = format(Sys.Date()),
     host = host,
     system = paste(
