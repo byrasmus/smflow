@@ -32,6 +32,6 @@ jobs:
           cmake -S . -B build-cpp -DSMKOV_BUILD_C_API=ON
           cmake --build build-cpp --parallel
       - name: Compile the R package
-        run: R CMD INSTALL --no-multiarch frontends/r
+        uses: ./.github/actions/install-r
       - name: Show cache use
         run: ccache --show-stats

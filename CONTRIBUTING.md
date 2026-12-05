@@ -229,9 +229,9 @@ the fused kernel.
   - In GPU code, prefix memory spaces to prevent host/device confusion:
     `d_` (device), `h_` (pinned host), `s_` (shared/local), `*_kernel` (kernels).
 - **Modularity & zero-overhead header splitting:**
-  - Keep public headers under ~500 lines. Split large implementations into
-    private inline sub-headers under `detail/` (still header-only and inlined in
-    the same translation unit → 0 ns overhead).
+  - Aim for public headers of about 500 lines or fewer. Longer headers are
+    acceptable when they keep related public declarations together. Split
+    large private implementations into inline headers under `detail/`.
   - Never split a hot SIMD/GPU inner loop across separate `.cpp` translation
     units if it breaks `SM_INLINE` or introduces call overhead.
 - **Hot-path performance & safety:**
