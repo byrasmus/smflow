@@ -45,9 +45,13 @@ suite_id <- function() {
 source_id <- function(commit, description) {
   config <- tempfile()
   on.exit(unlink(config), add = TRUE)
-  writeLines(package_config(description), config)
+  # Binary mode and no filters give Windows and Linux the same hash.
+  connection <- file(config, "wb")
+  writeLines(package_config(description), connection, sep = "\n")
+  close(connection)
   trees <- git("rev-parse", shQuote(paste0(commit, ":", source_paths)))
-  paste(c(trees, git("hash-object", "--", shQuote(config))), collapse = "/")
+  hash <- git("hash-object", "--no-filters", "--", shQuote(config))
+  paste(c(trees, hash), collapse = "/")
 }
 
 snapshot_package <- function(commit) {
