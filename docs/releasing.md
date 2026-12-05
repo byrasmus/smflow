@@ -15,6 +15,11 @@ notebooks and vignettes. The release review check validates version bumps.
 The latest revision must pass the required checks. Drafts and merges to
 `main` use no automatic build jobs.
 
+Routine and extended R checks run independent test files in separate workers.
+Documentation and pkgdown reuse the installed package when the package inputs,
+R installation and compiler match. Documentation checks still run on every
+selected change.
+
 Run the extended checks on the final locally verified revision. Use
 `gh workflow run R-CMD-check.yaml --ref BRANCH -f which=compiled` to test
 runtime compilation on Ubuntu, macOS and Windows for compiler, kernel or
@@ -23,8 +28,11 @@ toolchain changes. Choose `compiled-linux`, `compiled-macos` or
 changes to the solvers or planning. It runs the tests that need no R with
 AddressSanitizer and UndefinedBehaviorSanitizer.
 The `platforms` and `sanitize` runs remain available for release and changes
-that need their coverage. Select a single sanitizer test with
-`-f which=sanitize -f sanitizer_file=FILE` for diagnosis. On the same commit,
+that need their coverage. In `platforms`, the standalone portable C and C++
+suite runs once per operating system and compiler. Every R version in the
+matrix still runs its own source package check. The R sanitizer jobs share one
+instrumented package build and run each test file in its own job. Select one
+file with `-f which=sanitize -f sanitizer_file=FILE` for diagnosis. On the same commit,
 use `gh run rerun RUN_ID --failed` to retry failed jobs. Run the pkgdown
 workflow on the feature branch when changing the site setup.
 

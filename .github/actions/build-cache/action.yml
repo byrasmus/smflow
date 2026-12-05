@@ -19,11 +19,13 @@ runs:
         path: |
           ${{ runner.temp }}/ccache
           ${{ runner.temp }}/apt/*.deb
-        key: build-${{ runner.os }}-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.job }}-${{ github.run_id }}-${{ github.run_attempt }}
         # a pull request reads its own earlier runs and the caches of main
         restore-keys: |
-          build-${{ runner.os }}-${{ inputs.job }}-
-          build-${{ runner.os }}-main-
+          build-${{ runner.os }}-${{ runner.arch }}-${{ inputs.job }}-
+          build-${{ runner.os }}-${{ runner.arch }}-main-
+          ${{ runner.arch == 'X64' && format('build-{0}-{1}-', runner.os, inputs.job) || '' }}
+          ${{ runner.arch == 'X64' && format('build-{0}-main-', runner.os) || '' }}
     - name: Use the stored system packages
       shell: bash
       run: |

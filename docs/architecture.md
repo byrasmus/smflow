@@ -55,8 +55,9 @@ merge of the four trees in `frontends/r/inst/include/smkov/`.
 
 ## 3. Native modules
 
-Public headers stay below 500 lines and expose inline implementations from
-domain-specific `detail/` headers. Consumers include the public facades.
+Public headers expose inline implementations from domain-specific `detail/`
+headers. Consumers include the public facades. For the recommended header size,
+see the [C++ style guidance](../CONTRIBUTING.md).
 
 ### Model planning and runtime assembly
 - `model.h` (`plan/detail/model_topology.h`): State-space validation from named endpoint pairs, exit ordering,
